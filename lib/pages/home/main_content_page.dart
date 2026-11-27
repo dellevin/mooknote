@@ -13,6 +13,8 @@ import '../note/note_tab_page.dart';
 import '../game/game_tab_page.dart';
 import '../custom_module/custom_module_tab_page.dart';
 import '../../widgets/custom_module_icon.dart';
+import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/pressable_scale.dart';
 import '../../models/data_models.dart';
 import '../online_search/search_hub_page.dart';
 import '../sync/webdav_sync_page.dart';
@@ -47,7 +49,8 @@ class _MainContentPageState extends State<MainContentPage> {
   void _switchToTab(int originalIndex) {
     final provider = context.read<AppProvider>();
     final target = _mapToEnabledTabIndex(originalIndex);
-    if (target == _mapToEnabledTabIndex(provider.mainTabIndex)) {
+    if (provider.mainTabIndex != -1 &&
+        target == _mapToEnabledTabIndex(provider.mainTabIndex)) {
       final type = _tabType(originalIndex);
       if (type != null && _isStatusMode(provider, type) && _statusBarStyle(provider, type) == 4) {
         _showStatusPicker(type);
@@ -212,17 +215,54 @@ class _MainContentPageState extends State<MainContentPage> {
     return Consumer<AppProvider>(
       builder: (context, provider, child) {
         final isDropdown = provider.homeModuleSwitchMode == 1;
-        return Stack(
-          children: [
-            Column(
-              children: [
-                _buildAppBar(context, isDropdown),
-                // 只剩一个模块时，顶部模块分类栏没有显示必要
-                if (!isDropdown && _enabledTabs.length > 1) _buildTabBar(context),
-                Expanded(child: _buildTabContent()),
-              ],
-            ),
-          ],
+        final posterMode = provider.homeModuleSwitchMode == 2;
+        final posterHome = posterMode && provider.mainTabIndex == -1;
+        return PopScope(
+          canPop: !posterMode || posterHome,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && posterMode && !posterHome) {
+              provider.setMainTabIndex(-1);
+            }
+          },
+          child: Column(
+            children: [
+              _buildAppBar(
+                context,
+                isDropdown: isDropdown,
+                posterMode: posterMode,
+                posterHome: posterHome,
+              ),
+              if (!isDropdown && !posterMode && _enabledTabs.length > 1)
+                _buildTabBar(context),
+              Expanded(
+                child: posterMode
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          IgnorePointer(
+                            ignoring: !posterHome,
+                            child: AnimatedOpacity(
+                              opacity: posterHome ? 1 : 0,
+                              duration: const Duration(milliseconds: 320),
+                              curve: Curves.easeOutCubic,
+                              child: _buildPosterHome(provider),
+                            ),
+                          ),
+                          IgnorePointer(
+                            ignoring: posterHome,
+                            child: AnimatedOpacity(
+                              opacity: posterHome ? 0 : 1,
+                              duration: const Duration(milliseconds: 260),
+                              curve: Curves.easeOutCubic,
+                              child: _buildTabContent(),
+                            ),
+                          ),
+                        ],
+                      )
+                    : _buildTabContent(),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -230,29 +270,44 @@ class _MainContentPageState extends State<MainContentPage> {
 
   // ─── AppBar ──────────────────────────────────────────
 
-  Widget _buildAppBar(BuildContext context, bool isDropdown) {
+  Widget _buildAppBar(
+    BuildContext context, {
+    required bool isDropdown,
+    required bool posterMode,
+    required bool posterHome,
+  }) {
     return Consumer<AppProvider>(
       builder: (context, provider, child) {
         final colors = Theme.of(context).colorScheme;
+        final useMenuLeading = provider.homeLeadingStyle == 1;
         final showLeading = !isDropdown;
-        final useMenuLeading = showLeading && provider.homeLeadingStyle == 1;
+        final categoryOverride = posterHome ? '主页' : null;
         return AppBar(
           titleSpacing: 8,
           leadingWidth: !showLeading ? 44 : (useMenuLeading ? 132 : 126),
           leading: !showLeading
               ? null
               : useMenuLeading
-                  ? _buildMenuLeading(context, provider, colors)
-                  : _buildDateStampLeading(context, provider, colors),
+                  ? _buildMenuLeading(context, provider, colors,
+                      categoryOverride: categoryOverride)
+                  : _buildDateStampLeading(context, provider, colors,
+                      categoryOverride: categoryOverride),
           title: isDropdown && _enabledTabs.length > 1
               ? _buildDropdownTitle(context, provider, colors)
               : (showLeading ? const SizedBox.shrink() : Text(_getAppBarTitle(provider))),
           actionsPadding: const EdgeInsets.only(right: 4),
           actions: [
+            if (posterMode && !posterHome)
+              IconButton(
+                tooltip: '返回主页'.tr,
+                icon: const Icon(Icons.home_outlined),
+                onPressed: () => provider.setMainTabIndex(-1),
+              ),
             _buildCloudSyncButton(context),
             IconButton(
               icon: const Icon(Icons.search),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SearchHubPage())),
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const SearchHubPage())),
             ),
           ],
         );
@@ -261,14 +316,15 @@ class _MainContentPageState extends State<MainContentPage> {
   }
 
   /// 模块标签模式左上角：竖排月份 + 大号日期 + 红框分类印章，点击展开侧边栏
-  Widget _buildDateStampLeading(BuildContext context, AppProvider provider, ColorScheme colors) {
+  Widget _buildDateStampLeading(BuildContext context, AppProvider provider, ColorScheme colors,
+      {String? categoryOverride}) {
     final now = DateTime.now();
     const monthNames = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
     final tabs = _enabledTabs;
     final safeIndex = tabs.isEmpty
         ? 0
         : _mapToEnabledTabIndex(provider.mainTabIndex).clamp(0, tabs.length - 1);
-    final category = tabs.isEmpty ? '主页' : tabs[safeIndex].label;
+    final category = categoryOverride ?? (tabs.isEmpty ? '主页' : tabs[safeIndex].label);
     Widget verticalText(String text, {required TextStyle style}) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -314,12 +370,13 @@ class _MainContentPageState extends State<MainContentPage> {
   }
 
   /// 模块标签模式左上角（通用样式）：菜单图标 + 当前分类名，点击图标展开侧边栏
-  Widget _buildMenuLeading(BuildContext context, AppProvider provider, ColorScheme colors) {
+  Widget _buildMenuLeading(BuildContext context, AppProvider provider, ColorScheme colors,
+      {String? categoryOverride}) {
     final tabs = _enabledTabs;
     final safeIndex = tabs.isEmpty
         ? 0
         : _mapToEnabledTabIndex(provider.mainTabIndex).clamp(0, tabs.length - 1);
-    final category = tabs.isEmpty ? '主页' : tabs[safeIndex].label;
+    final category = categoryOverride ?? (tabs.isEmpty ? '主页' : tabs[safeIndex].label);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => Scaffold.of(context).openDrawer(),
@@ -403,6 +460,7 @@ class _MainContentPageState extends State<MainContentPage> {
     );
   }
 
+
   String _getAppBarTitle(AppProvider provider) {
     switch (provider.mainTabIndex) {
       case -1: return '主页'.tr;
@@ -424,6 +482,303 @@ class _MainContentPageState extends State<MainContentPage> {
     }
   }
 
+
+  // ─── 海报模块主页 ──────────────────────────────────────
+
+  Widget _buildPosterHome(AppProvider provider) {
+    final movies = provider.movies.where((item) => !item.isDeleted).toList();
+    final books = provider.books.where((item) => !item.isDeleted).toList();
+    final games = provider.games.where((item) => !item.isDeleted).toList();
+    final notes = provider.notes.where((item) => !item.isDeleted).toList();
+    final modules = <_PosterModule>[];
+
+    if (_showMovieTab) {
+      modules.add(_PosterModule(
+        tab: _TabItem('影视', 0),
+        count: movies.length,
+        imagePath: _firstCover(movies.map((item) => item.posterPath)),
+        accent: const Color(0xFF315A72),
+      ));
+    }
+    if (_showBookTab) {
+      modules.add(_PosterModule(
+        tab: _TabItem('阅读', 1),
+        count: books.length,
+        imagePath: _firstCover(books.map((item) => item.coverPath)),
+        accent: const Color(0xFF786044),
+      ));
+    }
+    if (_showGameTab) {
+      modules.add(_PosterModule(
+        tab: _TabItem('游戏', 3),
+        count: games.length,
+        imagePath: _firstCover(games.map((item) => item.coverPath)),
+        accent: const Color(0xFF3F665E),
+      ));
+    }
+    if (_showNoteTab) {
+      modules.add(_PosterModule(
+        tab: _TabItem('笔记', 2),
+        count: notes.length,
+        imagePath: _firstCover(notes.expand((item) => item.images)),
+        accent: const Color(0xFF79525A),
+      ));
+    }
+
+    const customAccents = [
+      Color(0xFF5E5875),
+      Color(0xFF705A48),
+      Color(0xFF49636B),
+      Color(0xFF6D5964),
+    ];
+    for (var i = 0; i < _customModules.length; i++) {
+      final module = _customModules[i];
+      modules.add(_PosterModule(
+        tab: _TabItem(
+          module.name,
+          AppProvider.customModuleTabBase + i,
+          customIcon: module.icon,
+        ),
+        accent: customAccents[i % customAccents.length],
+      ));
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 600 ? 3 : 2;
+        return CustomScrollView(
+          key: const PageStorageKey('home-module-posters'),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                18,
+                20,
+                MediaQuery.paddingOf(context).bottom + 108,
+              ),
+              sliver: SliverGrid(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => _buildPosterCard(modules[index]),
+                  childCount: modules.length,
+                ),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisSpacing: 16,
+                  crossAxisSpacing: 14,
+                  childAspectRatio: 0.7,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  String? _firstCover(Iterable<String?> paths) {
+    for (final path in paths) {
+      if (path != null && path.isNotEmpty) {
+        return path;
+      }
+    }
+    return null;
+  }
+
+  Widget _buildPosterCard(_PosterModule module) {
+    final colors = Theme.of(context).colorScheme;
+    final hasCover = module.imagePath != null;
+    final fallback = _buildPosterFallback(module, colors);
+
+    return Semantics(
+      button: true,
+      label: '打开{name}'.trf({'name': module.tab.label.tr}),
+      child: PressableScale(
+        scaleDown: 0.975,
+        onTap: () => _switchToTab(module.tab.originalIndex),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: Theme.of(context).brightness == Brightness.dark ? 0.24 : 0.12,
+                ),
+                blurRadius: 22,
+                offset: const Offset(0, 9),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (hasCover)
+                  FadeInLocalImage(
+                    path: module.imagePath,
+                    fit: BoxFit.cover,
+                    placeholder: fallback,
+                    errorWidget: fallback,
+                  )
+                else
+                  fallback,
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0, 0.42, 1],
+                      colors: [
+                        Colors.black.withValues(alpha: hasCover ? 0.08 : 0.0),
+                        Colors.black.withValues(alpha: hasCover ? 0.12 : 0.0),
+                        Colors.black.withValues(alpha: hasCover ? 0.82 : 0.44),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 14,
+                  top: 14,
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        width: 0.5,
+                      ),
+                    ),
+                    child: Center(
+                      child: _tabLeadingIcon(
+                        module.tab,
+                        size: 20,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 16,
+                  right: 14,
+                  bottom: 15,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              module.tab.label.tr,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 21,
+                                height: 1.08,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.4,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              module.count == null
+                                  ? '自定义分类'.tr
+                                  : '{n} 条记录'.trf({'n': module.count}),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.72),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.22),
+                            width: 0.5,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.arrow_forward_rounded,
+                          color: Colors.white,
+                          size: 17,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPosterFallback(_PosterModule module, ColorScheme colors) {
+    final base = Color.lerp(
+      module.accent,
+      colors.surface,
+      Theme.of(context).brightness == Brightness.dark ? 0.22 : 0.08,
+    )!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(base, Colors.white, 0.08)!,
+            Color.lerp(base, Colors.black, 0.22)!,
+          ],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -34,
+            top: 24,
+            child: Container(
+              width: 130,
+              height: 130,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.09),
+                  width: 24,
+                ),
+              ),
+            ),
+          ),
+          Center(
+            child: Opacity(
+              opacity: 0.16,
+              child: _tabLeadingIcon(
+                module.tab,
+                size: 78,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   // ─── 云备份 ──────────────────────────────────────────
 
@@ -703,6 +1058,20 @@ class _TabItem {
   final String customIcon; // 自定义模块图标字符串，固定模块为空串
   _TabItem(this.label, this.originalIndex, {this.customIcon = ''});
 }
+class _PosterModule {
+  final _TabItem tab;
+  final int? count;
+  final String? imagePath;
+  final Color accent;
+
+  const _PosterModule({
+    required this.tab,
+    required this.accent,
+    this.count,
+    this.imagePath,
+  });
+}
+
 
 /// 云备份弹窗内容（异步加载远程信息，避免阻塞弹窗弹出）
 class _CloudSheetContent extends StatefulWidget {

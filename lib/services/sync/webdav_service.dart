@@ -87,6 +87,7 @@ class WebDAVService {
       Duration(seconds: 60 + contentLength ~/ (64 * 1024));
 
   Map<String, String>? _cachedConfig;
+  final Map<String, String> _digestChallenges = {};
   bool _isSyncing = false;
 
   /// 获取配置
@@ -109,6 +110,17 @@ class WebDAVService {
     return null;
   }
 
+  /// 创建一轮 WebDAV 操作共用的连接会话。
+  Future<WebDAVSession> openSession() async {
+    final config = await getConfig();
+    if (config == null) throw StateError('未配置 WebDAV'.tr);
+    return WebDAVSession._(
+      this,
+      config['username']!,
+      config['password']!,
+    );
+  }
+
   /// 保存配置
   Future<void> saveConfig({
     required String url,
@@ -126,6 +138,7 @@ class WebDAVService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_configKey, jsonEncode(config));
     _cachedConfig = config;
+    _digestChallenges.clear();
   }
 
   /// 清除配置
@@ -134,6 +147,7 @@ class WebDAVService {
     await prefs.remove(_configKey);
     await prefs.remove(_lastSyncKey);
     _cachedConfig = null;
+    _digestChallenges.clear();
   }
 
   /// 测试连接
@@ -443,18 +457,38 @@ class WebDAVService {
     final username = config['username']!;
     final password = config['password']!;
 
-    return _withFreshClient((client) async {
-      final response = await _sendAuthed(
-        client, method, url, username, password,
-        headers: headers, bodyBytes: bodyBytes, timeout: timeout,
-      );
-      final body = await response.stream.toBytes();
-      return AuthedHttpResponse(
-        statusCode: response.statusCode,
-        headers: response.headers,
-        body: body,
-      );
-    });
+    return _withFreshClient((client) => _requestBytesWithClient(
+      client: client,
+      method: method,
+      url: url,
+      username: username,
+      password: password,
+      headers: headers,
+      bodyBytes: bodyBytes,
+      timeout: timeout,
+    ));
+  }
+
+  Future<AuthedHttpResponse> _requestBytesWithClient({
+    required http.Client client,
+    required String method,
+    required String url,
+    required String username,
+    required String password,
+    Map<String, String>? headers,
+    List<int>? bodyBytes,
+    Duration? timeout,
+  }) async {
+    final response = await _sendAuthed(
+      client, method, url, username, password,
+      headers: headers, bodyBytes: bodyBytes, timeout: timeout,
+    );
+    final body = await response.stream.toBytes();
+    return AuthedHttpResponse(
+      statusCode: response.statusCode,
+      headers: response.headers,
+      body: body,
+    );
   }
 
   /// PUT 上传字节并做 HEAD 存在性 + 大小校验（防止假成功）
@@ -469,27 +503,43 @@ class WebDAVService {
     final password = config['password']!;
 
     try {
-      return await _withFreshClient((client) async {
-        final response = await _sendAuthed(
-          client, 'PUT', url, username, password,
-          headers: {'Content-Type': contentType},
-          bodyBytes: bytes,
-          timeout: _httpTimeout,
-        );
-        await response.stream.drain().timeout(_httpTimeout);
-
-        debugPrint('[WebDAV] PUT $url -> ${response.statusCode}');
-        final putOk = response.statusCode == 200 ||
-            response.statusCode == 201 ||
-            response.statusCode == 204;
-        if (!putOk) return false;
-
-        return _verifyRemoteSize(client, url, username, password, bytes.length);
-      });
+      return await _withFreshClient((client) => _putVerifiedWithClient(
+        client: client,
+        url: url,
+        username: username,
+        password: password,
+        bytes: bytes,
+        contentType: contentType,
+      ));
     } catch (e) {
       debugPrint('[WebDAV] putVerified error: $e');
       return false;
     }
+  }
+
+  Future<bool> _putVerifiedWithClient({
+    required http.Client client,
+    required String url,
+    required String username,
+    required String password,
+    required List<int> bytes,
+    required String contentType,
+  }) async {
+    final response = await _sendAuthed(
+      client, 'PUT', url, username, password,
+      headers: {'Content-Type': contentType},
+      bodyBytes: bytes,
+      timeout: _httpTimeout,
+    );
+    await response.stream.drain().timeout(_httpTimeout);
+
+    debugPrint('[WebDAV] PUT $url -> ${response.statusCode}');
+    final putOk = response.statusCode == 200 ||
+        response.statusCode == 201 ||
+        response.statusCode == 204;
+    if (!putOk) return false;
+
+    return _verifyRemoteSize(client, url, username, password, bytes.length);
   }
 
   /// 上传文件到 WebDAV（流式读取，避免大备份全量读入内存）
@@ -848,13 +898,22 @@ class WebDAVService {
       return req;
     }
 
-    var response = await client.send(buildRequest(null)).timeout(timeout ?? _shortTimeout);
+    final authKey = uri.origin;
+    final cachedChallenge = _digestChallenges[authKey];
+    final cachedAuth = cachedChallenge == null
+        ? null
+        : _buildDigestHeader(
+            cachedChallenge, method, uri, username, password);
+    var response = await client
+        .send(buildRequest(cachedAuth))
+        .timeout(timeout ?? _shortTimeout);
 
-    // Digest 认证重试
+    // Digest 认证重试；缓存挑战，后续请求可直接携带 Digest，省去一次 401 往返。
     if (response.statusCode == 401) {
       final challenge = response.headers['www-authenticate'];
       await response.stream.drain();
       if (challenge != null && challenge.toLowerCase().startsWith('digest')) {
+        _digestChallenges[authKey] = challenge;
         final digest = _buildDigestHeader(challenge, method, uri, username, password);
         if (digest != null) {
           response = await client.send(buildRequest(digest)).timeout(timeout ?? _shortTimeout);
@@ -906,6 +965,7 @@ class WebDAVService {
       if (resp.statusCode == 401) {
         final challenge = resp.headers['www-authenticate'];
         if (challenge != null && challenge.toLowerCase().startsWith('digest')) {
+          _digestChallenges[uri.origin] = challenge;
           return _buildDigestHeader(challenge, method, uri, username, password);
         }
       }
@@ -1187,5 +1247,78 @@ class WebDAVService {
     }
 
     return buffer.toString();
+  }
+}
+
+/// 一轮增量同步共用的 WebDAV 连接；关闭的连接仅在明确报错时重建一次。
+class WebDAVSession {
+  final WebDAVService _service;
+  final String _username;
+  final String _password;
+  http.Client _client = http.Client();
+  bool _closed = false;
+
+  WebDAVSession._(this._service, this._username, this._password);
+
+  Future<T> _run<T>(Future<T> Function(http.Client client) action) async {
+    if (_closed) throw StateError('WebDAV session is closed');
+    final client = _client;
+    try {
+      return await action(client);
+    } catch (e) {
+      final clientClosed = e is http.ClientException &&
+          (e.message.contains('Client is already closed') ||
+              e.message.contains('already closed'));
+      if (!clientClosed || _closed) rethrow;
+      if (identical(_client, client)) {
+        client.close();
+        _client = http.Client();
+      }
+      return action(_client);
+    }
+  }
+
+  Future<AuthedHttpResponse> requestBytes({
+    required String method,
+    required String url,
+    Map<String, String>? headers,
+    List<int>? bodyBytes,
+    Duration? timeout,
+  }) =>
+      _run((client) => _service._requestBytesWithClient(
+            client: client,
+            method: method,
+            url: url,
+            username: _username,
+            password: _password,
+            headers: headers,
+            bodyBytes: bodyBytes,
+            timeout: timeout,
+          ));
+
+  Future<bool> putVerified(
+    String url,
+    List<int> bytes, {
+    String contentType = 'application/octet-stream',
+  }) async {
+    try {
+      return await _run((client) => _service._putVerifiedWithClient(
+            client: client,
+            url: url,
+            username: _username,
+            password: _password,
+            bytes: bytes,
+            contentType: contentType,
+          ));
+    } catch (e) {
+      debugPrint('[WebDAV] session putVerified error: $e');
+      return false;
+    }
+  }
+
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    _client.close();
   }
 }

@@ -61,6 +61,7 @@ class IncSyncService {
   static final IncSyncService instance = IncSyncService._internal();
   IncSyncService._internal();
 
+  static const int _blobConcurrency = 4;
   bool _isSyncing = false;
   bool get isSyncing => _isSyncing;
 
@@ -80,9 +81,10 @@ class IncSyncService {
 
     final counters = _Counters();
     final syncStart = DateTime.now().toUtc().toIso8601String();
+    IncRemote? remote;
 
     try {
-      final remote = await IncRemote.create();
+      remote = await IncRemote.create();
       final appDir = await ImagePathHelper.getAppDir();
       final codec = IncRowCodec(path.join(appDir, 'images'));
 
@@ -254,6 +256,7 @@ class IncSyncService {
       debugPrint('[Inc2] 恢复异常: $e');
       return IncSyncResult(success: false, message: '恢复失败: {e}'.trf({'e': e}));
     } finally {
+      remote?.close();
       _isSyncing = false;
     }
   }
@@ -268,10 +271,11 @@ class IncSyncService {
     _isSyncing = true;
 
     final syncStart = DateTime.now().toUtc().toIso8601String();
+    IncRemote? remote;
 
     try {
       final clientId = await SyncIdentity.clientId();
-      final remote = await IncRemote.create();
+      remote = await IncRemote.create();
       final appDir = await ImagePathHelper.getAppDir();
       final codec = IncRowCodec(path.join(appDir, 'images'));
 
@@ -302,9 +306,7 @@ class IncSyncService {
       // 避免旧 delta 长期残留；清理失败不影响基线正确性
       final names = await remote.listDeltaNames();
       if (names != null) {
-        for (final name in names) {
-          await remote.deleteDelta(name);
-        }
+        await _deleteDeltas(remote, names);
       }
 
       // 本地状态对齐到新基线
@@ -337,6 +339,7 @@ class IncSyncService {
       debugPrint('[Inc2] 强制推送异常: $e');
       return IncSyncResult(success: false, message: '推送失败: {e}'.trf({'e': e}));
     } finally {
+      remote?.close();
       _isSyncing = false;
     }
   }
@@ -344,8 +347,9 @@ class IncSyncService {
   /// 获取增量同步状态信息（供 UI 显示）
   Future<Map<String, dynamic>> getInfo() async {
     final lastSync = await SyncMetaStore.get(SyncMetaStore.lastSync);
+    IncRemote? remote;
     try {
-      final remote = await IncRemote.create();
+      remote = await IncRemote.create();
       final manifest = await remote.getManifest();
       return {
         'lastSync': lastSync,
@@ -353,6 +357,8 @@ class IncSyncService {
       };
     } catch (_) {
       return {'lastSync': lastSync, 'manifestVersion': null};
+    } finally {
+      remote?.close();
     }
   }
 
@@ -364,6 +370,8 @@ class IncSyncService {
 
     final counters = _Counters();
     final syncStart = DateTime.now().toUtc().toIso8601String();
+    final totalWatch = Stopwatch()..start();
+    IncRemote? remote;
 
     try {
       // 基线重置必须在同步锁内执行，否则与在途同步竞态会把基线中途清零
@@ -372,7 +380,7 @@ class IncSyncService {
         await SyncMetaStore.setAppliedDeltas({});
       }
       final clientId = await SyncIdentity.clientId();
-      final remote = await IncRemote.create();
+      remote = await IncRemote.create();
       final appDir = await ImagePathHelper.getAppDir();
       final codec = IncRowCodec(path.join(appDir, 'images'));
 
@@ -444,43 +452,56 @@ class IncSyncService {
         final seen = await SyncMetaStore.getSeenChunks();
         var chunkTotal = 0;
         for (final spec in IncEntities.entities) {
-          for (final chunk in manifest.chunks[spec.table] ?? []) {
-            chunkTotal++;
-            if (seen.contains(chunk.hash)) continue;
-            final bytes = await remote.getBlob(chunk.hash);
-            if (bytes == null) {
-              debugPrint('[Inc2] 分块拉取失败: ${chunk.hash}');
-              manifestApplied = false;
-              continue;
-            }
-            try {
-              final obj = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-              final groupsBucket = _bucketGroups(obj);
-              final failedBefore = counters.failedImages;
-              for (final r in obj['rows'] as List) {
-                final row = Map<String, dynamic>.from(r as Map);
-                await _mergeUpsert(
-                  spec: spec,
-                  incomingRow: row,
-                  origin: manifest.clientId,
-                  incomingTs: row[spec.tsColumn] as String?,
-                  groups: groupsBucket[row['id'] as String],
-                  counters: counters,
-                  localWins: localWins,
-                  codec: codec,
-                  remote: remote,
-                  imageMap: imageMap,
-                );
+          final chunks = manifest.chunks[spec.table] ?? [];
+          chunkTotal += chunks.length;
+          final pendingChunks = chunks
+              .where((chunk) => !seen.contains(chunk.hash))
+              .toList();
+          for (var start = 0;
+              start < pendingChunks.length;
+              start += _blobConcurrency) {
+            final end = min(start + _blobConcurrency, pendingChunks.length);
+            final payloads = await Future.wait([
+              for (var i = start; i < end; i++)
+                remote.getBlob(pendingChunks[i].hash),
+            ]);
+            for (var i = 0; i < payloads.length; i++) {
+              final chunk = pendingChunks[start + i];
+              final bytes = payloads[i];
+              if (bytes == null) {
+                debugPrint('[Inc2] 分块拉取失败: ${chunk.hash}');
+                manifestApplied = false;
+                continue;
               }
-              if (counters.failedImages == failedBefore) {
-                seen.add(chunk.hash);
-              } else {
-                // 图片未下齐：不记入已见，下次同步重试该分块补齐图片
+              try {
+                final obj = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+                final groupsBucket = _bucketGroups(obj);
+                final failedBefore = counters.failedImages;
+                for (final r in obj['rows'] as List) {
+                  final row = Map<String, dynamic>.from(r as Map);
+                  await _mergeUpsert(
+                    spec: spec,
+                    incomingRow: row,
+                    origin: manifest.clientId,
+                    incomingTs: row[spec.tsColumn] as String?,
+                    groups: groupsBucket[row['id'] as String],
+                    counters: counters,
+                    localWins: localWins,
+                    codec: codec,
+                    remote: remote,
+                    imageMap: imageMap,
+                  );
+                }
+                if (counters.failedImages == failedBefore) {
+                  seen.add(chunk.hash);
+                } else {
+                  // 图片未下齐：不记入已见，下次同步重试该分块补齐图片
+                  manifestApplied = false;
+                }
+              } catch (e) {
+                debugPrint('[Inc2] chunk 应用失败: $e');
                 manifestApplied = false;
               }
-            } catch (e) {
-              debugPrint('[Inc2] chunk 应用失败: $e');
-              manifestApplied = false;
             }
           }
         }
@@ -513,62 +534,69 @@ class IncSyncService {
             .toList();
         debugPrint('[Inc2] 待应用 delta: ${pending.length} 个');
 
-        for (final name in pending) {
-          final delta = await remote.getDelta(name);
-          if (delta == null) {
-            // 拉取失败：不记入已应用，下次同步重试
-            allDeltasClean = false;
-            continue;
-          }
-          // 先合并本包图片映射，保证同包内新图片可下载
-          imageMap.addAll(delta.images);
-          final failedBefore = counters.failedImages;
-          for (final op in delta.ops) {
-            final spec = IncEntities.specOf(op.table);
-            if (spec == null) continue;
-            if (op.deleted) {
-              await _mergeDelete(
-                table: op.table,
-                id: op.id,
-                incomingTs: op.ts,
-                origin: delta.clientId,
-                counters: counters,
-                localWins: localWins,
-              );
-            } else if (op.row != null) {
-              await _mergeUpsert(
-                spec: spec,
-                incomingRow: op.row!,
-                origin: delta.clientId,
-                incomingTs: op.ts,
-                groups: op.groups,
-                counters: counters,
-                localWins: localWins,
-                codec: codec,
-                remote: remote,
-                imageMap: imageMap,
-              );
-            } else if (op.groups != null) {
-              // 仅子组变更：父行保持本地不变，只替换子组
-              await _mergeGroupsOnly(
-                spec: spec,
-                parentId: op.id,
-                incomingTs: op.ts,
-                groups: op.groups!,
-                origin: delta.clientId,
-                counters: counters,
-                localWins: localWins,
-                codec: codec,
-                remote: remote,
-                imageMap: imageMap,
-              );
+        for (var start = 0; start < pending.length; start += _blobConcurrency) {
+          final end = min(start + _blobConcurrency, pending.length);
+          final deltas = await Future.wait([
+            for (var i = start; i < end; i++) remote.getDelta(pending[i]),
+          ]);
+          for (var i = 0; i < deltas.length; i++) {
+            final name = pending[start + i];
+            final delta = deltas[i];
+            if (delta == null) {
+              // 拉取失败：不记入已应用，下次同步重试
+              allDeltasClean = false;
+              continue;
             }
-          }
-          if (counters.failedImages == failedBefore) {
-            appliedDeltas.add(name);
-          } else {
-            // 图片未下齐：不记入已应用，下次同步重试该 delta 补齐图片
-            allDeltasClean = false;
+            // 先合并本包图片映射，保证同包内新图片可下载
+            imageMap.addAll(delta.images);
+            final failedBefore = counters.failedImages;
+            for (final op in delta.ops) {
+              final spec = IncEntities.specOf(op.table);
+              if (spec == null) continue;
+              if (op.deleted) {
+                await _mergeDelete(
+                  table: op.table,
+                  id: op.id,
+                  incomingTs: op.ts,
+                  origin: delta.clientId,
+                  counters: counters,
+                  localWins: localWins,
+                );
+              } else if (op.row != null) {
+                await _mergeUpsert(
+                  spec: spec,
+                  incomingRow: op.row!,
+                  origin: delta.clientId,
+                  incomingTs: op.ts,
+                  groups: op.groups,
+                  counters: counters,
+                  localWins: localWins,
+                  codec: codec,
+                  remote: remote,
+                  imageMap: imageMap,
+                );
+              } else if (op.groups != null) {
+                // 仅子组变更：父行保持本地不变，只替换子组
+                await _mergeGroupsOnly(
+                  spec: spec,
+                  parentId: op.id,
+                  incomingTs: op.ts,
+                  groups: op.groups!,
+                  origin: delta.clientId,
+                  counters: counters,
+                  localWins: localWins,
+                  codec: codec,
+                  remote: remote,
+                  imageMap: imageMap,
+                );
+              }
+            }
+            if (counters.failedImages == failedBefore) {
+              appliedDeltas.add(name);
+            } else {
+              // 图片未下齐：不记入已应用，下次同步重试该 delta 补齐图片
+              allDeltasClean = false;
+            }
           }
         }
         await SyncMetaStore.setAppliedDeltas(appliedDeltas);
@@ -630,6 +658,8 @@ class IncSyncService {
       debugPrint('[Inc2] 同步异常: $e');
       return IncSyncResult(success: false, message: '同步失败: {e}'.trf({'e': e}));
     } finally {
+      remote?.close();
+      debugPrint('[Inc2] 同步总耗时 ${totalWatch.elapsedMilliseconds}ms');
       _isSyncing = false;
     }
   }
@@ -790,15 +820,13 @@ class IncSyncService {
         }
       }
     }
-    for (final logical in imageLogical) {
-      await _downloadImage(
-        remote: remote,
-        codec: codec,
-        logical: logical,
-        imageMap: imageMap,
-        counters: counters,
-      );
-    }
+    await _downloadImages(
+      remote: remote,
+      codec: codec,
+      logicals: imageLogical,
+      imageMap: imageMap,
+      counters: counters,
+    );
   }
 
   // ── 合并：仅子组变更 ────────────────────────────────
@@ -839,6 +867,7 @@ class IncSyncService {
     );
     counters.downRecords++;
 
+    final imageLogical = <String>{};
     for (final entry in groups.entries) {
       final imgCol = entry.key == 'movie_posters'
           ? 'poster_path'
@@ -850,28 +879,23 @@ class IncSyncService {
         if (imgCol != null) {
           final v = r[imgCol];
           if (v is String && v.isNotEmpty) {
-            await _downloadImage(
-              remote: remote,
-              codec: codec,
-              logical: IncRowCodec.toLogical(v),
-              imageMap: imageMap,
-              counters: counters,
-            );
+            imageLogical.add(IncRowCodec.toLogical(v));
           }
         }
         if (jsonCol != null) {
-          for (final logical in codec.logicalFromJsonList(r[jsonCol] as String?)) {
-            await _downloadImage(
-              remote: remote,
-              codec: codec,
-              logical: logical,
-              imageMap: imageMap,
-              counters: counters,
-            );
-          }
+          imageLogical.addAll(
+            codec.logicalFromJsonList(r[jsonCol] as String?),
+          );
         }
       }
     }
+    await _downloadImages(
+      remote: remote,
+      codec: codec,
+      logicals: imageLogical,
+      imageMap: imageMap,
+      counters: counters,
+    );
   }
 
   // ── 合并：删除 ──────────────────────────────────────
@@ -1014,6 +1038,29 @@ class IncSyncService {
     });
   }
 
+  Future<void> _downloadImages({
+    required IncRemote remote,
+    required IncRowCodec codec,
+    required Set<String> logicals,
+    required Map<String, String> imageMap,
+    required _Counters counters,
+  }) async {
+    final pending = logicals.toList();
+    for (var start = 0; start < pending.length; start += _blobConcurrency) {
+      final end = min(start + _blobConcurrency, pending.length);
+      await Future.wait([
+        for (var i = start; i < end; i++)
+          _downloadImage(
+            remote: remote,
+            codec: codec,
+            logical: pending[i],
+            imageMap: imageMap,
+            counters: counters,
+          ),
+      ]);
+    }
+  }
+
   /// 下载单张缺失图片
   Future<void> _downloadImage({
     required IncRemote remote,
@@ -1113,6 +1160,7 @@ class IncSyncService {
     // 5) 构建 ops + 上传图片
     final ops = <DeltaOp>[];
     final newImageMap = <String, String>{};
+    final pendingImages = <String>{};
 
     Future<Map<String, List<Map<String, dynamic>>>> loadGroups(String parentId, IncEntitySpec spec) async {
       final result = <String, List<Map<String, dynamic>>>{};
@@ -1132,26 +1180,14 @@ class IncSyncService {
                   : null;
           final abs = imgCol == null ? null : r[imgCol] as String?;
           if (abs != null && abs.isNotEmpty) {
-            await _pushImage(
-              remote: remote,
-              codec: codec,
-              logical: IncRowCodec.toLogical(abs),
-              newImageMap: newImageMap,
-              counters: counters,
-            );
+            pendingImages.add(IncRowCodec.toLogical(abs));
           }
           // JSON 列表图片列（分集/章节/关卡）
           final jsonCol = gspec.imageJsonColumn;
           if (jsonCol != null) {
-            for (final logical in codec.logicalFromJsonList(r[jsonCol] as String?)) {
-              await _pushImage(
-                remote: remote,
-                codec: codec,
-                logical: logical,
-                newImageMap: newImageMap,
-                counters: counters,
-              );
-            }
+            pendingImages.addAll(
+              codec.logicalFromJsonList(r[jsonCol] as String?),
+            );
           }
         }
       }
@@ -1163,15 +1199,7 @@ class IncSyncService {
       final spec = IncEntities.specOf(parts[0])!;
       final row = entry.value;
       final groups = await loadGroups(row['id'] as String, spec);
-      for (final logical in codec.referencedLogical(row, spec)) {
-        await _pushImage(
-          remote: remote,
-          codec: codec,
-          logical: logical,
-          newImageMap: newImageMap,
-          counters: counters,
-        );
-      }
+      pendingImages.addAll(codec.referencedLogical(row, spec));
       ops.add(DeltaOp(
         table: spec.table,
         id: row['id'] as String,
@@ -1226,6 +1254,15 @@ class IncSyncService {
 
     if (ops.isEmpty) return;
 
+    // 图片网络操作采用小规模并发，避免逐张等待 WebDAV 往返。
+    await _pushImages(
+      remote: remote,
+      codec: codec,
+      logicals: pendingImages,
+      newImageMap: newImageMap,
+      counters: counters,
+    );
+
     // 6) 分批写 delta（UUID 文件名，无序号）
     const batchSize = 200;
     final uploadedNames = <String>[];
@@ -1255,6 +1292,29 @@ class IncSyncService {
     await SyncMetaStore.setAppliedDeltas(appliedDeltas);
   }
 
+  Future<void> _pushImages({
+    required IncRemote remote,
+    required IncRowCodec codec,
+    required Set<String> logicals,
+    required Map<String, String> newImageMap,
+    required _Counters counters,
+  }) async {
+    final pending = logicals.toList();
+    for (var start = 0; start < pending.length; start += _blobConcurrency) {
+      final end = min(start + _blobConcurrency, pending.length);
+      await Future.wait([
+        for (var i = start; i < end; i++)
+          _pushImage(
+            remote: remote,
+            codec: codec,
+            logical: pending[i],
+            newImageMap: newImageMap,
+            counters: counters,
+          ),
+      ]);
+    }
+  }
+
   /// 推送单张图片（blob 已存在计入去重）
   Future<void> _pushImage({
     required IncRemote remote,
@@ -1263,11 +1323,11 @@ class IncSyncService {
     required Map<String, String> newImageMap,
     required _Counters counters,
   }) async {
-    if (newImageMap.containsKey(logical)) return;
     final file = File(codec.localPathOf(logical));
     if (!await file.exists()) return;
     final bytes = await file.readAsBytes();
     final hash = sha256.convert(bytes).toString();
+
     if (await remote.blobExists(hash)) {
       counters.dedupImages++;
     } else {
@@ -1290,6 +1350,18 @@ class IncSyncService {
         ts: r['deleted_at'] as String,
         clientId: r['client_id'] as String,
       );
+
+  Future<void> _deleteDeltas(
+    IncRemote remote,
+    List<String> names,
+  ) async {
+    for (var start = 0; start < names.length; start += _blobConcurrency) {
+      final end = min(start + _blobConcurrency, names.length);
+      await Future.wait([
+        for (var i = start; i < end; i++) remote.deleteDelta(names[i]),
+      ]);
+    }
+  }
 
   Future<void> _compact({
     required IncRemote remote,
@@ -1336,9 +1408,7 @@ class IncSyncService {
     // 墓碑已嵌入新 manifest，本地记录可清除
     await SyncTombstones.clearEmbedded(tombRows);
 
-    for (final name in deltaNames) {
-      await remote.deleteDelta(name);
-    }
+    await _deleteDeltas(remote, deltaNames);
 
     await SyncMetaStore.set(SyncMetaStore.manifestVersion, '$newVersion');
     final seen = await SyncMetaStore.getSeenChunks();

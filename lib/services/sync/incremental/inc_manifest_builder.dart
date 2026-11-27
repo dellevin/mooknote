@@ -11,6 +11,7 @@ import 'inc_row_codec.dart';
 /// manifest 构建：首次基线与 compaction 共用
 class IncManifestBuilder {
   static const int _chunkSize = 250;
+  static const int _blobConcurrency = 4;
 
   /// 从本地全量数据构建 manifest。
   /// [imageMap] 为已知图片映射：首建为空（现场扫描+上传），压实时传入合并后的映射。
@@ -53,6 +54,23 @@ class IncManifestBuilder {
         }
       }
 
+      final pendingChunkUploads = <Future<bool>>[];
+      final pendingChunkHashes = <String>[];
+
+      Future<void> flushChunkUploads() async {
+        if (pendingChunkUploads.isEmpty) return;
+        final results = await Future.wait(pendingChunkUploads);
+        for (var j = 0; j < results.length; j++) {
+          if (!results[j]) {
+            throw StateError(
+              '分块上传失败: ${spec.table} ${pendingChunkHashes[j]}',
+            );
+          }
+        }
+        pendingChunkUploads.clear();
+        pendingChunkHashes.clear();
+      }
+
       for (var i = 0; i < rows.length; i += _chunkSize) {
         final slice = rows.sublist(
           i,
@@ -73,28 +91,50 @@ class IncManifestBuilder {
           if (sliceGroups.isNotEmpty) 'g': sliceGroups,
         }));
         final hash = sha256.convert(blobBytes).toString();
-        // 上传失败必须中止：残缺 manifest 会让其他设备对账时误删正常数据
-        if (!await remote.putBlob(hash, Uint8List.fromList(blobBytes))) {
-          throw StateError('分块上传失败: ${spec.table} $hash');
+        pendingChunkHashes.add(hash);
+        pendingChunkUploads.add(
+          remote.putBlob(hash, Uint8List.fromList(blobBytes)),
+        );
+        index.add(ChunkIndex(
+          hash: hash,
+          ids: slice.map((r) => r['id'] as String).toList(),
+        ));
+        if (pendingChunkUploads.length >= _blobConcurrency) {
+          await flushChunkUploads();
         }
-        index.add(ChunkIndex(hash: hash, ids: slice.map((r) => r['id'] as String).toList()));
       }
+      await flushChunkUploads();
       chunks[spec.table] = index;
 
-      // 现场扫描图片（首建基线）
+      // 现场扫描图片（首建基线），以小规模并发覆盖 WebDAV 往返等待。
+      final imageLogicals = <String>{};
       for (final row in rows) {
         for (final logical in codec.referencedLogical(row, spec)) {
-          if (images.containsKey(logical)) continue;
-          final file = File(codec.localPathOf(logical));
-          if (!await file.exists()) continue;
-          final bytes = await file.readAsBytes();
-          final hash = sha256.convert(bytes).toString();
-          // 上传失败必须中止：残缺图片映射会导致压实后图片引用丢失
-          if (!await remote.putBlob(hash, bytes)) {
-            throw StateError('图片上传失败: $logical');
-          }
-          images[logical] = hash;
+          if (!images.containsKey(logical)) imageLogicals.add(logical);
         }
+      }
+      final pendingImages = imageLogicals.toList();
+      for (var start = 0;
+          start < pendingImages.length;
+          start += _blobConcurrency) {
+        final end = start + _blobConcurrency > pendingImages.length
+            ? pendingImages.length
+            : start + _blobConcurrency;
+        await Future.wait([
+          for (var j = start; j < end; j++)
+            () async {
+              final logical = pendingImages[j];
+              final file = File(codec.localPathOf(logical));
+              if (!await file.exists()) return;
+              final bytes = await file.readAsBytes();
+              final hash = sha256.convert(bytes).toString();
+              // 上传失败必须中止：残缺图片映射会导致压实后图片引用丢失
+              if (!await remote.putBlob(hash, bytes)) {
+                throw StateError('图片上传失败: $logical');
+              }
+              images[logical] = hash;
+            }(),
+        ]);
       }
     }
 

@@ -396,7 +396,7 @@ class UserPrefs {
   Future<bool> setShowGameTab(bool value) =>
       prefs.setBool('showGameTab', value);
 
-  /// 主页模块显示方式 (0=底部tab切换, 1=顶部下拉切换)
+  /// 主页模块显示方式 (0=顶部模块标签, 1=顶部下拉, 2=海报模块主页)
   int get homeModuleSwitchMode => prefs.getInt('homeModuleSwitchMode') ?? 0;
   Future<bool> setHomeModuleSwitchMode(int value) =>
       prefs.setInt('homeModuleSwitchMode', value);

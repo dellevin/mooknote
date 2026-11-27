@@ -97,7 +97,11 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
   }
 
   String get _homeModuleSubtitle {
-    return _homeModuleSwitchMode == 1 ? '顶部下拉切换'.tr : '模块标签切换'.tr;
+    return switch (_homeModuleSwitchMode) {
+      1 => '顶部下拉切换'.tr,
+      2 => '海报模块主页'.tr,
+      _ => '模块标签切换'.tr,
+    };
   }
 
   String get _movieSubtitle {
@@ -233,6 +237,7 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
                 options: [
                   (0, Icons.tab_outlined, '模块标签'.tr),
                   (1, Icons.arrow_drop_down_outlined, '顶部下拉'.tr),
+                  (2, Icons.auto_awesome_mosaic_outlined, '海报主页'.tr),
                 ],
                 onChanged: (v) {
                   _userPrefs.setHomeModuleSwitchMode(v);
@@ -242,7 +247,7 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
                 },
                 colors: colors,
               ),
-              if (_homeModuleSwitchMode == 0)
+              if (_homeModuleSwitchMode != 1)
                 _sheetOptionRow(
                   label: '左上角显示'.tr,
                   selected: _homeLeadingStyle,
@@ -263,7 +268,9 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
                 child: Text(
                   _homeModuleSwitchMode == 1
                       ? 'AppBar 标题显示当前模块，点击弹出选择菜单。'.tr
-                      : _homeLeadingStyle == 1
+                      : _homeModuleSwitchMode == 2
+                          ? '主页以海报卡片展示已开启的模块，点击进入对应模块。'.tr
+                          : _homeLeadingStyle == 1
                           ? '左上角显示菜单图标与当前分类名，点击图标展开侧边栏。'.tr
                           : '顶部显示模块标签栏，点击切换。'.tr,
                   style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.45)),

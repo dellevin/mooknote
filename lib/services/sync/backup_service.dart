@@ -1351,7 +1351,7 @@ Future<_ZipComputeResult> _buildZipInIsolate(_ZipComputeParams params) async {
 
   try {
     // data.json（纯文本，DEFLATE 压缩收益高）
-    final jsonString = const JsonEncoder.withIndent('  ').convert(params.backupData);
+    final jsonString = jsonEncode(params.backupData);
     final jsonBytes = Uint8List.fromList(utf8.encode(jsonString));
     final dataFile = File(path.join(params.tempDirPath, 'mooknote_data_$unique.json'));
     dataFile.writeAsBytesSync(jsonBytes);

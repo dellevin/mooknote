@@ -95,7 +95,7 @@ class AppProvider extends ChangeNotifier {
   // 当前主界面选中的标签 (0: 观影，1: 阅读，2: 笔记)
   int _mainTabIndex = 0;
 
-  // 主页模块显示方式 (0=底部tab切换, 1=顶部下拉切换)
+  // 主页模块显示方式 (0=顶部模块标签, 1=顶部下拉, 2=海报模块主页)
   int _homeModuleSwitchMode = 0;
 
   // 模块标签模式下 AppBar 左上角显示 (0=日期印章, 1=菜单图标+分类名)
@@ -361,6 +361,12 @@ class AppProvider extends ChangeNotifier {
     _showGameRating = userPrefs.showGameRating;
     final defaultIndex = userPrefs.defaultMainTabIndex;
     {
+      // 海报模式每次进入应用都从模块主页开始。
+      if (_homeModuleSwitchMode == 2) {
+        _mainTabIndex = -1;
+        notifyListeners();
+        return;
+      }
       // 确保选中的标签是启用的
       final showMovie = userPrefs.showMovieTab;
       final showBook = userPrefs.showBookTab;
@@ -1051,8 +1057,10 @@ class AppProvider extends ChangeNotifier {
       debugPrint('[主页] 切换标签: ${_mainTabName(index)}');
     }
     _mainTabIndex = index;
-    // 写穿到启动标签偏好：点击选择常驻，重启后恢复上次选择
-    UserPrefs().setDefaultMainTabIndex(index);
+    // 非海报模式记录上次选择；海报主页的卡片进入不改写默认启动标签。
+    if (_homeModuleSwitchMode != 2) {
+      UserPrefs().setDefaultMainTabIndex(index);
+    }
     notifyListeners();
   }
 
@@ -1083,6 +1091,13 @@ class AppProvider extends ChangeNotifier {
   void setHomeModuleSwitchMode(int mode) {
     _homeModuleSwitchMode = mode;
     UserPrefs().setHomeModuleSwitchMode(mode);
+    if (mode == 2) {
+      _mainTabIndex = -1;
+    } else if (_mainTabIndex == -1) {
+      // 切回标签或下拉模式时恢复原来的默认标签，不让海报模式覆盖启动设置。
+      initMainTabIndex();
+      return;
+    }
     notifyListeners();
   }
 
@@ -1123,6 +1138,11 @@ class AppProvider extends ChangeNotifier {
 
   void setBottomNavIndex(int index) {
     if (index == 0 && _bottomNavIndex == 0) {
+      // 海报模式内再次点击首页，先回到模块海报主页。
+      if (_homeModuleSwitchMode == 2 && _mainTabIndex != -1) {
+        setMainTabIndex(-1);
+        return;
+      }
       // 已在首页，再次点击 → 回到顶部
       _scrollToTopSignal++;
       notifyListeners();

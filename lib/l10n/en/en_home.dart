@@ -1,5 +1,7 @@
 /// 英文翻译 - 主页域
 const Map<String, String> enHome = {
+  '返回主页': 'Back to home',
+  '打开{name}': 'Open {name}',
   // ── 底部导航 / 首页概览 ──
   '首页': 'Home',
   '日历': 'Calendar',

@@ -11,21 +11,30 @@ import 'inc_protocol.dart';
 ///   inc2/delta/<uuid>.json  平铺的增量包（UUID 文件名，无序号）
 class IncRemote {
   final String base;
-  final WebDAVService _dav = WebDAVService.instance;
+  final WebDAVSession _session;
 
-  IncRemote(this.base);
+  IncRemote(this.base, this._session);
 
   static Future<IncRemote> create() async {
-    final base = await WebDAVService.instance.getBaseDirUrl();
-    final remote = IncRemote('$base/inc2');
-    await remote._ensureDirs();
-    return remote;
+    final dav = WebDAVService.instance;
+    final base = await dav.getBaseDirUrl();
+    final session = await dav.openSession();
+    final remote = IncRemote('$base/inc2', session);
+    try {
+      await remote._ensureDirs();
+      return remote;
+    } catch (_) {
+      session.close();
+      rethrow;
+    }
   }
+
+  void close() => _session.close();
 
   /// 确保 inc2/、blobs/、delta/ 目录存在（WebDAV 不自动建目录，缺失时 PUT 返回 403/409）
   Future<void> _ensureDirs() async {
     for (final url in [base, '$base/blobs', '$base/delta']) {
-      final resp = await _dav.requestBytes(method: 'MKCOL', url: url);
+      final resp = await _session.requestBytes(method: 'MKCOL', url: url);
       debugPrint('[Inc2] MKCOL $url -> ${resp.statusCode}');
       // 201 创建成功 / 405 已存在，均视为可用
     }
@@ -33,7 +42,7 @@ class IncRemote {
 
   /// 目录不存在时补建（处理 MKCOL 期间被删等边缘情况）
   Future<void> _ensureBlobDir() async {
-    await _dav.requestBytes(method: 'MKCOL', url: '$base/blobs');
+    await _session.requestBytes(method: 'MKCOL', url: '$base/blobs');
   }
 
   String get _manifestUrl => '$base/manifest.json';
@@ -49,7 +58,7 @@ class IncRemote {
   /// 404 返回 null（允许调用方建立首个基线）；其他失败抛异常，
   /// 防止把网络故障误判为"无基线"从而覆盖云端数据。
   Future<Manifest?> getManifest() async {
-    final resp = await _dav.requestBytes(method: 'GET', url: _noCache(_manifestUrl));
+    final resp = await _session.requestBytes(method: 'GET', url: _noCache(_manifestUrl));
     if (resp.statusCode == 404) return null;
     if (resp.statusCode != 200) {
       throw Exception('manifest 获取失败: HTTP ${resp.statusCode}');
@@ -64,10 +73,10 @@ class IncRemote {
 
   Future<bool> putManifest(Manifest manifest) async {
     final bytes = utf8.encode(jsonEncode(manifest.toJson()));
-    var ok = await _dav.putVerified(_manifestUrl, bytes, contentType: 'application/json');
+    var ok = await _session.putVerified(_manifestUrl, bytes, contentType: 'application/json');
     if (!ok) {
       await _ensureDirs();
-      ok = await _dav.putVerified(_manifestUrl, bytes, contentType: 'application/json');
+      ok = await _session.putVerified(_manifestUrl, bytes, contentType: 'application/json');
     }
     return ok;
   }
@@ -88,19 +97,19 @@ class IncRemote {
 
   /// PROPFIND 并提取 href 列表；404 补建目录后视为空；其他失败返回 null
   Future<List<String>?> _propfindHrefs(String url) async {
-    var resp = await _dav.requestBytes(
+    var resp = await _session.requestBytes(
       method: 'PROPFIND',
       url: _noCache(url),
       headers: {'Depth': '1'},
     );
     if (resp.statusCode == 404 && url.endsWith('/delta')) {
       // delta 目录不存在：补建后视为空
-      await _dav.requestBytes(method: 'MKCOL', url: url);
+      await _session.requestBytes(method: 'MKCOL', url: url);
       return [];
     }
     if (resp.statusCode != 207) {
       // 部分 WAF/反代会拒绝带 ?_ts= 查询串的 PROPFIND，去掉查询串原样重试一次
-      final retry = await _dav.requestBytes(
+      final retry = await _session.requestBytes(
         method: 'PROPFIND',
         url: url,
         headers: {'Depth': '1'},
@@ -120,7 +129,7 @@ class IncRemote {
   }
 
   Future<DeltaFile?> getDelta(String name) async {
-    final resp = await _dav.requestBytes(method: 'GET', url: _noCache(_deltaUrl(name)));
+    final resp = await _session.requestBytes(method: 'GET', url: _noCache(_deltaUrl(name)));
     if (resp.statusCode != 200) return null;
     try {
       return DeltaFile.fromJson(jsonDecode(utf8.decode(resp.body)) as Map<String, dynamic>);
@@ -132,15 +141,15 @@ class IncRemote {
 
   Future<bool> putDelta(String name, DeltaFile delta) async {
     final bytes = utf8.encode(jsonEncode(delta.toJson()));
-    var ok = await _dav.putVerified(
+    var ok = await _session.putVerified(
       _deltaUrl(name),
       bytes,
       contentType: 'application/json',
     );
     if (!ok) {
       // delta 目录可能被删，补建后重试
-      await _dav.requestBytes(method: 'MKCOL', url: '$base/delta');
-      ok = await _dav.putVerified(
+      await _session.requestBytes(method: 'MKCOL', url: '$base/delta');
+      ok = await _session.putVerified(
         _deltaUrl(name),
         bytes,
         contentType: 'application/json',
@@ -150,12 +159,12 @@ class IncRemote {
   }
 
   Future<bool> blobExists(String hash) async {
-    final resp = await _dav.requestBytes(method: 'HEAD', url: _noCache(_blobUrl(hash)));
+    final resp = await _session.requestBytes(method: 'HEAD', url: _noCache(_blobUrl(hash)));
     return resp.statusCode == 200;
   }
 
   Future<Uint8List?> getBlob(String hash) async {
-    final resp = await _dav.requestBytes(method: 'GET', url: _noCache(_blobUrl(hash)));
+    final resp = await _session.requestBytes(method: 'GET', url: _noCache(_blobUrl(hash)));
     if (resp.statusCode != 200) return null;
     return resp.body;
   }
@@ -163,21 +172,21 @@ class IncRemote {
   /// 内容寻址 blob 上传（已存在则跳过）
   Future<bool> putBlob(String hash, Uint8List bytes) async {
     if (await blobExists(hash)) return true;
-    return _dav.putVerified(_blobUrl(hash), bytes);
+    return _session.putVerified(_blobUrl(hash), bytes);
   }
 
   /// blob 直接上传（调用方已确认远程不存在）
   Future<bool> uploadBlob(String hash, Uint8List bytes) async {
-    var ok = await _dav.putVerified(_blobUrl(hash), bytes);
+    var ok = await _session.putVerified(_blobUrl(hash), bytes);
     if (!ok) {
       // 可能是父目录被删，补建后重试一次
       await _ensureBlobDir();
-      ok = await _dav.putVerified(_blobUrl(hash), bytes);
+      ok = await _session.putVerified(_blobUrl(hash), bytes);
     }
     return ok;
   }
 
   Future<void> deleteDelta(String name) async {
-    await _dav.requestBytes(method: 'DELETE', url: _deltaUrl(name));
+    await _session.requestBytes(method: 'DELETE', url: _deltaUrl(name));
   }
 }

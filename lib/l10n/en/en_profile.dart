@@ -274,6 +274,7 @@ const Map<String, String> enProfile = {
   // ─── 布局设置页 ───────────────────────────────────────
   '主页模块显示方式': 'Home module display style',
   '顶部下拉切换': 'Top dropdown switch',
+  '海报模块主页': 'Poster module home',
   '模块标签切换': 'Module tab switch',
   '影视墙': 'Movie Wall',
   '分类状态': 'Category status',
@@ -306,8 +307,11 @@ const Map<String, String> enProfile = {
   '切换方式': 'Switch style',
   '模块标签': 'Module tabs',
   '顶部下拉': 'Top dropdown',
+  '海报主页': 'Poster home',
   'AppBar 标题显示当前模块，点击弹出选择菜单。':
       'The app bar title shows the current module; tap it for the selection menu.',
+  '主页以海报卡片展示已开启的模块，点击进入对应模块。':
+      'The home screen shows enabled modules as poster cards; tap one to open it.',
   '顶部显示模块标签栏，点击切换。': 'A module tab bar at the top; tap to switch.',
   '左上角显示': 'Top-left',
   '日期印章': 'Date stamp',
