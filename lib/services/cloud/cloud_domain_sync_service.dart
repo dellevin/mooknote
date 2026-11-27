@@ -268,7 +268,7 @@ class CloudDomainSyncService {
           i,
           dataTotal,
         );
-        final payload = () => jsonEncode({
+        String payload() => jsonEncode({
               'c': clientId,
               'at': DateTime.now().toIso8601String(),
               'domain': domain,

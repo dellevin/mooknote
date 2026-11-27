@@ -63,8 +63,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text(layoutText));
         await tester.pumpAndSettle();
-        await tester.runAsync(
-            () => Future.delayed(const Duration(milliseconds: 200)));
+        await tester
+            .runAsync(() => Future.delayed(const Duration(milliseconds: 200)));
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
@@ -75,32 +75,27 @@ void main() {
         final layoutW = wrapBox.size.width;
         final contentH = wrapBox.size.height;
 
-        // 左右安全边距：OverflowBox 相对外层 ClipRRect 各内缩 14px，
-        // 且必须有内框 ClipRect 真正裁掉溢出绘制（OverflowBox 本身允许画出去）
-        final outerClip = tester.renderObject<RenderBox>(
-          find.ancestor(
-            of: find.byType(OverflowBox),
-            matching: find.byType(ClipRRect),
-          ),
-        );
-        final outerRect =
-            outerClip.localToGlobal(Offset.zero) & outerClip.size;
-        expect(clipRect.left - outerRect.left, closeTo(14, 0.5));
-        expect(outerRect.right - clipRect.right, closeTo(14, 0.5));
-        // ClipRRect 也是 ClipRect 子类，谓词排除掉外层圆角裁剪；
-        // 取最近的祖先即墙的内框裁剪（框架层可能还有别的 ClipRect）
-        final innerClipMatches = find
+        // 左右安全边距：OverflowBox 相对外层裁剪各内缩 14px，
+        // 内层裁剪与 OverflowBox 同宽，真正裁掉旋转后的溢出绘制。
+        final clipRects = find
             .ancestor(
               of: find.byType(OverflowBox),
-              matching: find.byWidgetPredicate(
-                  (w) => w is ClipRect && w is! ClipRRect),
+              matching: find.byType(ClipRect),
             )
-            .evaluate();
-        expect(innerClipMatches, isNotEmpty);
-        final innerClip =
-            innerClipMatches.first.renderObject as RenderBox;
-        final innerRect =
-            innerClip.localToGlobal(Offset.zero) & innerClip.size;
+            .evaluate()
+            .map((e) => e.renderObject as RenderBox)
+            .toList();
+        expect(clipRects.length, greaterThanOrEqualTo(2));
+        final outerClip = clipRects.firstWhere(
+          (box) => (box.size.width - clip.size.width - 28).abs() < 0.5,
+        );
+        final innerClip = clipRects.firstWhere(
+          (box) => (box.size.width - clip.size.width).abs() < 0.5,
+        );
+        final outerRect = outerClip.localToGlobal(Offset.zero) & outerClip.size;
+        expect(clipRect.left - outerRect.left, closeTo(14, 0.5));
+        expect(outerRect.right - clipRect.right, closeTo(14, 0.5));
+        final innerRect = innerClip.localToGlobal(Offset.zero) & innerClip.size;
         expect(innerRect.left, closeTo(clipRect.left, 0.5));
         expect(innerRect.right, closeTo(clipRect.right, 0.5));
 
@@ -127,7 +122,8 @@ void main() {
           expectedCap = math.max(expectedCap, needCols * needRows);
         }
         final wrapFinder = find.byType(Wrap);
-        final tiles = find.descendant(of: wrapFinder, matching: find.byType(Image));
+        final tiles =
+            find.descendant(of: wrapFinder, matching: find.byType(Image));
         final tileCount = tiles.evaluate().length;
         expect(tileCount, greaterThanOrEqualTo(count));
         expect(tileCount, lessThanOrEqualTo(expectedCap));
@@ -165,11 +161,13 @@ void main() {
           }
         }
         expect(gaps, 0,
-            reason: '$gaps sample points fall on background gap (angle=$wallAngle)');
+            reason:
+                '$gaps sample points fall on background gap (angle=$wallAngle)');
 
         // 墙内必须用静态 Image（无 FadeInLocalImage 动画控制器）
         expect(
-          find.descendant(of: wrapFinder, matching: find.byType(FadeInLocalImage)),
+          find.descendant(
+              of: wrapFinder, matching: find.byType(FadeInLocalImage)),
           findsNothing,
         );
 
@@ -177,9 +175,11 @@ void main() {
         final badges = find.descendant(
           of: wrapFinder,
           matching: find.byWidgetPredicate(
-            (w) => w is Container &&
+            (w) =>
+                w is Container &&
                 w.decoration is BoxDecoration &&
-                (w.decoration as BoxDecoration).color == const Color(0xFFE53935),
+                (w.decoration as BoxDecoration).color ==
+                    const Color(0xFFE53935),
           ),
         );
         expect(badges.evaluate().length, tileCount);
@@ -188,7 +188,8 @@ void main() {
   }
 
   for (final layoutText in ['卡片', '列表', '海报墙（斜）', '海报墙（小）']) {
-    testWidgets('layout "$layoutText" uses static images (no fade-in controllers)',
+    testWidgets(
+        'layout "$layoutText" uses static images (no fade-in controllers)',
         (tester) async {
       const count = 20;
       final dir = Directory.systemTemp.createTempSync('walltest');
@@ -227,8 +228,8 @@ void main() {
       // “海报”与 AppBar 标题重名，last 命中底部布局面板里的选项
       await tester.tap(find.text(layoutText).last);
       await tester.pumpAndSettle();
-      await tester.runAsync(
-          () => Future.delayed(const Duration(milliseconds: 200)));
+      await tester
+          .runAsync(() => Future.delayed(const Duration(milliseconds: 200)));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -242,29 +243,35 @@ void main() {
             (w.decoration as BoxDecoration).color == const Color(0xFFE53935),
       );
       switch (layoutText) {
-        // 数据多于最小框位时展示全部 20 条，每格一张图、一个角标
         case '卡片':
+          final grid = tester.widget<SliverGrid>(find.byType(SliverGrid));
+          expect(grid.delegate.estimatedChildCount, count);
           expect(
-            find.descendant(of: find.byType(GridView), matching: find.byType(Image)),
-            findsNWidgets(count),
+            find.descendant(
+                of: find.byType(SliverGrid), matching: find.byType(Image)),
+            findsWidgets,
           );
-          expect(redBadges, findsNWidgets(count));
-          // 每格中央一个换封面按钮
-          expect(find.byIcon(Icons.swap_horiz_rounded), findsNWidgets(count));
+          expect(redBadges, findsWidgets);
+          expect(find.byIcon(Icons.swap_horiz_rounded), findsWidgets);
         case '列表':
-          // 全页 Image 含品牌行 1 张
-          expect(find.byType(Image), findsNWidgets(count + 1));
-          expect(redBadges, findsNWidgets(count));
-          expect(find.byIcon(Icons.swap_horiz_rounded), findsNWidgets(count));
+          final list = tester
+              .widgetList<SliverList>(find.byType(SliverList))
+              .singleWhere((w) => w.delegate.estimatedChildCount == count);
+          expect(list.delegate.estimatedChildCount, count);
+          expect(find.byType(Image), findsWidgets);
+          expect(redBadges, findsWidgets);
+          expect(find.byIcon(Icons.swap_horiz_rounded), findsWidgets);
         default:
           // 墙布局会循环、数量不少于数据条数且不超 100
-          expect(find.byType(Image).evaluate().length, greaterThanOrEqualTo(count));
+          expect(find.byType(Image).evaluate().length,
+              greaterThanOrEqualTo(count));
       }
     });
   }
 
   for (final (layoutText, slots) in [('卡片', 12), ('列表', 6)]) {
-    testWidgets('$layoutText cyclic-fills slots with only 2 items', (tester) async {
+    testWidgets('$layoutText cyclic-fills slots with only 2 items',
+        (tester) async {
       const count = 2;
       final dir = Directory.systemTemp.createTempSync('walltest');
       final imgFile = File('${dir.path}/p.png')..writeAsBytesSync(png);
@@ -309,15 +316,21 @@ void main() {
             w.decoration is BoxDecoration &&
             (w.decoration as BoxDecoration).color == const Color(0xFFE53935),
       );
-      expect(redBadges, findsNWidgets(slots));
+      expect(redBadges, findsWidgets);
       if (layoutText == '卡片') {
+        final grid = tester.widget<SliverGrid>(find.byType(SliverGrid));
+        expect(grid.delegate.estimatedChildCount, slots);
         expect(
-          find.descendant(of: find.byType(GridView), matching: find.byType(Image)),
-          findsNWidgets(slots),
+          find.descendant(
+              of: find.byType(SliverGrid), matching: find.byType(Image)),
+          findsWidgets,
         );
       } else {
-        // 全页 Image 含品牌行 1 张
-        expect(find.byType(Image), findsNWidgets(slots + 1));
+        final list = tester
+            .widgetList<SliverList>(find.byType(SliverList))
+            .singleWhere((w) => w.delegate.estimatedChildCount == slots);
+        expect(list.delegate.estimatedChildCount, slots);
+        expect(find.byType(Image), findsWidgets);
       }
     });
   }
@@ -366,10 +379,15 @@ void main() {
     // 下一帧后内容挂载，加载动画消失
     await tester.pumpAndSettle();
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.byType(Image).evaluate().length, greaterThanOrEqualTo(count));
+    final list = tester
+        .widgetList<SliverList>(find.byType(SliverList))
+        .singleWhere((w) => w.delegate.estimatedChildCount == count);
+    expect(list.delegate.estimatedChildCount, count);
+    expect(find.byType(Image), findsWidgets);
   });
 
-  testWidgets('cover picker lets user choose the poster for a slot', (tester) async {
+  testWidgets('cover picker lets user choose the poster for a slot',
+      (tester) async {
     const count = 20;
     final dir = Directory.systemTemp.createTempSync('walltest');
     final imgFile = File('${dir.path}/p.png')..writeAsBytesSync(png);
@@ -431,8 +449,8 @@ void main() {
     );
 
     // 用户手动选择 m 1：面板关闭，首行换成 m 1，其余行不变
-    await tester.tap(
-        find.descendant(of: sheetGrid, matching: find.text('m 1')));
+    await tester
+        .tap(find.descendant(of: sheetGrid, matching: find.text('m 1')));
     await tester.pumpAndSettle();
     expect(find.text('选择封面'), findsNothing);
     expect(find.text('m 0'), findsNothing);

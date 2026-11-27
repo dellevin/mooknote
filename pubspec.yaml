@@ -71,6 +71,3 @@ flutter:
     - assets/images/ticket/
     - assets/images/imp_book/
     - assets/png_notion/
-
-dependency_overrides:
-  http: ^0.13.1

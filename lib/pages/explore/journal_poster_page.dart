@@ -41,6 +41,9 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
   bool _renderForCapture = false;
   // 切换布局时的过渡加载态：先画 loading，下一帧再挂重内容，避免同帧卡顿
   bool _layoutLoading = false;
+  static const _previewWarmImageLimit = 12;
+  static const _warmImageConcurrency = 6;
+  static const _warmImageTimeout = Duration(seconds: 2);
 
   // 0=海报网格 1=列表 2=海报墙(斜) 3=海报墙(小)
   int _layout = 0;
@@ -82,18 +85,16 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
       _layout = layout;
       _layoutLoading = true;
     });
-    await _warmImages(filtered);
+    // 预览只预热首屏附近的有限封面，离屏图片交给懒加载按需解码。
+    await _warmImages(filtered, maxImages: _previewWarmImageLimit);
     if (!mounted) return;
     setState(() => _layoutLoading = false);
   }
 
-  /// 当前范围（月/年）内的记录
-  List<JournalItem> get _scopedItems {
-    return widget.items.where((e) {
-      final d = e.date.toLocal();
-      if (_scope == 1) return d.year == _anchor.year;
-      return d.year == _anchor.year && d.month == _anchor.month;
-    }).toList();
+  bool _isInScope(JournalItem item) {
+    final date = item.date.toLocal();
+    if (_scope == 1) return date.year == _anchor.year;
+    return date.year == _anchor.year && date.month == _anchor.month;
   }
 
   final Set<String> _activeTypes = {'movie', 'book', 'game'};
@@ -120,7 +121,7 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
         for (var i = 0; i < widget.items.length; i++)
           if (!_excluded.contains(i) &&
               _activeTypes.contains(widget.items[i].type) &&
-              _scopedItems.contains(widget.items[i]))
+              _isInScope(widget.items[i]))
             widget.items[i],
       ];
 
@@ -1396,9 +1397,9 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
 
   // ─── 截图分享 ───
 
-  /// 截图前预解码全部封面，避免全量树刚挂载时图片未就绪导致截图出现黑块。
-  /// 按路径去重（海报墙存在循环副本），每处理一批让出一帧，保持遮罩可动画。
-  Future<void> _warmImages(List<JournalItem> filtered) async {
+  /// 预解码封面。预览切换通过 [maxImages] 只处理首屏附近图片；截图不传上限。
+  /// 每张图都有独立超时，并按固定并发数分批，避免坏链接长期阻塞界面。
+  Future<void> _warmImages(List<JournalItem> filtered, {int? maxImages}) async {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final screenW = MediaQuery.sizeOf(context).width;
     final posterW = math.min(screenW - 32, 420.0);
@@ -1411,20 +1412,35 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
     };
     final cacheW = (tileW * dpr).round();
     final paths = <String>{};
-    var processed = 0;
+    final providers = <ImageProvider>[];
     for (final item in filtered) {
       final path = item.path;
       if (path == null || !paths.add(path)) continue;
-      final ImageProvider provider = path.startsWith('http')
+      providers.add(path.startsWith('http')
           ? NetworkImage(path)
-          : FileImage(File(path));
+          : FileImage(File(path)));
+      if (maxImages != null && providers.length >= maxImages) break;
+    }
+
+    Future<void> warm(ImageProvider provider) async {
       if (!mounted) return;
       try {
-        await precacheImage(ResizeImage(provider, width: cacheW), context);
+        await precacheImage(ResizeImage(provider, width: cacheW), context)
+            .timeout(_warmImageTimeout);
       } catch (_) {
-        // 单图解码失败不阻断整体截图，渲染时走 errorBuilder
+        // 单图超时或解码失败不阻断布局，实际渲染时走 errorBuilder。
       }
-      if (++processed % 12 == 0) {
+    }
+
+    for (var start = 0;
+        start < providers.length;
+        start += _warmImageConcurrency) {
+      if (!mounted) return;
+      final end = math.min(start + _warmImageConcurrency, providers.length);
+      await Future.wait([
+        for (var i = start; i < end; i++) warm(providers[i]),
+      ]);
+      if (end < providers.length) {
         await WidgetsBinding.instance.endOfFrame;
       }
     }

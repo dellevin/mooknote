@@ -50,8 +50,9 @@ class _BookTabPageState extends State<BookTabPage> {
       final p = context.read<AppProvider>();
       final initial = _activeIndexFor(p).clamp(0, _pageCountFor(p) - 1);
       _currentPage = initial;
-      if (_pageController.hasClients && initial != 0)
+      if (_pageController.hasClients && initial != 0) {
         _pageController.jumpToPage(initial);
+      }
     });
   }
 

@@ -49,8 +49,9 @@ class _GameTabPageState extends State<GameTabPage> {
       final p = context.read<AppProvider>();
       final initial = _activeIndexFor(p).clamp(0, _pageCountFor(p) - 1);
       _currentPage = initial;
-      if (_pageController.hasClients && initial != 0)
+      if (_pageController.hasClients && initial != 0) {
         _pageController.jumpToPage(initial);
+      }
     });
   }
 
@@ -296,11 +297,12 @@ class _GameTabViewState extends State<_GameTabView>
       if (updated != null) {
         if (_status != null && updated.status != _status) {
           // 状态已变更，从当前列表移除
-          if (idx != -1)
+          if (idx != -1) {
             setState(() {
               _items.removeAt(idx);
               _offset = (_offset - 1).clamp(0, _offset);
             });
+          }
         } else if (idx != -1) {
           setState(() {
             _items[idx] = updated;

@@ -232,7 +232,7 @@ class CloudMovieSyncService {
           i,
           dataTotal,
         );
-        final payload = () => jsonEncode({
+        String payload() => jsonEncode({
               'c': clientId,
               'at': DateTime.now().toIso8601String(),
               // 仅首批携带 replace，避免后续批次重复清库

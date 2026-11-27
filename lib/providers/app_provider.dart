@@ -3558,8 +3558,9 @@ class AppProvider extends ChangeNotifier {
       if (parentId.isNotEmpty) {
         if (parentId == tagId) return false;
         if (_findTag(tags, (t) => t['id'] == parentId) == null) return false;
-        if (_cloudTagDescendantIds(tags, tagId).contains(parentId))
+        if (_cloudTagDescendantIds(tags, tagId).contains(parentId)) {
           return false;
+        }
       }
       await _cloudDomain.updateEntity('tags', tagId, {'parent_id': parentId});
       await _reloadByTagType(type);
@@ -3579,8 +3580,9 @@ class AppProvider extends ChangeNotifier {
       if (parentId.isNotEmpty) {
         if (parentId == movedTagId) return false;
         if (_findTag(tags, (t) => t['id'] == parentId) == null) return false;
-        if (_cloudTagDescendantIds(tags, movedTagId).contains(parentId))
+        if (_cloudTagDescendantIds(tags, movedTagId).contains(parentId)) {
           return false;
+        }
       }
       await _cloudDomain
           .updateEntity('tags', movedTagId, {'parent_id': parentId});

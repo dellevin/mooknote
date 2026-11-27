@@ -69,7 +69,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Project Overview
 
-MookNote is a Flutter media-tracking app centered on **影视 / 阅读 / 游戏 / 笔记** four media types, with people/characters, playlists (片单), custom modules (自定义分类), image galleries, online search with multiple data sources (豆瓣 / TMDB / Bangumi / Steam / 自建资源服务), explore features (统计 / 日历 / 碎阅 / 已阅 / 漫步 / 相遇), and cloud/WebDAV sync. Language: Dart/Flutter, Chinese UI with English localization. AGPL-3.0 licensed. Current app version: 0.4.x (see pubspec.yaml).
+MookNote is a Flutter media-tracking app centered on **影视 / 阅读 / 游戏 / 笔记** four media types, with people/characters, playlists (片单), custom modules (自定义分类), image galleries, online search with multiple data sources (豆瓣 / TMDB / Bangumi / Steam / 自建资源服务), explore features (统计 / 日历 / 碎阅 / 已阅 / 漫步 / 相遇), and cloud/WebDAV sync. Language: Dart/Flutter, Chinese UI with English localization. AGPL-3.0 licensed. Current app version: 0.5.x (see pubspec.yaml).
 
 **Platforms:** Android is primary (phone + tablet adaptive NavigationRail / master-detail). Windows desktop is fully supported (hidden title bar, FFI sqflite, wide-screen master-detail; separate Electron port lives in the `mooknote_windows` repo). `ios/`, `linux/`, `macos/`, `web/` directories exist but are secondary.
 
@@ -107,7 +107,7 @@ $env:FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
 - **models/data_models.dart** — All data models in one file (28 classes): `Movie`, `Book`, `Note`, `Game`, reviews (`MovieReview`/`BookReview`/`GameReview`), `MoviePoster`, `MovieEpisode`, `BookChapter`, `BookExcerpt`, `GameScreenshot`, `GameCompletion`, `GameLevel`, `Playlist`/`PlaylistItem`, `Person` + `MoviePerson`/`BookPerson`/`GamePerson`, `MovieCharacter`/`BookCharacter`/`GameCharacter`, `GalleryItem`, `CustomFieldDef`/`CustomModule`/`CustomModuleDesign`/`CustomModuleItem`. Each has `fromJson`/`toJson`/`copyWith`
 - **providers/app_provider.dart** — Single `AppProvider` (ChangeNotifier) holds all app state. Manages the four media type lists (movies, books, games, notes, playlists, people), theme mode, tab indices, drawer state, per-type UI preferences. Uses DAO pattern; `_useRemote` flag switches between local SQLite and remote server
 - **data/** — DAO layer + database:
-  - `database_helper.dart` — SQLite (sqflite), **version 55**, migration chain in `_onUpgrade`
+  - `database_helper.dart` — SQLite (sqflite), **version 59**, migration chain in `_onUpgrade`
   - Per-entity DAOs: `movie/`, `book/`, `game/`, `note/`, `person/`, `character/`, `tag/`, `gallery/` (含 `image_asset_dao` 图片自定义名), `playlist/`, `custom_module/` (CRUD operations)
 - **pages/** — UI by feature domain:
   - `movies/`, `book/`, `game/`, `note/` — detail/form/list pages per media type; detail pages each have 4 style builders (标准/毛玻璃/浅色极简/豆瓣) dispatched by global `UserPrefs.detailPageStyle`, modules ordered by `getDetailModules(type)`
