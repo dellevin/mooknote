@@ -279,6 +279,26 @@ class _MainContentPageState extends State<MainContentPage> {
     return Consumer<AppProvider>(
       builder: (context, provider, child) {
         final colors = Theme.of(context).colorScheme;
+        if (posterMode && !posterHome) {
+          return AppBar(
+            leading: IconButton(
+              tooltip: '返回主页'.tr,
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => provider.setMainTabIndex(-1),
+            ),
+            title: Text(_getAppBarTitle(provider)),
+            actionsPadding: const EdgeInsets.only(right: 4),
+            actions: [
+              _buildCloudSyncButton(context),
+              IconButton(
+                icon: const Icon(Icons.search),
+                onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const SearchHubPage())),
+              ),
+            ],
+          );
+        }
+
         final useMenuLeading = provider.homeLeadingStyle == 1;
         final showLeading = !isDropdown;
         final categoryOverride = posterHome ? '主页' : null;
@@ -297,12 +317,6 @@ class _MainContentPageState extends State<MainContentPage> {
               : (showLeading ? const SizedBox.shrink() : Text(_getAppBarTitle(provider))),
           actionsPadding: const EdgeInsets.only(right: 4),
           actions: [
-            if (posterMode && !posterHome)
-              IconButton(
-                tooltip: '返回主页'.tr,
-                icon: const Icon(Icons.home_outlined),
-                onPressed: () => provider.setMainTabIndex(-1),
-              ),
             _buildCloudSyncButton(context),
             IconButton(
               icon: const Icon(Icons.search),

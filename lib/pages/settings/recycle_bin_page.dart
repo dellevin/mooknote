@@ -16,7 +16,22 @@ class RecycleBinPage extends StatefulWidget {
   State<RecycleBinPage> createState() => _RecycleBinPageState();
 }
 
-enum _ItemType { movie, book, note, game, movieReview, bookReview, bookExcerpt, gameReview, person, movieCharacter, bookCharacter, gameCharacter, customModuleItem, playlist }
+enum _ItemType {
+  movie,
+  book,
+  note,
+  game,
+  movieReview,
+  bookReview,
+  bookExcerpt,
+  gameReview,
+  person,
+  movieCharacter,
+  bookCharacter,
+  gameCharacter,
+  customModuleItem,
+  playlist
+}
 
 class _DeletedItem {
   final _ItemType type;
@@ -85,7 +100,8 @@ class _DeletedItem {
   _DeletedItem.gameReview(GameReview r)
       : type = _ItemType.gameReview,
         id = r.id,
-        title = r.content.isNotEmpty ? markdownToPlainText(r.content) : '游戏评价'.tr,
+        title =
+            r.content.isNotEmpty ? markdownToPlainText(r.content) : '游戏评价'.tr,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(r.updatedAt)}),
         icon = Icons.rate_review_outlined,
         typeLabel = '游戏评价'.tr;
@@ -147,8 +163,9 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
   _ItemType? _filterType;
   bool _isLoading = true;
 
-  List<_DeletedItem> get _filteredItems =>
-      _filterType == null ? _allItems : _allItems.where((i) => i.type == _filterType).toList();
+  List<_DeletedItem> get _filteredItems => _filterType == null
+      ? _allItems
+      : _allItems.where((i) => i.type == _filterType).toList();
 
   @override
   void initState() {
@@ -157,6 +174,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
   }
 
   Future<void> _loadDeletedItems() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     final provider = context.read<AppProvider>();
     final movies = await provider.getDeletedMovies();
@@ -216,20 +234,27 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                 style: TextButton.styleFrom(
                   backgroundColor: colors.surface,
                   foregroundColor: Colors.red,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
-                    side: BorderSide(color: colors.error.withValues(alpha: 0.15), width: 0.5),
+                    side: BorderSide(
+                        color: colors.error.withValues(alpha: 0.15),
+                        width: 0.5),
                   ),
                   minimumSize: Size.zero,
                 ),
-                child: Text('清空'.tr, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+                child: Text('清空'.tr,
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w500)),
               ),
             ),
         ],
       ),
       body: _isLoading
-          ? Center(child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary))
+          ? Center(
+              child: CircularProgressIndicator(
+                  strokeWidth: 2, color: colors.primary))
           : Column(
               children: [
                 if (_allItems.isNotEmpty) _buildFilterRow(),
@@ -242,7 +267,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             itemCount: _filteredItems.length,
-                            itemBuilder: (_, i) => _buildCard(_filteredItems[i]),
+                            itemBuilder: (_, i) =>
+                                _buildCard(_filteredItems[i]),
                           ),
                         ),
                 ),
@@ -274,7 +300,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.outlineVariant, width: 0.5)),
+        border: Border(
+            bottom: BorderSide(color: colors.outlineVariant, width: 0.5)),
       ),
       child: ShaderMask(
         shaderCallback: (Rect bounds) {
@@ -310,7 +337,9 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
   Widget _filterChip(String label, _ItemType? type) {
     final colors = Theme.of(context).colorScheme;
     final active = _filterType == type;
-    final count = type == null ? _allItems.length : _allItems.where((i) => i.type == type).length;
+    final count = type == null
+        ? _allItems.length
+        : _allItems.where((i) => i.type == type).length;
     return GestureDetector(
       onTap: () => setState(() => _filterType = type),
       child: Container(
@@ -324,7 +353,9 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: active ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.5),
+            color: active
+                ? colors.onPrimary
+                : colors.onSurface.withValues(alpha: 0.5),
           ),
         ),
       ),
@@ -337,11 +368,11 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       key: Key('${item.type.name}_${item.id}'),
       direction: DismissDirection.endToStart,
       background: _buildDismissBackground(),
-      confirmDismiss: (_) async =>
-          _showConfirmDialog('确定要彻底删除吗？此操作不可恢复。'.tr),
+      confirmDismiss: (_) async => _showConfirmDialog('确定要彻底删除吗？此操作不可恢复。'.tr),
       // 确认弹窗已在 confirmDismiss 完成，这里直接执行删除，避免二次确认
       onDismissed: (_) {
-        setState(() => _allItems.removeWhere((e) => e.id == item.id && e.type == item.type));
+        setState(() => _allItems
+            .removeWhere((e) => e.id == item.id && e.type == item.type));
         _doPermanentDelete(item);
       },
       child: Container(
@@ -363,7 +394,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: colors.outlineVariant, width: 0.5),
                 ),
-                child: Icon(item.icon, size: 20, color: colors.onSurface.withValues(alpha: 0.5)),
+                child: Icon(item.icon,
+                    size: 20, color: colors.onSurface.withValues(alpha: 0.5)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -376,22 +408,31 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                         Expanded(
                           child: Text(
                             item.title,
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: colors.onSurface, height: 1.3),
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: colors.onSurface,
+                                height: 1.3),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         const SizedBox(width: 6),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 1),
                           decoration: BoxDecoration(
                             color: colors.surface,
                             borderRadius: BorderRadius.circular(3),
-                            border: Border.all(color: colors.outlineVariant, width: 0.5),
+                            border: Border.all(
+                                color: colors.outlineVariant, width: 0.5),
                           ),
                           child: Text(
                             item.typeLabel,
-                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.4)),
+                            style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface.withValues(alpha: 0.4)),
                           ),
                         ),
                       ],
@@ -399,15 +440,19 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                     const SizedBox(height: 3),
                     Text(
                       item.subtitle,
-                      style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.35)),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: colors.onSurface.withValues(alpha: 0.35)),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              _actionBtn(Icons.restore, '恢复'.tr, colors.primary, () => _restore(item)),
+              _actionBtn(
+                  Icons.restore, '恢复'.tr, colors.primary, () => _restore(item)),
               const SizedBox(width: 6),
-              _actionBtn(Icons.delete_outline, '删除'.tr, colors.error, () => _permanentDelete(item)),
+              _actionBtn(Icons.delete_outline, '删除'.tr, colors.error,
+                  () => _permanentDelete(item)),
             ],
           ),
         ),
@@ -428,7 +473,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
     );
   }
 
-  Widget _actionBtn(IconData icon, String tooltip, Color color, VoidCallback onTap) {
+  Widget _actionBtn(
+      IconData icon, String tooltip, Color color, VoidCallback onTap) {
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: Colors.transparent,
@@ -465,15 +511,20 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
               color: colors.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: Icon(Icons.delete_outline, size: 32, color: colors.onSurface.withValues(alpha: 0.15)),
+            child: Icon(Icons.delete_outline,
+                size: 32, color: colors.onSurface.withValues(alpha: 0.15)),
           ),
           const SizedBox(height: 16),
           Text(
             (_filterType == null ? '回收站是空的' : '没有删除的项目').tr,
-            style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.35)),
+            style: TextStyle(
+                fontSize: 14, color: colors.onSurface.withValues(alpha: 0.35)),
           ),
           const SizedBox(height: 4),
-          Text('删除的项目会显示在这里'.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.25))),
+          Text('删除的项目会显示在这里'.tr,
+              style: TextStyle(
+                  fontSize: 12,
+                  color: colors.onSurface.withValues(alpha: 0.25))),
         ],
       ),
     );
@@ -486,15 +537,30 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('确认恢复'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface)),
+        title: Text('确认恢复'.tr,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onSurface)),
         content: Text(
-          '确定要恢复"{title}"到{type}里面吗？'.trf({'title': item.title, 'type': item.typeLabel}),
-          style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6), height: 1.5),
+          '确定要恢复"{title}"到{type}里面吗？'
+              .trf({'title': item.title, 'type': item.typeLabel}),
+          style: TextStyle(
+              fontSize: 14,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.6),
+              height: 1.5),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
+            style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.6)),
             child: Text('取消'.tr),
           ),
           ElevatedButton(
@@ -503,12 +569,14 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
               backgroundColor: Theme.of(context).colorScheme.primary,
               foregroundColor: Theme.of(context).colorScheme.onPrimary,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
             ),
             child: Text('恢复'.tr),
           ),
         ],
-        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -518,53 +586,66 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
     switch (item.type) {
       case _ItemType.movie:
         await provider.restoreMovie(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '影视'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '影视'.tr}));
       case _ItemType.book:
         await provider.restoreBook(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '书籍'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '书籍'.tr}));
       case _ItemType.note:
         await provider.restoreNote(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '笔记'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '笔记'.tr}));
       case _ItemType.game:
         await provider.restoreGame(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '游戏'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '游戏'.tr}));
       case _ItemType.movieReview:
         await provider.restoreMovieReview(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '影评'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '影评'.tr}));
       case _ItemType.bookReview:
         await provider.restoreBookReview(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '书评'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '书评'.tr}));
       case _ItemType.bookExcerpt:
         await provider.restoreBookExcerpt(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '书摘'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '书摘'.tr}));
       case _ItemType.gameReview:
         await provider.restoreGameReview(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '游戏评价'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '游戏评价'.tr}));
       case _ItemType.person:
         await provider.restorePerson(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '人物'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '人物'.tr}));
       case _ItemType.movieCharacter:
         await provider.restoreMovieCharacter(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '影视角色'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '影视角色'.tr}));
       case _ItemType.bookCharacter:
         await provider.restoreBookCharacter(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '书籍角色'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '书籍角色'.tr}));
       case _ItemType.gameCharacter:
         await provider.restoreGameCharacter(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '游戏角色'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '游戏角色'.tr}));
       case _ItemType.customModuleItem:
         await provider.restoreCustomModuleItem(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': item.typeLabel}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': item.typeLabel}));
       case _ItemType.playlist:
         await provider.restorePlaylist(item.id);
-        if (mounted) ToastUtil.show(context, '{type}已恢复'.trf({'type': '片单'.tr}));
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '片单'.tr}));
     }
     _loadDeletedItems();
   }
 
   Future<void> _permanentDelete(_DeletedItem item) async {
-    final confirmed =
-        await _showConfirmDialog('确定要彻底删除吗？此操作不可恢复。'.tr);
+    final confirmed = await _showConfirmDialog('确定要彻底删除吗？此操作不可恢复。'.tr);
     if (!confirmed) return;
     await _doPermanentDelete(item);
   }
@@ -619,12 +700,21 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         backgroundColor: colors.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('确认删除'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        content: Text(message, style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.5)),
+        title: Text('确认删除'.tr,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
+        content: Text(message,
+            style: TextStyle(
+                fontSize: 14,
+                color: colors.onSurface.withValues(alpha: 0.6),
+                height: 1.5)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            style: TextButton.styleFrom(foregroundColor: colors.onSurface.withValues(alpha: 0.6)),
+            style: TextButton.styleFrom(
+                foregroundColor: colors.onSurface.withValues(alpha: 0.6)),
             child: Text('取消'.tr),
           ),
           ElevatedButton(
@@ -633,12 +723,14 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
               backgroundColor: colors.error,
               foregroundColor: colors.onError,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
             ),
             child: Text('删除'.tr),
           ),
         ],
-        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
     );
     return result ?? false;
@@ -655,19 +747,28 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: Row(
           children: [
-            const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 22),
+            const Icon(Icons.warning_amber_rounded,
+                color: Colors.red, size: 22),
             const SizedBox(width: 8),
-            Text('清空回收站'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+            Text('清空回收站'.tr,
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
           ],
         ),
         content: Text(
           '确定要清空回收站吗？所有项目将被彻底删除，此操作不可恢复。'.tr,
-          style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.5),
+          style: TextStyle(
+              fontSize: 14,
+              color: colors.onSurface.withValues(alpha: 0.6),
+              height: 1.5),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            style: TextButton.styleFrom(foregroundColor: colors.onSurface.withValues(alpha: 0.6)),
+            style: TextButton.styleFrom(
+                foregroundColor: colors.onSurface.withValues(alpha: 0.6)),
             child: Text('取消'.tr),
           ),
           ElevatedButton(
@@ -681,12 +782,14 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
               backgroundColor: colors.error,
               foregroundColor: colors.onError,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
             ),
             child: Text('清空'.tr),
           ),
         ],
-        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
     );
   }

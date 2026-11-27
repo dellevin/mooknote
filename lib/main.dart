@@ -21,6 +21,7 @@ import 'services/http_proxy_overrides.dart';
 import 'services/log_service.dart';
 import 'services/report_service.dart';
 import 'services/sync/backup_service.dart';
+import 'services/sync/lan_sync_service.dart';
 import 'services/sync/webdav_service.dart';
 import 'services/sync/incremental/inc_sync_service.dart';
 import 'services/sync/incremental/sync_meta_store.dart';
@@ -85,6 +86,7 @@ Future<void> _bootstrap(AppProvider appProvider) async {
   try {
     await appProvider.initDatabase();
     unawaited(appProvider.loadPlaylists());
+    unawaited(_startLanSync(appProvider));
   } catch (e) {
     debugPrint('[Startup] 数据库初始化失败: $e');
     appProvider.markDbInitFailed();
@@ -93,6 +95,25 @@ Future<void> _bootstrap(AppProvider appProvider) async {
 
   unawaited(_startAutoBackupAfterDbReady());
   unawaited(_checkCloudTokenOnStartup());
+}
+
+Future<void> _startLanSync(AppProvider provider) async {
+  try {
+    await LanSyncService.instance.initialize(onDataChanged: () async {
+      await Future.wait([
+        provider.loadMovies(),
+        provider.loadBooks(),
+        provider.loadNotes(),
+        provider.loadGames(),
+        provider.loadPlaylists(),
+        provider.loadPeople(),
+        provider.loadCustomModules(),
+      ]);
+      provider.bumpCustomModuleItemsVersion();
+    });
+  } catch (e) {
+    debugPrint('[LanSync] 启动失败: $e');
+  }
 }
 
 /// 启动时校验并续期云端登录态：失效（长期未登录过期/被后台强制下线/停用）

@@ -24,9 +24,7 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
   ];
 
   final UserPrefs _prefs = UserPrefs();
-  // type → (statusKey → 输入控制器)
   final Map<String, Map<String, TextEditingController>> _controllers = {};
-  // type → 当前展示顺序（状态 key）
   final Map<String, List<String>> _order = {};
 
   @override
@@ -36,7 +34,8 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
       final saved = _prefs.customStatusLabels(type);
       final keys = StatusLabels.orderedKeys(type);
       _controllers[type] = {
-        for (final key in keys) key: TextEditingController(text: saved[key] ?? ''),
+        for (final key in keys)
+          key: TextEditingController(text: saved[key] ?? ''),
       };
       _order[type] = List<String>.from(keys);
     }
@@ -44,9 +43,9 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
 
   @override
   void dispose() {
-    for (final m in _controllers.values) {
-      for (final c in m.values) {
-        c.dispose();
+    for (final module in _controllers.values) {
+      for (final controller in module.values) {
+        controller.dispose();
       }
     }
     super.dispose();
@@ -55,9 +54,9 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
   Future<void> _save() async {
     for (final (type, _) in _modules) {
       final map = <String, String>{};
-      _controllers[type]!.forEach((key, c) {
-        final v = c.text.trim();
-        if (v.isNotEmpty) map[key] = v;
+      _controllers[type]!.forEach((key, controller) {
+        final value = controller.text.trim();
+        if (value.isNotEmpty) map[key] = value;
       });
       await _prefs.setCustomStatusLabels(type, map);
       await _prefs.setCustomStatusOrder(type, _order[type]!);
@@ -71,8 +70,8 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
   void _resetAll() {
     setState(() {
       for (final (type, _) in _modules) {
-        for (final c in _controllers[type]!.values) {
-          c.clear();
+        for (final controller in _controllers[type]!.values) {
+          controller.clear();
         }
         _order[type] = List<String>.from(StatusLabels.defaults[type]!.keys);
       }
@@ -97,26 +96,35 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
         leading: const AppBackButton(),
         title: Text('主页模块状态自定义'.tr),
         actions: [
-          TextButton(onPressed: _resetAll, child: Text('恢复默认'.tr)),
           TextButton(onPressed: _save, child: Text('保存'.tr)),
+          const SizedBox(width: 4),
         ],
       ),
       body: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Text('留空则使用默认名称，自定义名称最多 8 个字'.tr,
-                style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurface.withValues(alpha: 0.45))),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            child: Text('拖动右侧手柄可调整状态显示顺序'.tr,
-                style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurface.withValues(alpha: 0.45))),
+            padding: const EdgeInsets.fromLTRB(4, 4, 0, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    '${'留空则使用默认名称，自定义名称最多 8 个字'.tr}\n${'拖动右侧手柄可调整状态显示顺序'.tr}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.6,
+                      color: colors.onSurface.withValues(alpha: 0.45),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _resetAll,
+                  child: Text('恢复默认'.tr),
+                ),
+              ],
+            ),
           ),
           for (final (type, title) in _modules) ...[
             _buildSectionHeader(colors, title.tr),
@@ -125,12 +133,12 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
               physics: const NeverScrollableScrollPhysics(),
               buildDefaultDragHandles: false,
               itemCount: _order[type]!.length,
-              itemBuilder: (context, i) =>
-                  _buildField(colors, type, _order[type]![i], i),
+              itemBuilder: (context, index) =>
+                  _buildField(colors, type, _order[type]![index], index),
               onReorder: (oldIndex, newIndex) =>
                   _onReorder(type, oldIndex, newIndex),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
           ],
         ],
       ),
@@ -140,11 +148,14 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
   Widget _buildSectionHeader(ColorScheme colors, String title) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-      child: Text(title,
-          style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: colors.onSurface.withValues(alpha: 0.55))),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: colors.onSurface.withValues(alpha: 0.55),
+        ),
+      ),
     );
   }
 
@@ -153,49 +164,74 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
     return Container(
       key: ValueKey('$type-$key'),
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-            color: colors.outlineVariant.withValues(alpha: 0.5), width: 0.5),
+          color: colors.outlineVariant.withValues(alpha: 0.5),
+          width: 0.5,
+        ),
       ),
       child: Row(
         children: [
-          SizedBox(
-            width: 72,
-            child: Text(defaultLabel,
-                style: TextStyle(
-                    fontSize: 13,
-                    color: colors.onSurface.withValues(alpha: 0.6))),
-          ),
           Expanded(
             child: TextField(
               controller: _controllers[type]![key],
               maxLength: 8,
+              textInputAction: index == _order[type]!.length - 1
+                  ? TextInputAction.done
+                  : TextInputAction.next,
+              onTapOutside: (_) => FocusScope.of(context).unfocus(),
               style: TextStyle(fontSize: 14, color: colors.onSurface),
               decoration: InputDecoration(
-                isCollapsed: true,
+                labelText: defaultLabel,
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 counterText: '',
-                border: InputBorder.none,
-                hintText: defaultLabel,
+                isDense: true,
+                filled: true,
+                fillColor: colors.surface,
+                hintText: '自定义名称（可选）'.tr,
                 hintStyle: TextStyle(
-                    fontSize: 14,
-                    color: colors.onSurface.withValues(alpha: 0.3)),
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.3),
+                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(
+                    color: colors.outlineVariant.withValues(alpha: 0.45),
+                    width: 0.5,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: colors.primary, width: 1),
+                ),
               ),
             ),
           ),
+          const SizedBox(width: 4),
           ReorderableDragStartListener(
             index: index,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Icon(Icons.drag_indicator,
-                  size: 20,
-                  color: colors.onSurface.withValues(alpha: 0.35)),
+            child: SizedBox(
+              width: 40,
+              height: 48,
+              child: Icon(
+                Icons.drag_indicator,
+                size: 20,
+                color: colors.onSurface.withValues(alpha: 0.35),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
 }

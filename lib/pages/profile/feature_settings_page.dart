@@ -210,39 +210,24 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
       backgroundColor: colors.surface,
       appBar: AppBar(leading: const AppBackButton(), title: Text('功能设置'.tr)),
       body: ListView(
+        padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
         children: [
           // ── 启动设置 ──
           _buildSectionHeader('启动设置'.tr),
           _buildDefaultTabSelector(),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
 
           // ── 模块开关 ──
           _buildSectionHeader('模块开关'.tr),
           _buildSwitchItem(Icons.movie_outlined, '观影'.tr, '记录和管理观影记录'.tr,
               _showMovieTab, _toggleMovieTab),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.menu_book_outlined, '阅读'.tr, '记录和管理阅读记录'.tr,
               _showBookTab, _toggleBookTab),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.sports_esports_outlined, '游戏'.tr, '记录和管理游戏记录'.tr, _showGameTab,
               _toggleGameTab),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.sticky_note_2_outlined, '笔记'.tr, '记录和管理笔记'.tr, _showNoteTab,
               _toggleNoteTab),
           // ── 自定义模块（动态列表，各自开关首页 tab） ──
@@ -253,7 +238,7 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
               return Column(
                 children: [
                   for (var i = 0; i < customs.length; i++) ...[
-                    Divider(height: 0.5, indent: 24, endIndent: 24, color: colors.outlineVariant),
+                    _buildDivider(colors),
                     _buildSwitchItem(
                       Icons.dashboard_customize_outlined,
                       customs[i].name,
@@ -267,11 +252,7 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
               );
             },
           ),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           // ── 侧边栏：信息模块 ──
           _buildSectionHeader('侧边栏 · 信息模块'.tr),
           _buildSwitchItem(
@@ -280,31 +261,19 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
             await _userPrefs.setShowSidebarHeatmap(v);
             setState(() => _showHeatmap = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.schedule, '最近添加'.tr, '显示最近添加的记录'.tr, _showRecent,
               (v) async {
             await _userPrefs.setShowSidebarRecent(v);
             setState(() => _showRecent = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.bolt_outlined, '快捷操作'.tr, '快速新建笔记/影视'.tr, _showQuickActions,
               (v) async {
             await _userPrefs.setShowSidebarQuickActions(v);
             setState(() => _showQuickActions = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(
               Icons.favorite_border, '统计'.tr, '与应用相遇的天数和数据概览'.tr, _showEncounter,
               (v) async {
@@ -319,128 +288,80 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
             await _userPrefs.setShowSidebarStroll(v);
             setState(() => _showStroll = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.bookmark_border, '想看'.tr, '查看想看/想读/想玩的记录'.tr, _showWatchlist,
               (v) async {
             await _userPrefs.setShowSidebarWatchlist(v);
             setState(() => _showWatchlist = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.done_all, '已阅'.tr, '查看已看/已读/已通关记录'.tr, _showReviewed,
               (v) async {
             await _userPrefs.setShowSidebarReviewed(v);
             setState(() => _showReviewed = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.playlist_play, '书影片单'.tr, '创建和管理自定义片单'.tr, _showPlaylist,
               (v) async {
             await _userPrefs.setShowSidebarPlaylist(v);
             setState(() => _showPlaylist = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(
               Icons.calendar_month_outlined, '书影日历'.tr, '按日历查看记录'.tr, _showCalendar,
               (v) async {
             await _userPrefs.setShowSidebarCalendar(v);
             setState(() => _showCalendar = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(
               Icons.people_outline, '人物'.tr, '管理影视、书籍和游戏中的人物'.tr, _showPerson,
               (v) async {
             await _userPrefs.setShowSidebarPerson(v);
             setState(() => _showPerson = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(
               Icons.local_library_outlined, '出版社'.tr, '管理书籍等媒体的出版社信息'.tr, _showPublisher,
               (v) async {
             await _userPrefs.setShowSidebarPublisher(v);
             setState(() => _showPublisher = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(
               Icons.rate_review_outlined, '影评'.tr, '浏览全部影评，支持瀑布流与列表切换'.tr, _showMovieReview,
               (v) async {
             await _userPrefs.setShowSidebarMovieReview(v);
             setState(() => _showMovieReview = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(
               Icons.menu_book_outlined, '书评'.tr, '浏览全部书评，支持瀑布流与列表切换'.tr, _showBookReview,
               (v) async {
             await _userPrefs.setShowSidebarBookReview(v);
             setState(() => _showBookReview = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(
               Icons.format_quote_outlined, '书摘'.tr, '浏览全部书摘，支持瀑布流与列表切换'.tr, _showExcerpt,
               (v) async {
             await _userPrefs.setShowSidebarExcerpt(v);
             setState(() => _showExcerpt = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(
               Icons.photo_library_outlined, '图库'.tr, '浏览所有保存过的图片'.tr, _showGallery,
               (v) async {
             await _userPrefs.setShowSidebarGallery(v);
             setState(() => _showGallery = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.label_outline, '标签管理'.tr, '管理所有标签'.tr, _showTags,
               (v) async {
             await _userPrefs.setShowSidebarTags(v);
             setState(() => _showTags = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.dashboard_customize_outlined, '自定义分类'.tr,
               '自定义分类模块的入口与管理'.tr, _showCustomModule, (v) async {
             await _userPrefs.setShowSidebarCustomModule(v);
@@ -454,82 +375,57 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
             await _userPrefs.setShowProfileToolStroll(v);
             setState(() => _showToolStroll = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.analytics_outlined, '数据统计'.tr, '查看数据统计与分析'.tr, _showToolStats,
               (v) async {
             await _userPrefs.setShowProfileToolStats(v);
             setState(() => _showToolStats = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.add_circle_outline, '快捷添加'.tr, '快速新建记录'.tr, _showToolQuickAdd,
               (v) async {
             await _userPrefs.setShowProfileToolQuickAdd(v);
             setState(() => _showToolQuickAdd = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.backup_outlined, '数据备份'.tr, '本地备份与云备份'.tr, _showToolBackup,
               (v) async {
             await _userPrefs.setShowProfileToolBackup(v);
             setState(() => _showToolBackup = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.ios_share_outlined, 'EXCEL导出'.tr, '导出数据为 Excel'.tr, _showToolExport,
               (v) async {
             await _userPrefs.setShowProfileToolExport(v);
             setState(() => _showToolExport = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.settings_outlined, '设置'.tr, '应用设置入口'.tr, _showToolSettings,
               (v) async {
             await _userPrefs.setShowProfileToolSettings(v);
             setState(() => _showToolSettings = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.delete_outline, '回收站'.tr, '管理已删除的记录'.tr, _showToolRecycleBin,
               (v) async {
             await _userPrefs.setShowProfileToolRecycleBin(v);
             setState(() => _showToolRecycleBin = v);
           }),
-          Divider(
-              height: 0.5,
-              indent: 24,
-              endIndent: 24,
-              color: colors.outlineVariant),
+          _buildDivider(colors),
           _buildSwitchItem(Icons.feedback_outlined, 'BUG反馈'.tr, '提交问题与建议'.tr, _showToolFeedback,
               (v) async {
             await _userPrefs.setShowProfileToolFeedback(v);
             setState(() => _showToolFeedback = v);
           }),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: Text('关闭后对应功能将从界面中隐藏。'.tr,
-                style: TextStyle(
-                    fontSize: 11,
-                    color: colors.onSurface.withValues(alpha: 0.3))),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+            child: Text(
+              '关闭后对应功能将从界面中隐藏。'.tr,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: colors.onSurface.withValues(alpha: 0.38),
+              ),
+            ),
           ),
         ],
       ),
@@ -539,12 +435,25 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
   Widget _buildSectionHeader(String title) {
     final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
-      child: Text(title,
-          style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: colors.onSurface)),
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 8),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: colors.onSurface.withValues(alpha: 0.5),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDivider(ColorScheme colors) {
+    return Divider(
+      height: 0.5,
+      thickness: 0.5,
+      indent: 64,
+      endIndent: 16,
+      color: colors.outlineVariant.withValues(alpha: 0.45),
     );
   }
 
@@ -552,32 +461,56 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
       bool value, ValueChanged<bool> onChanged, {String customIcon = ''}) {
     final colors = Theme.of(context).colorScheme;
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+      minVerticalPadding: 10,
+      onTap: () => onChanged(!value),
       leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(10)),
-          alignment: Alignment.center,
-          child: customIcon.isNotEmpty
-              ? buildCustomModuleIcon(customIcon, size: 16, color: colors.onSurface.withValues(alpha: 0.6))
-              : Icon(icon, color: colors.onSurface.withValues(alpha: 0.6), size: 18)),
-      title: Text(title,
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        alignment: Alignment.center,
+        child: customIcon.isNotEmpty
+            ? buildCustomModuleIcon(
+                customIcon,
+                size: 17,
+                color: colors.onSurface.withValues(alpha: 0.58),
+              )
+            : Icon(
+                icon,
+                color: colors.onSurface.withValues(alpha: 0.58),
+                size: 19,
+              ),
+      ),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          color: colors.onSurface,
+        ),
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          subtitle,
           style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: colors.onSurface)),
-      subtitle: Text(subtitle,
-          style: TextStyle(
-              fontSize: 11, color: colors.onSurface.withValues(alpha: 0.4))),
-      trailing: Switch(
-          value: value,
-          onChanged: onChanged,
-          activeThumbColor: colors.primary,
-          activeTrackColor: colors.primary.withValues(alpha: 0.3),
-          inactiveThumbColor: colors.surface,
-          inactiveTrackColor: colors.outline),
+            fontSize: 11.5,
+            height: 1.3,
+            color: colors.onSurface.withValues(alpha: 0.43),
+          ),
+        ),
+      ),
+      trailing: Switch.adaptive(
+        value: value,
+        onChanged: onChanged,
+        activeThumbColor: colors.primary,
+        activeTrackColor: colors.primary.withValues(alpha: 0.3),
+        inactiveThumbColor: colors.surface,
+        inactiveTrackColor: colors.outline.withValues(alpha: 0.55),
+      ),
     );
   }
 
@@ -592,7 +525,7 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
     return InkWell(
       onTap: _showDefaultTabPicker,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: Row(
           children: [
             Container(

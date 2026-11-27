@@ -1,10 +1,12 @@
 package top.iletter.mooknote
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +20,8 @@ class MainActivity : FlutterActivity() {
     private val CHANNEL = "top.iletter.mooknote/icon"
     private val MEDIA_SCAN_CHANNEL = "top.iletter.mooknote/media_scan"
     private val SETTINGS_CHANNEL = "top.iletter.mooknote/settings"
+    private val LAN_SYNC_CHANNEL = "top.iletter.mooknote/lan_sync"
+    private var multicastLock: WifiManager.MulticastLock? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -35,6 +39,31 @@ class MainActivity : FlutterActivity() {
                 }
                 "getCurrentIcon" -> {
                     result.success(getCurrentIcon())
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LAN_SYNC_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "acquireMulticastLock" -> {
+                    try {
+                        if (multicastLock?.isHeld != true) {
+                            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                            multicastLock = wifi.createMulticastLock("mooknote_lan_sync").apply {
+                                setReferenceCounted(false)
+                                acquire()
+                            }
+                        }
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("MULTICAST_LOCK", e.message, null)
+                    }
+                }
+                "releaseMulticastLock" -> {
+                    if (multicastLock?.isHeld == true) multicastLock?.release()
+                    multicastLock = null
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }
@@ -141,6 +170,12 @@ class MainActivity : FlutterActivity() {
                 pm.setComponentEnabledSetting(mainActivity, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (multicastLock?.isHeld == true) multicastLock?.release()
+        multicastLock = null
+        super.onDestroy()
     }
 
     private fun getCurrentIcon(): String {

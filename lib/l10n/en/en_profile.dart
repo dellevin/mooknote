@@ -267,6 +267,7 @@ const Map<String, String> enProfile = {
   '留空则使用默认名称，自定义名称最多 8 个字':
       'Leave blank to use the default name. Up to 8 characters each.',
   '拖动右侧手柄可调整状态显示顺序': 'Drag the handle on the right to reorder statuses.',
+  '自定义名称（可选）': 'Custom name (optional)',
   '字体目录': 'Font Directory',
   '点击选择字体目录': 'Tap to select a font directory',
   '支持 .ttf / .otf / .ttc 格式': 'Supports .ttf / .otf / .ttc formats',
@@ -483,6 +484,7 @@ const Map<String, String> enProfile = {
   '额外附带{reviewLabel}工作表': 'Includes an extra {reviewLabel} sheet',
 
   // ─── 应用图标选择页 ───────────────────────────────────
+  '选择显示在桌面的应用图标': 'Choose the app icon shown on your home screen',
   '图标已切换，请返回桌面查看': 'Icon changed. Go back to the home screen to see it.',
   '图标切换失败': 'Failed to change icon',
   '切换出错: {e}': 'Error changing icon: {e}',

@@ -13,6 +13,7 @@ import '../online_search/online_search_api_settings_page.dart';
 import '../settings/debug_log_page.dart';
 import '../settings/prefs_editor_page.dart';
 import '../settings/db_viewer_page.dart';
+import '../sync/lan_sync_page.dart';
 import 'app_icon_picker_page.dart';
 import 'appearance_settings_page.dart';
 import 'feature_settings_page.dart';
@@ -148,6 +149,16 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ]),
           _buildGroup('数据管理'.tr, [
+            if (Platform.isWindows)
+              _buildRow(
+                icon: Icons.lan_outlined,
+                title: '局域网同步'.tr,
+                subtitle: '同一局域网内多设备自动同步，不经过云端'.tr,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LanSyncPage()),
+                ),
+              ),
             _buildRow(
               icon: Icons.cleaning_services_outlined,
               title: '清除缓存数据'.tr,

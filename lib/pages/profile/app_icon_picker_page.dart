@@ -61,74 +61,116 @@ class _AppIconPickerPageState extends State<AppIconPickerPage> {
         leading: const AppBackButton(),
         title: Text('应用图标'.tr),
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: _icons.length,
-        itemBuilder: (context, index) {
-          final icon = _icons[index];
-          final isSelected = _currentIconName == icon['name'];
-
-          return InkWell(
-            onTap: () => _selectIcon(icon['name']!),
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isSelected ? colors.primary : Colors.transparent,
-                  width: isSelected ? 2 : 0,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border:
-                          Border.all(color: colors.outlineVariant, width: 0.5),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Image.asset(
-                      'assets/icon/${icon['name']}${icon['name'] == 'app_icon_m' ? '.png' : '.webp'}',
-                      width: 40,
-                      height: 40,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        width: 40,
-                        height: 40,
-                        color: colors.surfaceContainerHighest,
-                        child: Icon(Icons.image_not_supported,
-                            size: 18,
-                            color: colors.onSurface.withValues(alpha: 0.3)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      icon['label']!.tr,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                  if (isSelected)
-                    Icon(Icons.check_circle, size: 20, color: colors.primary)
-                  else
-                    Icon(Icons.radio_button_unchecked,
-                        size: 20,
-                        color: colors.onSurface.withValues(alpha: 0.2)),
-                ],
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+            child: Text(
+              '选择显示在桌面的应用图标'.tr,
+              style: TextStyle(
+                fontSize: 12,
+                color: colors.onSurface.withValues(alpha: 0.45),
               ),
             ),
-          );
-        },
+          ),
+          for (var index = 0; index < _icons.length; index++) ...[
+            _buildIconOption(
+              colors,
+              _icons[index]['name']!,
+              _icons[index]['label']!.tr,
+              _currentIconName == _icons[index]['name'],
+            ),
+            if (index != _icons.length - 1) const SizedBox(height: 8),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIconOption(
+    ColorScheme colors,
+    String iconName,
+    String label,
+    bool isSelected,
+  ) {
+    final extension = iconName == 'app_icon_m' ? '.png' : '.webp';
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _selectIcon(iconName),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected
+                  ? colors.primary.withValues(alpha: 0.65)
+                  : colors.outlineVariant.withValues(alpha: 0.4),
+              width: isSelected ? 1 : 0.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: colors.outlineVariant.withValues(alpha: 0.5),
+                    width: 0.5,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Image.asset(
+                  'assets/icon/$iconName$extension',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => ColoredBox(
+                    color: colors.surfaceContainerHighest,
+                    child: Icon(
+                      Icons.image_not_supported_outlined,
+                      size: 20,
+                      color: colors.onSurface.withValues(alpha: 0.3),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    color: isSelected ? colors.primary : colors.onSurface,
+                  ),
+                ),
+              ),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 160),
+                child: Icon(
+                  isSelected
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  key: ValueKey(isSelected),
+                  size: 21,
+                  color: isSelected
+                      ? colors.primary
+                      : colors.onSurface.withValues(alpha: 0.2),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

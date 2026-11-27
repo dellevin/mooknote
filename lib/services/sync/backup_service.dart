@@ -14,6 +14,7 @@ import '../../data/database_helper.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/image_path_helper.dart';
+import 'incremental/inc_entities.dart';
 import 'incremental/sync_meta_store.dart';
 
 /// 数据备份服务 - 支持导出和导入数据（包含图片）
@@ -78,19 +79,36 @@ class BackupService {
   }
 
   /// 收集所有表数据和图片，构建 ZIP 文件
-  Future<_ExportData> _buildExportData({bool includeSensitive = false}) =>
-      _serialized(() => _buildExportDataUnlocked(includeSensitive));
+  Future<_ExportData> _buildExportData({
+    bool includeSensitive = false,
+    Map<String, int>? peerImages,
+  }) =>
+      _serialized(
+        () => _buildExportDataUnlocked(includeSensitive, peerImages),
+      );
 
-  Future<_ExportData> _buildExportDataUnlocked(bool includeSensitive) async {
+  Future<_ExportData> _buildExportDataUnlocked(
+    bool includeSensitive,
+    Map<String, int>? peerImages,
+  ) async {
     final payload = await _collectBackupPayload(includeSensitive);
+    final imagePaths = peerImages == null
+        ? payload.imagePaths
+        : payload.imagePaths.where((imagePath) {
+            final file = File(imagePath);
+            if (!file.existsSync()) return false;
+            return peerImages[_toRelativePath(imagePath)] != file.lengthSync();
+          }).toList();
 
     // 后台 isolate 执行 JSON 编码 + ZIP 压缩（避免阻塞主线程动画）
     final tempDir = await getTemporaryDirectory();
-    final result = await compute(_buildZipInIsolate, _ZipComputeParams(
-      backupData: payload.backupData,
-      imagePaths: payload.imagePaths,
-      tempDirPath: tempDir.path,
-    ));
+    final result = await compute(
+        _buildZipInIsolate,
+        _ZipComputeParams(
+          backupData: payload.backupData,
+          imagePaths: imagePaths,
+          tempDirPath: tempDir.path,
+        ));
 
     return _ExportData(
       zipPath: result.zipPath,
@@ -118,8 +136,10 @@ class BackupService {
     final gameScreenshots = await db.query('game_screenshots');
     final gameCompletions = await db.query('game_completions');
     // 排除旧版软删残留行（新版已改为硬删）
-    final movieEpisodes = await db.query('movie_episodes', where: 'is_deleted = 0');
-    final bookChapters = await db.query('book_chapters', where: 'is_deleted = 0');
+    final movieEpisodes =
+        await db.query('movie_episodes', where: 'is_deleted = 0');
+    final bookChapters =
+        await db.query('book_chapters', where: 'is_deleted = 0');
     final gameLevels = await db.query('game_levels', where: 'is_deleted = 0');
     final people = await db.query('people');
     final moviePeople = await db.query('movie_people');
@@ -174,7 +194,8 @@ class BackupService {
         }
       }
     }
-    for (final g in games) {      final p = g['cover_path'] as String?;
+    for (final g in games) {
+      final p = g['cover_path'] as String?;
       if (p != null && p.isNotEmpty) imagePaths.add(p);
     }
     // 分集/章节/关卡截图（images JSON 列表）
@@ -198,7 +219,11 @@ class BackupService {
       final pp = p['photo_path'] as String?;
       if (pp != null && pp.isNotEmpty) imagePaths.add(pp);
     }
-    for (final c in [...movieCharacters, ...bookCharacters, ...gameCharacters]) {
+    for (final c in [
+      ...movieCharacters,
+      ...bookCharacters,
+      ...gameCharacters
+    ]) {
       final ip = c['image_path'] as String?;
       if (ip != null && ip.isNotEmpty) imagePaths.add(ip);
     }
@@ -274,7 +299,8 @@ class BackupService {
   /// 导出所有数据和图片为 ZIP 文件，并选择保存路径。
   /// [includeSensitive] 为 true 时同时备份 WebDAV 账号密码与搜索 API Token，
   /// 此时备份含明文凭证，调用方须已明确警告用户勿分享文件。
-  Future<ExportResult> exportDataWithImages({bool includeSensitive = false}) async {
+  Future<ExportResult> exportDataWithImages(
+      {bool includeSensitive = false}) async {
     try {
       // Android: 先检查存储权限，没有则请求
       if (Platform.isAndroid) {
@@ -310,7 +336,9 @@ class BackupService {
       }
 
       // 清理原始临时 zip
-      try { await zipFile.delete(); } catch (_) {}
+      try {
+        await zipFile.delete();
+      } catch (_) {}
 
       return ExportResult.success(
         filePath: finalPath,
@@ -327,7 +355,8 @@ class BackupService {
   /// 分享备份文件
   Future<void> shareBackup(String filePath) async {
     final file = XFile(filePath);
-    await Share.shareXFiles([file], subject: 'MookNote 数据备份'.tr, text: '这是我的 MookNote 数据备份文件'.tr);
+    await Share.shareXFiles([file],
+        subject: 'MookNote 数据备份'.tr, text: '这是我的 MookNote 数据备份文件'.tr);
   }
 
   // ─── 自动备份导出 ─────────────────────────────────────
@@ -349,8 +378,43 @@ class BackupService {
     }
   }
 
+  /// 局域网图片清单：直接扫描 images 目录，返回 相对路径 → 文件大小。
+  /// 仅用于对端判断缺失/变化图片，避免为取图片路径而扫描全部业务表。
+  Future<Map<String, int>> lanImageInventory() async {
+    final appDir = await _getAppDir();
+    final imagesDir = Directory(path.join(appDir, 'images'));
+    if (!await imagesDir.exists()) return {};
+    final result = <String, int>{};
+    await for (final entity in imagesDir.list(recursive: true)) {
+      if (entity is! File) continue;
+      final relative = path
+          .relative(entity.path, from: imagesDir.path)
+          .replaceAll('\\', '/');
+      result[relative] = await entity.length();
+    }
+    return result;
+  }
+
+  Future<AutoBackupExportResult> exportDataForLanSync(
+    Map<String, int> peerImages,
+  ) async {
+    try {
+      final data = await _buildExportData(peerImages: peerImages);
+      return AutoBackupExportResult.success(
+        zipPath: data.zipPath,
+        movieCount: data.movieCount,
+        bookCount: data.bookCount,
+        noteCount: data.noteCount,
+        imageCount: data.imageCount,
+      );
+    } catch (e) {
+      return AutoBackupExportResult.error('导出失败: {e}'.trf({'e': e}));
+    }
+  }
+
   /// 执行本地自动备份：导出到 /sdcard/Download/mooknote/autoBackUp/，保留最新 maxKeep 个
-  Future<AutoBackupExportResult> performLocalAutoBackup({int maxKeep = 5}) async {
+  Future<AutoBackupExportResult> performLocalAutoBackup(
+      {int maxKeep = 5}) async {
     try {
       // 自动备份只检查权限、不主动跳设置页；说明弹窗与授权由调用方负责
       if (Platform.isAndroid) {
@@ -382,14 +446,17 @@ class BackupService {
       await zipFile.copy(destPath);
 
       // 清理原始临时 zip
-      try { await zipFile.delete(); } catch (_) {}
+      try {
+        await zipFile.delete();
+      } catch (_) {}
 
       // 清理旧备份，保留最新 maxKeep 个
       await _cleanOldBackups(backupDir, maxKeep);
 
       // 记录备份时间
       final userPrefs = UserPrefs();
-      await userPrefs.setLastLocalAutoBackupTime(DateTime.now().toIso8601String());
+      await userPrefs
+          .setLastLocalAutoBackupTime(DateTime.now().toIso8601String());
 
       return AutoBackupExportResult.success(
         zipPath: destPath,
@@ -416,7 +483,9 @@ class BackupService {
     files.sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
     final toDelete = files.sublist(0, files.length - maxKeep);
     for (final f in toDelete) {
-      try { await f.delete(); } catch (_) {}
+      try {
+        await f.delete();
+      } catch (_) {}
     }
   }
 
@@ -430,7 +499,8 @@ class BackupService {
         files.add(entity);
       }
     }
-    files.sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
+    files
+        .sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
     return files;
   }
 
@@ -445,7 +515,8 @@ class BackupService {
         allowMultiple: false,
       );
 
-      if (result == null || result.files.isEmpty) return ImportResult.cancelled();
+      if (result == null || result.files.isEmpty)
+        return ImportResult.cancelled();
 
       final filePath = result.files.first.path;
       if (filePath == null) return ImportResult.error('无法读取文件路径'.tr);
@@ -465,12 +536,15 @@ class BackupService {
         imageCount = unzipped.imageCount;
         imagePathMap.addAll(unzipped.imagePathMap);
         return await _restoreBackupData(
-          backupData, imagePathMap, imageCount,
+          backupData,
+          imagePathMap,
+          imageCount,
           stagingDirPath: unzipped.stagingDirPath,
         );
       } else {
         // 旧版 JSON
-        backupData = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        backupData =
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       }
 
       return await _restoreBackupData(backupData, imagePathMap, imageCount);
@@ -488,13 +562,178 @@ class BackupService {
       // 误判为"远程已删"而清掉。清空 pushAfter：既保护恢复数据，
       // 也让下次上传把它们全量推送到云端。
       return await _restoreBackupData(
-        unzipped.backupData, unzipped.imagePathMap, unzipped.imageCount,
+        unzipped.backupData,
+        unzipped.imagePathMap,
+        unzipped.imageCount,
         clearPushAfter: true,
         stagingDirPath: unzipped.stagingDirPath,
       );
     } catch (e) {
       return ImportResult.error('恢复失败: {e}'.trf({'e': e}));
     }
+  }
+
+  /// 局域网 LWW 合并恢复：不清空本地表，按行级 updated_at 自动合并。
+  ///
+  /// - 本地不存在的行：直接插入（不同记录各自变化会被保留）。
+  /// - 两端都存在的行：按时间戳 Last-Write-Wins，远端较新或相同时覆盖，
+  ///   否则保留本地。软删除行（is_deleted=1）作为普通行参与比较，删除由此传播。
+  /// - 无独立时间戳的关联表（如 movie_people）：只补本地缺失，不覆盖。
+  Future<ImportResult> restoreMergeFromZip(String zipPath) async {
+    try {
+      final unzipped = await _unzipBackup(zipPath);
+      if (unzipped == null) return ImportResult.error('备份文件中没有找到数据文件'.tr);
+      return await _mergeBackupData(
+        unzipped.backupData,
+        unzipped.imagePathMap,
+        unzipped.imageCount,
+        stagingDirPath: unzipped.stagingDirPath,
+      );
+    } catch (e) {
+      return ImportResult.error('合并失败: {e}'.trf({'e': e}));
+    }
+  }
+
+  Future<ImportResult> _mergeBackupData(
+    Map<String, dynamic> backupData,
+    Map<String, String> imagePathMap,
+    int imageCount, {
+    String? stagingDirPath,
+  }) async {
+    if (!backupData.containsKey('data')) {
+      return ImportResult.error('无效的备份文件格式'.tr);
+    }
+    final data = backupData['data'] as Map<String, dynamic>;
+    final db = await DatabaseHelper.instance.database;
+    var merged = 0;
+
+    // 表结构必须在事务外用全局连接查询；事务内只能使用 txn，
+    // 否则 sqflite 会因同一连接等待而把数据库锁住（表现为删除等写入长时间无响应）。
+    final tableColumns = <String, Set<String>>{};
+    for (final table in data.keys) {
+      tableColumns[table] = await _getTableColumns(db, table);
+    }
+
+    await db.transaction((txn) async {
+      for (final entry in data.entries) {
+        final table = entry.key;
+        final remoteRows = entry.value;
+        if (remoteRows is! List || remoteRows.isEmpty) continue;
+        final cols = tableColumns[table]!;
+        if (!cols.contains('id')) continue;
+        final tsColumn = _tsColumnFor(table);
+
+        // 一次性读出本地 id → 时间戳，避免对每个远端行都执行一次 SELECT
+        // （关联表可能有数千行，逐行查询是合并阶段的主要耗时）。
+        final localTs = <String, String?>{};
+        if (tsColumn != null) {
+          final localRows =
+              await txn.rawQuery('SELECT id, $tsColumn AS ts FROM $table');
+          for (final r in localRows) {
+            localTs[r['id'] as String] = r['ts'] as String?;
+          }
+        } else {
+          final localRows = await txn.rawQuery('SELECT id FROM $table');
+          for (final r in localRows) {
+            localTs[r['id'] as String] = null;
+          }
+        }
+
+        for (final raw in remoteRows) {
+          var row = _convertToDbMapSafe(raw, cols);
+          if (row.isEmpty) continue;
+          row = _remapRowForMerge(table, row, imagePathMap);
+          final id = row['id'] as String?;
+          if (id == null || id.isEmpty) continue;
+
+          final isNew = !localTs.containsKey(id);
+          final remoteTs = tsColumn == null ? null : row[tsColumn] as String?;
+          if (!isNew) {
+            if (tsColumn == null) continue; // 无时间戳关联表：只补不覆盖
+            if (!BackupService.remoteRowWins(localTs[id], remoteTs)) {
+              continue; // 本地更新或相同，保留本地
+            }
+          }
+          await txn.insert(
+            table,
+            row,
+            conflictAlgorithm: table == 'tags'
+                ? ConflictAlgorithm.ignore
+                : ConflictAlgorithm.replace,
+          );
+          merged++;
+        }
+      }
+    });
+
+    var imageFailures = 0;
+    if (stagingDirPath != null) {
+      imageFailures = await _moveStagedImages(stagingDirPath, imagePathMap);
+    }
+    return ImportResult.success(
+      {'合并记录': merged, '图片': imageCount},
+      imageFailures: imageFailures,
+    );
+  }
+
+  Map<String, dynamic> _remapRowForMerge(
+    String table,
+    Map<String, dynamic> row,
+    Map<String, String> imagePathMap,
+  ) {
+    const singleImageCols = {
+      'movies': 'poster_path',
+      'books': 'cover_path',
+      'movie_posters': 'poster_path',
+      'games': 'cover_path',
+      'game_screenshots': 'screenshot_path',
+      'people': 'photo_path',
+      'playlists': 'cover_path',
+      'movie_characters': 'image_path',
+      'book_characters': 'image_path',
+      'game_characters': 'image_path',
+      'custom_module_items': 'cover_path',
+    };
+    const jsonImageTables = {
+      'notes',
+      'movie_reviews',
+      'book_reviews',
+      'game_reviews',
+      'movie_episodes',
+      'book_chapters',
+      'game_levels',
+    };
+    var result = row;
+    final singleCol = singleImageCols[table];
+    if (singleCol != null) {
+      result = _updateImagePath(result, singleCol, imagePathMap);
+    }
+    if (jsonImageTables.contains(table)) {
+      result = _updateNoteImagesPath(result, imagePathMap);
+    }
+    if (table == 'custom_module_items') {
+      result = _updateDataJsonImagePaths(result, imagePathMap);
+    }
+    return result;
+  }
+
+  String? _tsColumnFor(String table) {
+    final entity = IncEntities.specOf(table);
+    if (entity != null) return entity.tsColumn;
+    final group = IncEntities.groupSpecOf(table);
+    return group?.tsColumn;
+  }
+
+  /// LWW：只有远端时间戳严格更新时才覆盖。相同时间戳表示同一版本，
+  /// 跳过重复写入，避免每次同步都重写整张数据库。
+  static bool remoteRowWins(String? localTs, String? remoteTs) {
+    if (remoteTs == null || remoteTs.isEmpty) return false;
+    if (localTs == null || localTs.isEmpty) return true;
+    final lt = DateTime.tryParse(localTs);
+    final rt = DateTime.tryParse(remoteTs);
+    if (lt == null) return true;
+    if (rt == null) return false;
+    return rt.isAfter(lt);
   }
 
   /// 流式解压备份 zip：解析 data.json 并把图片逐个写盘，
@@ -511,7 +750,8 @@ class BackupService {
       final dataFile = archive.findFile('data.json');
       if (dataFile == null) return null;
 
-      final backupData = jsonDecode(utf8.decode(dataFile.content as List<int>)) as Map<String, dynamic>;
+      final backupData = jsonDecode(utf8.decode(dataFile.content as List<int>))
+          as Map<String, dynamic>;
       dataFile.clear(); // 释放 data.json 字节
 
       final imagePathMap = <String, String>{};
@@ -519,6 +759,15 @@ class BackupService {
 
       final appDirPath = await _getAppDir();
       final imagesDir = Directory(path.join(appDirPath, 'images'));
+      if (await imagesDir.exists()) {
+        await for (final entity in imagesDir.list(recursive: true)) {
+          if (entity is! File) continue;
+          final relativePath = path
+              .relative(entity.path, from: imagesDir.path)
+              .replaceAll('\\', '/');
+          imagePathMap[relativePath] = entity.path;
+        }
+      }
 
       final tempDir = await getTemporaryDirectory();
       stagingDirPath = path.join(
@@ -529,10 +778,13 @@ class BackupService {
       await stagingImagesDir.create(recursive: true);
 
       try {
-        imageCount = await _extractImageEntries(archive.files, stagingImagesDir, imagesDir, imagePathMap);
+        imageCount = await _extractImageEntries(
+            archive.files, stagingImagesDir, imagesDir, imagePathMap);
       } catch (_) {
         // 解压失败：清掉暂存目录，避免半成品残留
-        try { await Directory(stagingDirPath).delete(recursive: true); } catch (_) {}
+        try {
+          await Directory(stagingDirPath).delete(recursive: true);
+        } catch (_) {}
         rethrow;
       }
       return _UnzipResult(backupData, imagePathMap, imageCount, stagingDirPath);
@@ -559,10 +811,12 @@ class BackupService {
       }
       // 防止 zip slip：拒绝含 .. 路径段或盘符的恶意条目，避免写出暂存目录
       final segments = relativePath.split(RegExp(r'[/\\]'));
-      if (segments.any((s) => s == '..') || relativePath.contains(':')) continue;
+      if (segments.any((s) => s == '..') || relativePath.contains(':'))
+        continue;
       if (relativePath.isEmpty) continue;
       final stagedFile = File(path.join(stagingImagesDir.path, relativePath));
-      if (!await stagedFile.parent.exists()) await stagedFile.parent.create(recursive: true);
+      if (!await stagedFile.parent.exists())
+        await stagedFile.parent.create(recursive: true);
       final out = OutputFileStream(stagedFile.path);
       try {
         archiveFile.writeContent(out); // 仅解压当前条目，写完即释放
@@ -586,7 +840,8 @@ class BackupService {
         final dataArchive = ZipDecoder().decodeBuffer(dataInput);
         final dataFile = dataArchive.findFile('data.json');
         if (dataFile == null) return ImportResult.error('备份文件中没有找到数据文件'.tr);
-        backupData = jsonDecode(utf8.decode(dataFile.content as List<int>)) as Map<String, dynamic>;
+        backupData = jsonDecode(utf8.decode(dataFile.content as List<int>))
+            as Map<String, dynamic>;
         dataFile.clear(); // 释放 data.json 字节
       } finally {
         await dataInput.close();
@@ -614,20 +869,25 @@ class BackupService {
           final input = InputFileStream(entity.path);
           try {
             final archive = ZipDecoder().decodeBuffer(input);
-            imageCount += await _extractImageEntries(archive.files, stagingImagesDir, imagesDir, imagePathMap);
+            imageCount += await _extractImageEntries(
+                archive.files, stagingImagesDir, imagesDir, imagePathMap);
           } finally {
             await input.close();
           }
         }
       } catch (_) {
         // 解压失败：清掉暂存目录，避免半成品残留
-        try { await Directory(stagingDirPath).delete(recursive: true); } catch (_) {}
+        try {
+          await Directory(stagingDirPath).delete(recursive: true);
+        } catch (_) {}
         rethrow;
       }
 
       // 同 restoreFromZipFile：清空 pushAfter，保护恢复数据并触发全量推送
       return await _restoreBackupData(
-        backupData, imagePathMap, imageCount,
+        backupData,
+        imagePathMap,
+        imageCount,
         clearPushAfter: true,
         stagingDirPath: stagingDirPath,
       );
@@ -639,7 +899,8 @@ class BackupService {
   /// DB 恢复成功后，把暂存图片搬入正式目录（覆盖同名文件）
   /// 搬入暂存图片，返回失败张数。单张失败不中断其余图片，
   /// 失败的暂存文件由调用方决定保留（不能直接清理暂存目录，否则图片永久丢失）
-  Future<int> _moveStagedImages(String stagingDirPath, Map<String, String> imagePathMap) async {
+  Future<int> _moveStagedImages(
+      String stagingDirPath, Map<String, String> imagePathMap) async {
     final stagingImagesDir = Directory(path.join(stagingDirPath, 'images'));
     var failures = 0;
     for (final entry in imagePathMap.entries) {
@@ -647,7 +908,8 @@ class BackupService {
       if (!await staged.exists()) continue;
       final target = File(entry.value);
       try {
-        if (!await target.parent.exists()) await target.parent.create(recursive: true);
+        if (!await target.parent.exists())
+          await target.parent.create(recursive: true);
         try {
           await staged.rename(target.path);
         } catch (_) {
@@ -675,21 +937,28 @@ class BackupService {
   }) async {
     try {
       final result = await _restoreBackupDataInner(
-        backupData, imagePathMap, imageCount,
+        backupData,
+        imagePathMap,
+        imageCount,
         clearPushAfter: clearPushAfter,
         stagingDirPath: stagingDirPath,
       );
       // 有图片搬运失败时保留暂存目录，避免 DB 已指向新路径而图片被永久删除
       if (stagingDirPath != null && result.imageFailures == 0) {
-        try { await Directory(stagingDirPath).delete(recursive: true); } catch (_) {}
+        try {
+          await Directory(stagingDirPath).delete(recursive: true);
+        } catch (_) {}
       } else if (stagingDirPath != null && result.imageFailures > 0) {
-        debugPrint('[BackupService] ${result.imageFailures} 张图片搬运失败，暂存目录已保留: $stagingDirPath');
+        debugPrint(
+            '[BackupService] ${result.imageFailures} 张图片搬运失败，暂存目录已保留: $stagingDirPath');
       }
       return result;
     } catch (e) {
       // DB 恢复失败：暂存图片无人引用，按原行为清理
       if (stagingDirPath != null) {
-        try { await Directory(stagingDirPath).delete(recursive: true); } catch (_) {}
+        try {
+          await Directory(stagingDirPath).delete(recursive: true);
+        } catch (_) {}
       }
       rethrow;
     }
@@ -702,7 +971,8 @@ class BackupService {
     bool clearPushAfter = false,
     String? stagingDirPath,
   }) async {
-    if (!backupData.containsKey('data')) return ImportResult.error('无效的备份文件格式'.tr);
+    if (!backupData.containsKey('data'))
+      return ImportResult.error('无效的备份文件格式'.tr);
 
     // 验证版本
     final version = backupData['version'] as int? ?? 1;
@@ -738,8 +1008,10 @@ class BackupService {
     final bookCharactersCols = await _getTableColumns(db, 'book_characters');
     final gameCharactersCols = await _getTableColumns(db, 'game_characters');
     final customModulesCols = await _getTableColumns(db, 'custom_modules');
-    final customModuleDesignsCols = await _getTableColumns(db, 'custom_module_designs');
-    final customModuleItemsCols = await _getTableColumns(db, 'custom_module_items');
+    final customModuleDesignsCols =
+        await _getTableColumns(db, 'custom_module_designs');
+    final customModuleItemsCols =
+        await _getTableColumns(db, 'custom_module_items');
     final imageAssetsCols = await _getTableColumns(db, 'image_assets');
 
     await db.transaction((txn) async {
@@ -774,72 +1046,110 @@ class BackupService {
 
       if (data.containsKey('movies')) {
         for (final m in data['movies'] as List) {
-          await txn.insert('movies', _updateImagePath(_convertToDbMapSafe(m, moviesCols), 'poster_path', imagePathMap));
+          await txn.insert(
+              'movies',
+              _updateImagePath(_convertToDbMapSafe(m, moviesCols),
+                  'poster_path', imagePathMap));
         }
       }
       if (data.containsKey('books')) {
         for (final b in data['books'] as List) {
-          await txn.insert('books', _updateImagePath(_convertToDbMapSafe(b, booksCols), 'cover_path', imagePathMap));
+          await txn.insert(
+              'books',
+              _updateImagePath(_convertToDbMapSafe(b, booksCols), 'cover_path',
+                  imagePathMap));
         }
       }
       if (data.containsKey('notes')) {
         for (final n in data['notes'] as List) {
-          await txn.insert('notes', _updateNoteImagesPath(_convertToDbMapSafe(n, notesCols), imagePathMap));
+          await txn.insert(
+              'notes',
+              _updateNoteImagesPath(
+                  _convertToDbMapSafe(n, notesCols), imagePathMap));
         }
       }
       if (data.containsKey('movie_reviews')) {
         for (final r in data['movie_reviews'] as List) {
-          await txn.insert('movie_reviews', _updateNoteImagesPath(_convertToDbMapSafe(r, movieReviewsCols), imagePathMap));
+          await txn.insert(
+              'movie_reviews',
+              _updateNoteImagesPath(
+                  _convertToDbMapSafe(r, movieReviewsCols), imagePathMap));
         }
       }
       if (data.containsKey('movie_posters')) {
         for (final p in data['movie_posters'] as List) {
-          await txn.insert('movie_posters', _updateImagePath(_convertToDbMapSafe(p, moviePostersCols), 'poster_path', imagePathMap));
+          await txn.insert(
+              'movie_posters',
+              _updateImagePath(_convertToDbMapSafe(p, moviePostersCols),
+                  'poster_path', imagePathMap));
         }
       }
       if (data.containsKey('book_reviews')) {
         for (final r in data['book_reviews'] as List) {
-          await txn.insert('book_reviews', _updateNoteImagesPath(_convertToDbMapSafe(r, bookReviewsCols), imagePathMap));
+          await txn.insert(
+              'book_reviews',
+              _updateNoteImagesPath(
+                  _convertToDbMapSafe(r, bookReviewsCols), imagePathMap));
         }
       }
       if (data.containsKey('book_excerpts')) {
         for (final e in data['book_excerpts'] as List) {
-          await txn.insert('book_excerpts', _convertToDbMapSafe(e, bookExcerptsCols));
+          await txn.insert(
+              'book_excerpts', _convertToDbMapSafe(e, bookExcerptsCols));
         }
       }
       if (data.containsKey('games')) {
         for (final g in data['games'] as List) {
-          await txn.insert('games', _updateImagePath(_convertToDbMapSafe(g, gamesCols), 'cover_path', imagePathMap));
+          await txn.insert(
+              'games',
+              _updateImagePath(_convertToDbMapSafe(g, gamesCols), 'cover_path',
+                  imagePathMap));
         }
       }
       if (data.containsKey('game_reviews')) {
         for (final r in data['game_reviews'] as List) {
-          await txn.insert('game_reviews', _updateNoteImagesPath(_convertToDbMapSafe(r, gameReviewsCols), imagePathMap));
+          await txn.insert(
+              'game_reviews',
+              _updateNoteImagesPath(
+                  _convertToDbMapSafe(r, gameReviewsCols), imagePathMap));
         }
       }
       if (data.containsKey('game_screenshots')) {
         for (final s in data['game_screenshots'] as List) {
-          await txn.insert('game_screenshots', _updateImagePath(_convertToDbMapSafe(s, gameScreenshotsCols), 'screenshot_path', imagePathMap));
+          await txn.insert(
+              'game_screenshots',
+              _updateImagePath(_convertToDbMapSafe(s, gameScreenshotsCols),
+                  'screenshot_path', imagePathMap));
         }
       }
       if (data.containsKey('game_completions')) {
         for (final c in data['game_completions'] as List) {
-          await txn.insert('game_completions', _convertToDbMapSafe(c, gameCompletionsCols));
+          await txn.insert(
+              'game_completions', _convertToDbMapSafe(c, gameCompletionsCols));
         }
       }
       if (data.containsKey('movie_episodes')) {
         for (final e in data['movie_episodes'] as List) {
-          await txn.insert('movie_episodes', _updateNoteImagesPath(_convertToDbMapSafe(e, movieEpisodesCols), imagePathMap));
+          await txn.insert(
+              'movie_episodes',
+              _updateNoteImagesPath(
+                  _convertToDbMapSafe(e, movieEpisodesCols), imagePathMap));
         }
       }
       if (data.containsKey('book_chapters')) {
         for (final c in data['book_chapters'] as List) {
-          await txn.insert('book_chapters', _updateNoteImagesPath(_convertToDbMapSafe(c, bookChaptersCols), imagePathMap));
+          await txn.insert(
+              'book_chapters',
+              _updateNoteImagesPath(
+                  _convertToDbMapSafe(c, bookChaptersCols), imagePathMap));
         }
       }
       if (data.containsKey('game_levels')) {
         for (final l in data['game_levels'] as List) {
-          await txn.insert('game_levels', _updateNoteImagesPath(_convertToDbMapSafe(l, gameLevelsCols), imagePathMap));
+          await txn.insert(
+              'game_levels',
+              _updateNoteImagesPath(
+                  _convertToDbMapSafe(l, gameLevelsCols), imagePathMap));
         }
       }
       if (data.containsKey('tags')) {
@@ -851,69 +1161,95 @@ class BackupService {
       }
       if (data.containsKey('people')) {
         for (final p in data['people'] as List) {
-          await txn.insert('people', _updateImagePath(_convertToDbMapSafe(p, peopleCols), 'photo_path', imagePathMap));
+          await txn.insert(
+              'people',
+              _updateImagePath(_convertToDbMapSafe(p, peopleCols), 'photo_path',
+                  imagePathMap));
         }
       }
       if (data.containsKey('movie_people')) {
         for (final mp in data['movie_people'] as List) {
-          await txn.insert('movie_people', _convertToDbMapSafe(mp, moviePeopleCols));
+          await txn.insert(
+              'movie_people', _convertToDbMapSafe(mp, moviePeopleCols));
         }
       }
       if (data.containsKey('book_people')) {
         for (final bp in data['book_people'] as List) {
-          await txn.insert('book_people', _convertToDbMapSafe(bp, bookPeopleCols));
+          await txn.insert(
+              'book_people', _convertToDbMapSafe(bp, bookPeopleCols));
         }
       }
       if (data.containsKey('game_people')) {
         for (final gp in data['game_people'] as List) {
-          await txn.insert('game_people', _convertToDbMapSafe(gp, gamePeopleCols));
+          await txn.insert(
+              'game_people', _convertToDbMapSafe(gp, gamePeopleCols));
         }
       }
       if (data.containsKey('playlists')) {
         for (final pl in data['playlists'] as List) {
-          await txn.insert('playlists', _updateImagePath(_convertToDbMapSafe(pl, playlistsCols), 'cover_path', imagePathMap));
+          await txn.insert(
+              'playlists',
+              _updateImagePath(_convertToDbMapSafe(pl, playlistsCols),
+                  'cover_path', imagePathMap));
         }
       }
       if (data.containsKey('playlist_items')) {
         for (final pi in data['playlist_items'] as List) {
-          await txn.insert('playlist_items', _convertToDbMapSafe(pi, playlistItemsCols));
+          await txn.insert(
+              'playlist_items', _convertToDbMapSafe(pi, playlistItemsCols));
         }
       }
       if (data.containsKey('movie_characters')) {
         for (final c in data['movie_characters'] as List) {
-          await txn.insert('movie_characters', _updateImagePath(_convertToDbMapSafe(c, movieCharactersCols), 'image_path', imagePathMap));
+          await txn.insert(
+              'movie_characters',
+              _updateImagePath(_convertToDbMapSafe(c, movieCharactersCols),
+                  'image_path', imagePathMap));
         }
       }
       if (data.containsKey('book_characters')) {
         for (final c in data['book_characters'] as List) {
-          await txn.insert('book_characters', _updateImagePath(_convertToDbMapSafe(c, bookCharactersCols), 'image_path', imagePathMap));
+          await txn.insert(
+              'book_characters',
+              _updateImagePath(_convertToDbMapSafe(c, bookCharactersCols),
+                  'image_path', imagePathMap));
         }
       }
       if (data.containsKey('game_characters')) {
         for (final c in data['game_characters'] as List) {
-          await txn.insert('game_characters', _updateImagePath(_convertToDbMapSafe(c, gameCharactersCols), 'image_path', imagePathMap));
+          await txn.insert(
+              'game_characters',
+              _updateImagePath(_convertToDbMapSafe(c, gameCharactersCols),
+                  'image_path', imagePathMap));
         }
       }
       if (data.containsKey('custom_modules')) {
         for (final m in data['custom_modules'] as List) {
-          await txn.insert('custom_modules', _convertToDbMapSafe(m, customModulesCols));
+          await txn.insert(
+              'custom_modules', _convertToDbMapSafe(m, customModulesCols));
         }
       }
       if (data.containsKey('custom_module_designs')) {
         for (final d in data['custom_module_designs'] as List) {
-          await txn.insert('custom_module_designs', _convertToDbMapSafe(d, customModuleDesignsCols));
+          await txn.insert('custom_module_designs',
+              _convertToDbMapSafe(d, customModuleDesignsCols));
         }
       }
       if (data.containsKey('custom_module_items')) {
         for (final it in data['custom_module_items'] as List) {
-          final map = _updateImagePath(_convertToDbMapSafe(it, customModuleItemsCols), 'cover_path', imagePathMap);
-          await txn.insert('custom_module_items', _updateDataJsonImagePaths(map, imagePathMap));
+          final map = _updateImagePath(
+              _convertToDbMapSafe(it, customModuleItemsCols),
+              'cover_path',
+              imagePathMap);
+          await txn.insert('custom_module_items',
+              _updateDataJsonImagePaths(map, imagePathMap));
         }
       }
       // image_assets.path 为逻辑路径（images/ 下相对路径），无需重映射
       if (data.containsKey('image_assets')) {
         for (final a in data['image_assets'] as List) {
-          await txn.insert('image_assets', _convertToDbMapSafe(a, imageAssetsCols));
+          await txn.insert(
+              'image_assets', _convertToDbMapSafe(a, imageAssetsCols));
         }
       }
     });
@@ -930,18 +1266,22 @@ class BackupService {
 
     // 恢复用户信息
     await _restoreUserInfo(backupData, imagePathMap);
-    return ImportResult.success(_buildStats(data, imageCount), imageFailures: imageFailures);
+    return ImportResult.success(_buildStats(data, imageCount),
+        imageFailures: imageFailures);
   }
 
   // ─── 内部辅助方法 ─────────────────────────────────────
 
-  Future<void> _restoreUserInfo(Map<String, dynamic> backupData, Map<String, String> imagePathMap) async {
+  Future<void> _restoreUserInfo(
+      Map<String, dynamic> backupData, Map<String, String> imagePathMap) async {
     if (!backupData.containsKey('userInfo')) return;
     final userInfo = backupData['userInfo'] as Map<String, dynamic>;
     final userPrefs = UserPrefs();
 
-    if (userInfo.containsKey('nickname')) await userPrefs.setNickname(userInfo['nickname'] as String);
-    if (userInfo.containsKey('motto')) await userPrefs.setMotto(userInfo['motto'] as String);
+    if (userInfo.containsKey('nickname'))
+      await userPrefs.setNickname(userInfo['nickname'] as String);
+    if (userInfo.containsKey('motto'))
+      await userPrefs.setMotto(userInfo['motto'] as String);
     if (userInfo.containsKey('avatarPath')) {
       final avatarPath = userInfo['avatarPath'] as String?;
       if (avatarPath != null && avatarPath.isNotEmpty) {
@@ -989,11 +1329,15 @@ class BackupService {
   /// 设备身份键：标识本机的增量同步客户端 ID，永不跨设备备份/恢复
   static const Set<String> _deviceOnlyPrefsKeys = {
     'sync_client_id',
+    'lan_sync_enabled',
+    'lan_sync_peer_tokens',
+    'lan_sync_baselines',
   };
 
   /// 恢复 SharedPreferences（保留当前设备的同步和路径配置）。
   /// [includeSensitive] 取自备份包标记：仅当备份确实含凭证键时才还原它们。
-  Future<void> _restoreSharedPrefs(Map<String, dynamic> data, {required bool includeSensitive}) async {
+  Future<void> _restoreSharedPrefs(Map<String, dynamic> data,
+      {required bool includeSensitive}) async {
     final prefs = await SharedPreferences.getInstance();
     // 这些键是设备特定或另行处理的，不应从备份恢复
     final skipKeys = <String>{
@@ -1023,30 +1367,49 @@ class BackupService {
 
   Map<String, int> _buildStats(Map<String, dynamic> data, int imageCount) {
     final stats = <String, int>{};
-    if (data.containsKey('movies')) stats['影视'] = (data['movies'] as List).length;
+    if (data.containsKey('movies'))
+      stats['影视'] = (data['movies'] as List).length;
     if (data.containsKey('books')) stats['书籍'] = (data['books'] as List).length;
     if (data.containsKey('notes')) stats['笔记'] = (data['notes'] as List).length;
-    if (data.containsKey('movie_reviews')) stats['影评'] = (data['movie_reviews'] as List).length;
-    if (data.containsKey('movie_posters')) stats['海报'] = (data['movie_posters'] as List).length;
-    if (data.containsKey('book_reviews')) stats['书评'] = (data['book_reviews'] as List).length;
-    if (data.containsKey('book_excerpts')) stats['书摘'] = (data['book_excerpts'] as List).length;
+    if (data.containsKey('movie_reviews'))
+      stats['影评'] = (data['movie_reviews'] as List).length;
+    if (data.containsKey('movie_posters'))
+      stats['海报'] = (data['movie_posters'] as List).length;
+    if (data.containsKey('book_reviews'))
+      stats['书评'] = (data['book_reviews'] as List).length;
+    if (data.containsKey('book_excerpts'))
+      stats['书摘'] = (data['book_excerpts'] as List).length;
     if (data.containsKey('tags')) stats['标签'] = (data['tags'] as List).length;
     if (data.containsKey('games')) stats['游戏'] = (data['games'] as List).length;
-    if (data.containsKey('game_reviews')) stats['游戏评价'] = (data['game_reviews'] as List).length;
-    if (data.containsKey('game_screenshots')) stats['游戏截图'] = (data['game_screenshots'] as List).length;
-    if (data.containsKey('game_completions')) stats['通关记录'] = (data['game_completions'] as List).length;
-    if (data.containsKey('movie_episodes')) stats['分集'] = (data['movie_episodes'] as List).length;
-    if (data.containsKey('book_chapters')) stats['章节'] = (data['book_chapters'] as List).length;
-    if (data.containsKey('game_levels')) stats['关卡'] = (data['game_levels'] as List).length;
-    if (data.containsKey('people')) stats['人物'] = (data['people'] as List).length;
-    if (data.containsKey('playlists')) stats['片单'] = (data['playlists'] as List).length;
+    if (data.containsKey('game_reviews'))
+      stats['游戏评价'] = (data['game_reviews'] as List).length;
+    if (data.containsKey('game_screenshots'))
+      stats['游戏截图'] = (data['game_screenshots'] as List).length;
+    if (data.containsKey('game_completions'))
+      stats['通关记录'] = (data['game_completions'] as List).length;
+    if (data.containsKey('movie_episodes'))
+      stats['分集'] = (data['movie_episodes'] as List).length;
+    if (data.containsKey('book_chapters'))
+      stats['章节'] = (data['book_chapters'] as List).length;
+    if (data.containsKey('game_levels'))
+      stats['关卡'] = (data['game_levels'] as List).length;
+    if (data.containsKey('people'))
+      stats['人物'] = (data['people'] as List).length;
+    if (data.containsKey('playlists'))
+      stats['片单'] = (data['playlists'] as List).length;
     int charCount = 0;
-    for (final key in ['movie_characters', 'book_characters', 'game_characters']) {
+    for (final key in [
+      'movie_characters',
+      'book_characters',
+      'game_characters'
+    ]) {
       if (data.containsKey(key)) charCount += (data[key] as List).length;
     }
     if (charCount > 0) stats['角色'] = charCount;
-    if (data.containsKey('custom_modules')) stats['自定义模块'] = (data['custom_modules'] as List).length;
-    if (data.containsKey('custom_module_items')) stats['自定义条目'] = (data['custom_module_items'] as List).length;
+    if (data.containsKey('custom_modules'))
+      stats['自定义模块'] = (data['custom_modules'] as List).length;
+    if (data.containsKey('custom_module_items'))
+      stats['自定义条目'] = (data['custom_module_items'] as List).length;
     if (imageCount > 0) stats['图片'] = imageCount;
     return stats;
   }
@@ -1061,10 +1424,12 @@ class BackupService {
     return path.basename(absolutePath);
   }
 
-  Map<String, dynamic> _convertToDbMapSafe(dynamic item, Set<String> validColumns) {
+  Map<String, dynamic> _convertToDbMapSafe(
+      dynamic item, Set<String> validColumns) {
     final raw = _convertToDbMap(item);
     if (raw.isEmpty) return raw;
-    return Map.fromEntries(raw.entries.where((e) => validColumns.contains(e.key)));
+    return Map.fromEntries(
+        raw.entries.where((e) => validColumns.contains(e.key)));
   }
 
   Future<Set<String>> _getTableColumns(Database db, String table) async {
@@ -1083,7 +1448,8 @@ class BackupService {
   }
 
   /// 更新单值图片路径（poster_path / cover_path）
-  Map<String, dynamic> _updateImagePath(Map<String, dynamic> item, String pathField, Map<String, String> imagePathMap) {
+  Map<String, dynamic> _updateImagePath(Map<String, dynamic> item,
+      String pathField, Map<String, String> imagePathMap) {
     final newItem = Map<String, dynamic>.from(item);
     final oldPath = item[pathField] as String?;
     if (oldPath != null && oldPath.isNotEmpty) {
@@ -1096,7 +1462,8 @@ class BackupService {
   }
 
   /// 更新笔记多图路径（images JSON 列表）
-  Map<String, dynamic> _updateNoteImagesPath(Map<String, dynamic> item, Map<String, String> imagePathMap) {
+  Map<String, dynamic> _updateNoteImagesPath(
+      Map<String, dynamic> item, Map<String, String> imagePathMap) {
     final newItem = Map<String, dynamic>.from(item);
     final imagesJson = item['images'] as String?;
     if (imagesJson == null || imagesJson.isEmpty) return newItem;
@@ -1118,7 +1485,8 @@ class BackupService {
   }
 
   /// 更新自定义模块条目 data_json 内的图片路径（字符串值与字符串列表值）
-  Map<String, dynamic> _updateDataJsonImagePaths(Map<String, dynamic> item, Map<String, String> imagePathMap) {
+  Map<String, dynamic> _updateDataJsonImagePaths(
+      Map<String, dynamic> item, Map<String, String> imagePathMap) {
     final newItem = Map<String, dynamic>.from(item);
     final dj = item['data_json'] as String?;
     if (dj == null || dj.isEmpty) return newItem;
@@ -1136,7 +1504,9 @@ class BackupService {
         } else if (v is List) {
           updated[k] = [
             for (final e in v)
-              e is String && e.replaceAll('\\', '/').contains('/images/') ? remap(e) : e,
+              e is String && e.replaceAll('\\', '/').contains('/images/')
+                  ? remap(e)
+                  : e,
           ];
           changed = true;
         }
@@ -1179,7 +1549,8 @@ class _UnzipResult {
   final int imageCount;
   final String? stagingDirPath;
 
-  _UnzipResult(this.backupData, this.imagePathMap, this.imageCount, [this.stagingDirPath]);
+  _UnzipResult(this.backupData, this.imagePathMap, this.imageCount,
+      [this.stagingDirPath]);
 }
 
 // ─── 结果类型 ──────────────────────────────────────────
@@ -1211,9 +1582,12 @@ class AutoBackupExportResult {
     required int imageCount,
   }) {
     return AutoBackupExportResult._(
-      success: true, zipPath: zipPath,
-      movieCount: movieCount, bookCount: bookCount,
-      noteCount: noteCount, imageCount: imageCount,
+      success: true,
+      zipPath: zipPath,
+      movieCount: movieCount,
+      bookCount: bookCount,
+      noteCount: noteCount,
+      imageCount: imageCount,
     );
   }
 
@@ -1251,9 +1625,12 @@ class ExportResult {
     required int imageCount,
   }) {
     return ExportResult._(
-      success: true, filePath: filePath,
-      movieCount: movieCount, bookCount: bookCount,
-      noteCount: noteCount, imageCount: imageCount,
+      success: true,
+      filePath: filePath,
+      movieCount: movieCount,
+      bookCount: bookCount,
+      noteCount: noteCount,
+      imageCount: imageCount,
     );
   }
 
@@ -1281,8 +1658,10 @@ class ImportResult {
     this.imageFailures = 0,
   });
 
-  factory ImportResult.success(Map<String, int> stats, {int imageFailures = 0}) {
-    return ImportResult._(success: true, stats: stats, imageFailures: imageFailures);
+  factory ImportResult.success(Map<String, int> stats,
+      {int imageFailures = 0}) {
+    return ImportResult._(
+        success: true, stats: stats, imageFailures: imageFailures);
   }
 
   factory ImportResult.cancelled() {
@@ -1295,7 +1674,9 @@ class ImportResult {
 
   String get statsText {
     if (stats == null || stats!.isEmpty) return '没有导入任何数据'.tr;
-    final text = stats!.entries.map((e) => '${e.key.tr}: ${e.value}').join(AppStrings.isEnglish ? ', ' : '，');
+    final text = stats!.entries
+        .map((e) => '${e.key.tr}: ${e.value}')
+        .join(AppStrings.isEnglish ? ', ' : '，');
     if (imageFailures > 0) {
       return '$text\n${'部分图片恢复失败（{n}张），暂存目录已保留'.trf({'n': imageFailures})}';
     }
@@ -1345,7 +1726,8 @@ class _BackupPayload {
 Future<_ZipComputeResult> _buildZipInIsolate(_ZipComputeParams params) async {
   // 文件名带微秒时间戳：即使外层锁失效，并发 isolate 也不会操作同一文件
   final unique = DateTime.now().microsecondsSinceEpoch;
-  final tempZipPath = path.join(params.tempDirPath, 'mooknote_backup_temp_$unique.zip');
+  final tempZipPath =
+      path.join(params.tempDirPath, 'mooknote_backup_temp_$unique.zip');
   final encoder = ZipFileEncoder();
   encoder.create(tempZipPath);
 
@@ -1353,7 +1735,8 @@ Future<_ZipComputeResult> _buildZipInIsolate(_ZipComputeParams params) async {
     // data.json（纯文本，DEFLATE 压缩收益高）
     final jsonString = jsonEncode(params.backupData);
     final jsonBytes = Uint8List.fromList(utf8.encode(jsonString));
-    final dataFile = File(path.join(params.tempDirPath, 'mooknote_data_$unique.json'));
+    final dataFile =
+        File(path.join(params.tempDirPath, 'mooknote_data_$unique.json'));
     dataFile.writeAsBytesSync(jsonBytes);
     await encoder.addFile(dataFile, 'data.json');
     dataFile.deleteSync();
@@ -1373,7 +1756,8 @@ Future<_ZipComputeResult> _buildZipInIsolate(_ZipComputeParams params) async {
           relativePath = path.basename(imagePath);
         }
         // 图片本身已是压缩格式（JPG/PNG/WebP），DEFLATE 几乎无收益但 CPU 开销大，直接存储
-        await encoder.addFile(file, 'images/$relativePath', ZipFileEncoder.STORE);
+        await encoder.addFile(
+            file, 'images/$relativePath', ZipFileEncoder.STORE);
         imageCount++;
       }
     }
@@ -1383,7 +1767,9 @@ Future<_ZipComputeResult> _buildZipInIsolate(_ZipComputeParams params) async {
     return _ZipComputeResult(zipPath: tempZipPath, imageCount: imageCount);
   } catch (e) {
     await encoder.close();
-    try { File(tempZipPath).deleteSync(); } catch (_) {}
+    try {
+      File(tempZipPath).deleteSync();
+    } catch (_) {}
     rethrow;
   }
 }

@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_back_button.dart';
 import 'cloud_account_page.dart';
+import 'lan_sync_page.dart';
 import 'webdav_sync_page.dart';
 
 /// 云备份主页面 - 选择备份方式
@@ -72,8 +75,21 @@ class CloudSyncPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          _buildSectionTitle(colors, '选择备份方式'.tr),
+          _buildSectionTitle(colors, '备份与同步'.tr),
           const SizedBox(height: 10),
+          if (Platform.isAndroid) ...[
+            _buildOption(
+              colors: colors,
+              icon: Icons.lan_outlined,
+              title: '局域网同步'.tr,
+              subtitle: '同一局域网内多设备自动同步，不经过云端'.tr,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LanSyncPage()),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           _buildOption(
             colors: colors,
             icon: Icons.storage_outlined,

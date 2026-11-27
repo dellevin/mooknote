@@ -64,20 +64,17 @@ const Map<String, String> enSearchSync = {
 
   // ── 在线搜索 API 聚合入口 ──
   '在线搜索 API': 'Online Search APIs',
-  '增强搜索、TMDB、Bangumi 数据源配置':
-      'Enhanced Search, TMDB and Bangumi data sources',
+  '增强搜索、TMDB、Bangumi 数据源配置': 'Enhanced Search, TMDB and Bangumi data sources',
   '选择数据源进行配置': 'Choose  data source to configure',
 
   // ── 测试/保存/代理（TMDB/Bangumi 共用）──
   '测试连接': 'Test Connection',
   '测试成功，可以保存': 'Connection OK, ready to save',
-  '网络不通，无法连接 TMDB 服务器':
-      'Network unreachable, cannot connect to TMDB server',
+  '网络不通，无法连接 TMDB 服务器': 'Network unreachable, cannot connect to TMDB server',
   '网络不通，无法连接 Bangumi 服务器':
       'Network unreachable, cannot connect to Bangumi server',
   'HTTP 代理地址（选填）': 'HTTP proxy address (optional)',
-  '如 127.0.0.1:7890（仅支持 HTTP 代理）':
-      'e.g. 127.0.0.1:7890 (HTTP proxy only)',
+  '如 127.0.0.1:7890（仅支持 HTTP 代理）': 'e.g. 127.0.0.1:7890 (HTTP proxy only)',
   '无法直连时，可填写本地 HTTP 代理地址，仅对 TMDB 接口生效（不支持 SOCKS5）':
       'If direct access fails, enter a local HTTP proxy; TMDB API only (SOCKS5 not supported)',
   '无法直连时，可填写本地 HTTP 代理地址，仅对 Bangumi 接口生效（不支持 SOCKS5）':
@@ -123,8 +120,7 @@ const Map<String, String> enSearchSync = {
       'Network unreachable, cannot connect to TMDB server, not saved',
   '已清除 TMDB Token': 'TMDB Token cleared',
   'TMDB 搜索已开启': 'TMDB search is enabled',
-  '填写 API Token 并测试成功后开启':
-      'Enter an API Token and pass the test to enable',
+  '填写 API Token 并测试成功后开启': 'Enter an API Token and pass the test to enable',
   'TMDB API Token': 'TMDB API Token',
   '输入 API Token 或 API Key': 'Enter API Token or API Key',
   '测试中...': 'Testing...',
@@ -161,8 +157,7 @@ const Map<String, String> enSearchSync = {
 
   // ── Bangumi 搜索 ──
   'Bangumi 搜索': 'Bangumi Search',
-  '使用 Bangumi API 搜索动画、书籍和游戏':
-      'Search anime, books and games via Bangumi API',
+  '使用 Bangumi API 搜索动画、书籍和游戏': 'Search anime, books and games via Bangumi API',
   '请输入 Access Token': 'Enter an Access Token',
   '网络不通，无法连接 Bangumi 服务器，未保存':
       'Network unreachable, cannot connect to Bangumi server, not saved',
@@ -176,12 +171,10 @@ const Map<String, String> enSearchSync = {
       'Log in at bgm.tv, then create a token under Settings → Developer → Access Token',
   '支持搜索动画、书籍、游戏、三次元条目':
       'Supports searching anime, book, game and live-action entries',
-  '需要设备能正常访问 Bangumi 服务器':
-      'Requires network access to Bangumi servers',
+  '需要设备能正常访问 Bangumi 服务器': 'Requires network access to Bangumi servers',
   'Token 仅保存在本地，用于搜索条目信息':
       'Token is stored locally only, used to search entry information',
-  '请先在设置中配置 Bangumi Token':
-      'Configure the Bangumi Token in Settings first',
+  '请先在设置中配置 Bangumi Token': 'Configure the Bangumi Token in Settings first',
   '搜索动画、书籍、游戏...': 'Search anime, books, games...',
   '搜索你想找的动画、书籍或游戏': 'Search for anime, books or games',
   '动画': 'Anime',
@@ -298,8 +291,7 @@ const Map<String, String> enSearchSync = {
   '开始解析': 'Parse Link',
   '粘贴豆瓣影视 / 书籍 / 游戏链接，自动解析填充':
       'Paste a Douban movie / book / game link to auto-parse and fill in info',
-  '粘贴番茄小说链接，自动解析填充':
-      'Paste a Fanqie Novel link to auto-parse and fill in info',
+  '粘贴番茄小说链接，自动解析填充': 'Paste a Fanqie Novel link to auto-parse and fill in info',
   '粘贴 Steam 商店 app 链接，自动解析填充':
       'Paste a Steam store app link to auto-parse and fill in info',
   '请输入豆瓣链接': 'Please enter a Douban link',
@@ -433,8 +425,7 @@ const Map<String, String> enSearchSync = {
   '请输入邀请码': 'Enter the invitation code',
   '请填写邀请码': 'Please enter the invitation code',
   '请填写完整信息': 'Please fill in all fields',
-  '用户名为4-20位字母、数字或下划线':
-      'Username must be 4-20 letters, digits, or underscores',
+  '用户名为4-20位字母、数字或下划线': 'Username must be 4-20 letters, digits, or underscores',
   '密码长度为6-20位': 'Password must be 6-20 characters',
   '两次输入的密码不一致': 'The passwords do not match',
   '请输入正确的手机号': 'Please enter a valid mobile number',
@@ -519,16 +510,20 @@ const Map<String, String> enSearchSync = {
   '云端已有 {n} 部影视': '{n} movies & shows in the cloud',
   '本机数据上传至云端': 'Upload local data to cloud',
   '云端为空，直接上传并进入云端模式': 'Cloud is empty — upload now and switch to cloud mode',
-  '清空云端现有数据，以本机数据整库覆盖': 'Wipe cloud data and replace it with this device\'s library',
+  '清空云端现有数据，以本机数据整库覆盖':
+      'Wipe cloud data and replace it with this device\'s library',
   '云端数据覆盖本机': 'Overwrite this device with cloud data',
-  '清空本机影视数据，整库拉取云端数据，图片走网络': 'Wipe local movie data and pull the full cloud library; images load from network',
+  '清空本机影视数据，整库拉取云端数据，图片走网络':
+      'Wipe local movie data and pull the full cloud library; images load from network',
   '直接使用云端数据': 'Use cloud data directly',
-  '不动本机数据，所有增删改查实时走云端': 'Local data stays untouched — all changes go to the cloud in real time',
+  '不动本机数据，所有增删改查实时走云端':
+      'Local data stays untouched — all changes go to the cloud in real time',
   '已切换为云端模式': 'Switched to cloud mode.',
   '切换回本地模式': 'Switch back to local mode',
   '不移动数据，仅切换数据来源': 'No data is moved — only the data source changes',
   '覆盖云端数据': 'Overwrite cloud data',
-  '云端已有影视数据，上传将清空云端现有数据并以本机数据覆盖，确定继续？': 'The cloud already contains movie data. Uploading will wipe it and replace it with this device\'s library. Continue?',
+  '云端已有影视数据，上传将清空云端现有数据并以本机数据覆盖，确定继续？':
+      'The cloud already contains movie data. Uploading will wipe it and replace it with this device\'s library. Continue?',
   // ── 服务器云同步-书籍/游戏/笔记域 ──
   '书籍云端数据': 'Book cloud data',
   '游戏云端数据': 'Game cloud data',
@@ -539,11 +534,15 @@ const Map<String, String> enSearchSync = {
   '云端已有 {n} 本书籍': '{n} books in the cloud',
   '云端已有 {n} 款游戏': '{n} games in the cloud',
   '云端已有 {n} 条笔记': '{n} notes in the cloud',
-  '云端已有书籍数据，上传将清空云端现有数据并以本机数据覆盖，确定继续？': 'The cloud already contains book data. Uploading will wipe it and replace it with this device\'s library. Continue?',
-  '云端已有游戏数据，上传将清空云端现有数据并以本机数据覆盖，确定继续？': 'The cloud already contains game data. Uploading will wipe it and replace it with this device\'s library. Continue?',
-  '云端已有笔记数据，上传将清空云端现有数据并以本机数据覆盖，确定继续？': 'The cloud already contains note data. Uploading will wipe it and replace it with this device\'s library. Continue?',
+  '云端已有书籍数据，上传将清空云端现有数据并以本机数据覆盖，确定继续？':
+      'The cloud already contains book data. Uploading will wipe it and replace it with this device\'s library. Continue?',
+  '云端已有游戏数据，上传将清空云端现有数据并以本机数据覆盖，确定继续？':
+      'The cloud already contains game data. Uploading will wipe it and replace it with this device\'s library. Continue?',
+  '云端已有笔记数据，上传将清空云端现有数据并以本机数据覆盖，确定继续？':
+      'The cloud already contains note data. Uploading will wipe it and replace it with this device\'s library. Continue?',
   '云端数据覆盖本地': 'Overwrite local data with cloud',
-  '将清空本机影视数据并以云端数据覆盖，确定继续？': 'This will wipe local movie data and replace it with the cloud library. Continue?',
+  '将清空本机影视数据并以云端数据覆盖，确定继续？':
+      'This will wipe local movie data and replace it with the cloud library. Continue?',
   '已上传 {n} 条记录，当前为云端模式': '{n} records uploaded. You are now in cloud mode.',
   '已拉取 {n} 条记录，当前为云端模式': '{n} records pulled. You are now in cloud mode.',
   '已切换为本地模式': 'Switched to local mode.',
@@ -604,4 +603,53 @@ const Map<String, String> enSearchSync = {
   '出版年': 'Published',
   '页数': 'Pages',
   '定价': 'Price',
+
+  // ── 局域网同步 ──
+  '局域网同步': 'LAN Sync',
+  '备份与同步': 'Backup & Sync',
+  '同一局域网内多设备自动同步，不经过云端':
+      'Automatically sync devices on the same LAN without the cloud',
+  '在同一局域网内自动同步多台设备': 'Automatically sync multiple devices on the same LAN',
+  '正在发现同一局域网内的设备': 'Discovering devices on the same LAN',
+  '同步服务启动失败': 'Sync service failed to start',
+  '同步服务启动失败，请检查网络或防火墙':
+      'Sync service failed to start. Check the network or firewall.',
+  '本机信息': 'This device',
+  '局域网设备': 'LAN devices',
+  'Windows · 本机': 'Windows · This device',
+  'Android · 本机': 'Android · This device',
+  '多设备同步已开启': 'Multi-device sync is on',
+  '已找到设备': 'Device found',
+  '同步中': 'Syncing',
+  '未加入': 'Not joined',
+  '加入同步': 'Join sync',
+  '退出同步': 'Leave sync',
+  '退出后，此设备将不再与本机同步数据。':
+      'After leaving, this device will no longer sync with this device.',
+  '局域网同步不是备份，可加入多台设备互相同步数据变化。':
+      'LAN Sync is not a backup. Multiple devices can join and sync changes.',
+  '设备加入后，后续修改会按最新操作自动同步。':
+      'After joining, later changes sync automatically using the latest operation.',
+  '已加入局域网同步': 'Joined LAN Sync',
+  '暂未发现其他设备': 'No other devices found',
+  '请在其他设备上打开局域网同步，并保持应用运行':
+      'Open LAN Sync on another device and keep the app running',
+  '手动添加设备': 'Add device manually',
+  '输入对方设备的 IP 地址；Android 模拟器连接本机 Windows 时填写 10.0.2.2。':
+      'Enter the other device’s IP address. Use 10.0.2.2 for Windows on the Android emulator host.',
+  '设备 IP 地址': 'Device IP address',
+  '无法连接该设备，请检查地址、防火墙和同步开关':
+      'Could not connect. Check the address, firewall, and LAN Sync switch.',
+  '两台设备的数据都发生了变化，请选择保留哪台设备的数据。':
+      'Data changed on both devices. Choose which device to keep.',
+  '使用本机数据': 'Use this device',
+  '使用对方数据': 'Use the other device',
+  '同步说明': 'About LAN Sync',
+  '同步只在同一局域网且应用正在运行时进行，数据不会上传到互联网。':
+      'Sync runs only while both apps are open on the same LAN. Data is not uploaded to the internet.',
+  '将使用本机数据覆盖 {device}，对方设备当前数据将被替换。':
+      'This device will overwrite {device}. Its current data will be replaced.',
+  '将使用 {device} 的数据覆盖本机，本机当前数据将被替换。':
+      'Data from {device} will overwrite this device. Current local data will be replaced.',
+  '确认覆盖': 'Confirm overwrite',
 };
