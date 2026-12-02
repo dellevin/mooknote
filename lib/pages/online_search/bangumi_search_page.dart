@@ -75,6 +75,7 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
   }
 
   void _doSearch() {
+    FocusManager.instance.primaryFocus?.unfocus();
     final keyword = _searchController.text.trim();
     if (keyword.isEmpty || keyword == _query && _hasSearched) return;
     setState(() {

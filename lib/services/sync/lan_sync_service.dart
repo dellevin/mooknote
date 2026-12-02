@@ -229,6 +229,12 @@ class LanSyncService extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshPeers() async {
+    if (!_running) return;
+    _removeExpiredPeers();
+    await _announce(requestResponse: true);
+  }
+
   Future<void> stop() async {
     _announceTimer?.cancel();
     _syncTimer?.cancel();
@@ -728,10 +734,11 @@ class LanSyncService extends ChangeNotifier {
       if (peer.port <= 0) return;
       _peers[id] = peer;
       notifyListeners();
+      if (json['refresh'] == true) unawaited(_announce());
     } catch (_) {}
   }
 
-  Future<void> _announce() async {
+  Future<void> _announce({bool requestResponse = false}) async {
     if (!_running || _server == null || _discoverySocket == null) return;
     _signature = await _calculateSignature();
     final bytes = utf8.encode(jsonEncode({
@@ -741,9 +748,15 @@ class LanSyncService extends ChangeNotifier {
       'platform': Platform.operatingSystem,
       'port': _server!.port,
       'signature': _signature,
+      'refresh': requestResponse,
     }));
-    _discoverySocket!
-        .send(bytes, InternetAddress('255.255.255.255'), _discoveryPort);
+    for (final address in await LanMulticastChannel.broadcastAddresses()) {
+      try {
+        _discoverySocket!.send(bytes, address, _discoveryPort);
+      } on SocketException {
+        // 某个网卡在枚举后失效时继续尝试其他网卡。
+      }
+    }
   }
 
   void _removeExpiredPeers() {

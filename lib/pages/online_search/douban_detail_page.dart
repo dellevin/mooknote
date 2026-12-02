@@ -2,13 +2,20 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../../l10n/app_strings.dart';
+import '../../models/data_models.dart';
+import '../../providers/app_provider.dart';
 import '../../services/douban_service.dart';
 import '../../utils/image_path_helper.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/app_overlay.dart';
+import '../../widgets/add_operation_dialog.dart';
 import '../../widgets/douban_network_image.dart';
+
+enum _DuplicateAction { add, overwrite }
 
 /// 豆瓣详情页：拉取 rexxar 结构化详情，映射到现有 movie/book 表单 prefill 入库
 class DoubanDetailPage extends StatefulWidget {
@@ -122,54 +129,181 @@ class _DoubanDetailPageState extends State<DoubanDetailPage> {
     }
   }
 
+  Object? _findExisting(String title) {
+    final normalizedTitle = title.trim().toLowerCase();
+    final provider = context.read<AppProvider>();
+    if (_isBook) {
+      for (final book in provider.books) {
+        if (!book.isDeleted &&
+            book.title.trim().toLowerCase() == normalizedTitle) {
+          return book;
+        }
+      }
+    } else {
+      for (final movie in provider.movies) {
+        if (!movie.isDeleted &&
+            movie.title.trim().toLowerCase() == normalizedTitle) {
+          return movie;
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<_DuplicateAction?> _confirmDuplicate(String title) {
+    final colors = Theme.of(context).colorScheme;
+    return appDialog<_DuplicateAction>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text((_isBook ? '检测到同名书籍' : '检测到同名影视').tr),
+        content: Text((_isBook
+                ? '已存在同名书籍「{title}」，请选择继续新增或覆盖旧数据。'
+                : '已存在同名影视「{title}」，请选择继续新增或覆盖旧数据。')
+            .trf({'title': title})),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('取消'.tr)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.add),
+              child: Text('继续新增'.tr)),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.overwrite),
+              child: Text('覆盖旧数据'.tr)),
+        ],
+      ),
+    );
+  }
+
   Future<void> _add() async {
     final d = _detail;
     if (d == null || _adding) return;
+
+    final title = d['title']?.toString() ?? widget.item.title;
+    final existing = _findExisting(title);
+    var overwrite = false;
+    if (existing != null) {
+      final action = await _confirmDuplicate(title);
+      if (action == null || !mounted) return;
+      overwrite = action == _DuplicateAction.overwrite;
+    }
+
     setState(() => _adding = true);
+    final operation = showAddOperationDialog(context);
     try {
-      final id = const Uuid().v4();
+      final id = overwrite
+          ? (existing is Book ? existing.id : (existing! as Movie).id)
+          : const Uuid().v4();
       final coverUrl = _coverOf(d);
-      final coverPath = await _downloadCover(coverUrl, id);
+      final downloadedCover = await _downloadCover(coverUrl, id);
+      if (operation.isCancelled) {
+        await deleteCancelledAddDownload(downloadedCover);
+        return;
+      }
       if (!mounted) return;
 
       final rating = double.tryParse(
           (d['rating'] as Map?)?['value']?.toString() ?? '');
       final summary = d['intro']?.toString().trim() ?? '';
-      final base = <String, dynamic>{
-        'title': d['title']?.toString() ?? widget.item.title,
-        'rating': rating,
-        'genres': _stringList(d['genres']),
-        'summary': summary,
-        'coverPath': coverPath,
-      };
+      final genres = _stringList(d['genres']);
+      final provider = context.read<AppProvider>();
+      if (!operation.beginCommit()) {
+        await deleteCancelledAddDownload(downloadedCover);
+        return;
+      }
 
       if (_isBook) {
         final publishDate = _parseDate(d['pubdate']?.toString());
-        final prefill = {
-          ...base,
-          'authors': _stringList(d['author']),
-          'translators': _stringList(d['translator']),
-          'publisher': _scalar(d['press']).trim(),
-          'isbn': d['isbn']?.toString() ?? '',
-          'releaseDate': publishDate,
-          'publishDate': publishDate,
-        };
-        Navigator.of(context)
-            .pushNamed('/book-form', arguments: {'prefill': prefill});
+        final authors = _stringList(d['author']);
+        final translators = _stringList(d['translator']);
+        final publisher = _scalar(d['press']).trim();
+        final isbn = d['isbn']?.toString() ?? '';
+        if (overwrite) {
+          final oldBook = existing! as Book;
+          final updated = oldBook.copyWith(
+            title: title,
+            coverPath: downloadedCover ?? oldBook.coverPath,
+            authors: authors,
+            translators: translators,
+            publisher: publisher,
+            genres: genres,
+            summary: summary,
+            rating: rating,
+            isbn: isbn,
+            publishDate: publishDate,
+            updatedAt: DateTime.now(),
+          );
+          await provider.updateBook(updated);
+          await provider.loadBooks();
+          if (mounted) {
+            ToastUtil.show(context, '已更新「{name}」'.trf({'name': title}));
+          }
+        } else {
+          final prefill = <String, dynamic>{
+            'title': title,
+            'rating': rating,
+            'genres': genres,
+            'summary': summary,
+            'coverPath': downloadedCover,
+            'authors': authors,
+            'translators': translators,
+            'publisher': publisher,
+            'isbn': isbn,
+            'releaseDate': publishDate,
+            'publishDate': publishDate,
+          };
+          operation.close();
+          Navigator.of(context)
+              .pushNamed('/book-form', arguments: {'prefill': prefill});
+        }
       } else {
-        final prefill = {
-          ...base,
-          'releaseDate': _parseDate(d['year']?.toString()),
-          'directors': _names(d['directors']),
-          'actors': _names(d['actors']),
-          'alternateTitles': _stringList(d['aka']),
-        };
-        Navigator.of(context)
-            .pushNamed('/movie-form', arguments: {'prefill': prefill});
+        final releaseDate = _parseDate(d['year']?.toString());
+        final directors = _names(d['directors']);
+        final actors = _names(d['actors']);
+        final alternateTitles = _stringList(d['aka']);
+        if (overwrite) {
+          final oldMovie = existing! as Movie;
+          final updated = oldMovie.copyWith(
+            title: title,
+            posterPath: downloadedCover ?? oldMovie.posterPath,
+            releaseDate: releaseDate,
+            directors: directors,
+            actors: actors,
+            genres: genres,
+            alternateTitles: alternateTitles,
+            summary: summary,
+            rating: rating,
+            updatedAt: DateTime.now(),
+          );
+          await provider.updateMovie(updated);
+          await provider.loadMovies();
+          if (mounted) {
+            ToastUtil.show(context, '已更新「{name}」'.trf({'name': title}));
+          }
+        } else {
+          final prefill = <String, dynamic>{
+            'title': title,
+            'rating': rating,
+            'genres': genres,
+            'summary': summary,
+            'coverPath': downloadedCover,
+            'releaseDate': releaseDate,
+            'directors': directors,
+            'actors': actors,
+            'alternateTitles': alternateTitles,
+          };
+          operation.close();
+          Navigator.of(context)
+              .pushNamed('/movie-form', arguments: {'prefill': prefill});
+        }
       }
     } catch (_) {
       if (mounted) ToastUtil.show(context, '添加失败，请稍后重试'.tr);
     } finally {
+      operation.close();
       if (mounted) setState(() => _adding = false);
     }
   }

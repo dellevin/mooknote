@@ -18,6 +18,8 @@ import '../../widgets/pressable_scale.dart';
 import '../../models/data_models.dart';
 import '../online_search/search_hub_page.dart';
 import '../sync/webdav_sync_page.dart';
+import '../sync/lan_sync_page.dart';
+import '../../services/sync/lan_sync_service.dart';
 import '../../widgets/app_overlay.dart';
 import '../../l10n/app_strings.dart';
 
@@ -1097,6 +1099,8 @@ class _CloudSheetContent extends StatefulWidget {
 }
 
 class _CloudSheetContentState extends State<_CloudSheetContent> {
+  final LanSyncService _lanSync = LanSyncService.instance;
+  int _selectedSyncType = 1;
   DateTime? _modifiedTime;
   int? _remoteSize;
   bool _loading = true;
@@ -1107,6 +1111,7 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
   @override
   void initState() {
     super.initState();
+    _lanSync.addListener(_onLanSyncChanged);
     SharedPreferences.getInstance().then((prefs) {
       if (mounted) setState(() => _backupMode = prefs.getString('webdav_backup_mode') ?? 'full');
     });
@@ -1115,6 +1120,16 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
     } else {
       _loading = false;
     }
+  }
+
+  void _onLanSyncChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _lanSync.removeListener(_onLanSyncChanged);
+    super.dispose();
   }
 
   Future<void> _loadRemoteInfo() async {
@@ -1250,77 +1265,273 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
 
   @override
   Widget build(BuildContext context) {
-    final bc = Theme.of(context).colorScheme;
+    final colors = Theme.of(context).colorScheme;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Center(child: Container(
-            width: 36, height: 4, margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(color: bc.onSurface.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2)),
+            width: 34,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: colors.onSurface.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(2),
+            ),
           )),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text('云备份'.tr, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: bc.onSurface)),
-            const SizedBox(width: 8),
+          _buildSheetHeader(colors),
+          const SizedBox(height: 16),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(begin: const Offset(0.025, 0), end: Offset.zero).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(_selectedSyncType),
+                child: _selectedSyncType == 0
+                    ? _buildLanSyncContent(colors)
+                    : _buildWebDAVContent(colors),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Row(children: [
+              Expanded(child: _syncTypeButton(colors, Icons.lan_outlined, '局域网同步'.tr, 0)),
+              Expanded(child: _syncTypeButton(colors, Icons.cloud_outlined, 'WebDAV 备份'.tr, 1)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildSheetHeader(ColorScheme colors) {
+    final subtitle = _selectedSyncType == 0
+        ? '同一局域网内多设备自动同步，不经过云端'.tr
+        : (_backupMode == 'inc' ? '增量备份'.tr : '全量备份'.tr);
+    return Row(children: [
+      Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: colors.primary.withValues(alpha: 0.09),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(
+          _selectedSyncType == 0 ? Icons.lan_outlined : Icons.cloud_sync_outlined,
+          size: 22,
+          color: colors.primary,
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('备份与同步'.tr, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        const SizedBox(height: 2),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: Text(
+            subtitle,
+            key: ValueKey(subtitle),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: colors.onSurface.withValues(alpha: 0.45)),
+          ),
+        ),
+      ])),
+      IconButton(
+        onPressed: () => Navigator.pop(context),
+        tooltip: '关闭'.tr,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(Icons.close_rounded, size: 20, color: colors.onSurface.withValues(alpha: 0.45)),
+      ),
+    ]);
+  }
+
+  Widget _buildWebDAVContent(ColorScheme colors) {
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_loading)
+        Container(
+          height: 58,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+          child: SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
+        )
+      else if (_backupMode == 'full')
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+          decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: bc.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(6)),
-              child: Text(_backupMode == 'inc' ? '增量备份'.tr : '全量备份'.tr, style: TextStyle(fontSize: 11, color: bc.primary)),
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(9)),
+              child: Icon(Icons.cloud_done_outlined, size: 18, color: colors.primary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('云端备份'.tr, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: colors.onSurface)),
+              const SizedBox(height: 2),
+              Text(
+                _modifiedTime == null ? '暂无备份文件'.tr : _formatDateTime(_modifiedTime!),
+                style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.43)),
+              ),
+            ])),
+            if (_remoteSize != null)
+              Text(_formatFileSize(_remoteSize!), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.onSurface.withValues(alpha: 0.58))),
+          ]),
+        ),
+      const SizedBox(height: 10),
+      if (_syncing)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          decoration: BoxDecoration(color: colors.primary.withValues(alpha: 0.055), borderRadius: BorderRadius.circular(12)),
+          child: Column(children: [
+            LinearProgressIndicator(
+              backgroundColor: colors.primary.withValues(alpha: 0.09),
+              color: colors.primary,
+              minHeight: 3,
+              borderRadius: BorderRadius.circular(2),
+            ),
+            const SizedBox(height: 11),
+            Text(_syncStep, style: TextStyle(fontSize: 12.5, color: colors.onSurface.withValues(alpha: 0.58))),
+          ]),
+        )
+      else ...[
+        if (_backupMode == 'inc')
+          _cloudCard(
+            icon: Icons.sync_rounded,
+            title: '同步数据'.tr,
+            desc: widget.hasConfig ? '推送本地变更到云端，并拉取云端变更与本地合并（同一条记录以最后修改为准）'.tr : '请先配置 WebDAV 服务器'.tr,
+            enabled: widget.hasConfig,
+            onTap: widget.hasConfig ? () => _startSync(SyncDirection.upload) : null,
+            colors: colors,
+          )
+        else ...[
+          _cloudCard(
+            icon: Icons.arrow_upward_rounded,
+            title: '上传数据'.tr,
+            desc: widget.hasConfig ? '将本地数据打包上传到云端'.tr : '请先配置 WebDAV 服务器'.tr,
+            enabled: widget.hasConfig,
+            onTap: widget.hasConfig ? () => _startSync(SyncDirection.upload) : null,
+            colors: colors,
+          ),
+          const SizedBox(height: 8),
+          _cloudCard(
+            icon: Icons.arrow_downward_rounded,
+            title: '下载数据'.tr,
+            desc: widget.hasConfig ? '从云端恢复数据到本地'.tr : '请先配置 WebDAV 服务器'.tr,
+            enabled: widget.hasConfig,
+            onTap: widget.hasConfig ? () => _startSync(SyncDirection.download) : null,
+            colors: colors,
+          ),
+        ],
+        const SizedBox(height: 8),
+        _cloudCard(
+          icon: Icons.tune_rounded,
+          title: 'WebDAV 设置'.tr,
+          desc: '配置服务器地址与认证信息'.tr,
+          enabled: true,
+          onTap: () {
+            Navigator.pop(context);
+            Navigator.push(context, MaterialPageRoute(builder: (_) => const WebDAVSyncPage()));
+          },
+          colors: colors,
+        ),
+      ],
+    ]);
+  }
+
+  Widget _syncTypeButton(ColorScheme colors, IconData icon, String label, int index) {
+    final selected = _selectedSyncType == index;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => setState(() => _selectedSyncType = index),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? colors.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: selected ? colors.outlineVariant.withValues(alpha: 0.55) : Colors.transparent),
+        ),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 17, color: selected ? colors.primary : colors.onSurface.withValues(alpha: 0.4)),
+          const SizedBox(width: 7),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? colors.onSurface : colors.onSurface.withValues(alpha: 0.48)))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildLanSyncContent(ColorScheme colors) {
+    final running = _lanSync.enabled && _lanSync.running;
+    final status = !_lanSync.enabled ? '未开启'.tr : (running ? '可被发现'.tr : '同步服务启动失败'.tr);
+    final deviceCount = '{n} 台设备'.trf({'n': _lanSync.peers.length});
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () {
+        Navigator.pop(context);
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const LanSyncPage()));
+      },
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.42)),
+        ),
+        child: Column(children: [
+          Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(11)),
+              child: Icon(Icons.devices_outlined, size: 21, color: colors.primary),
+            ),
+            const SizedBox(width: 11),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('局域网设备'.tr, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: colors.onSurface)),
+              const SizedBox(height: 2),
+              Text(deviceCount, style: TextStyle(fontSize: 11.5, color: colors.onSurface.withValues(alpha: 0.43))),
+            ])),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: running ? colors.primary.withValues(alpha: 0.09) : colors.surface,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 6, height: 6, decoration: BoxDecoration(color: running ? colors.primary : colors.onSurface.withValues(alpha: 0.25), shape: BoxShape.circle)),
+                const SizedBox(width: 6),
+                Text(status, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: running ? colors.primary : colors.onSurface.withValues(alpha: 0.48))),
+              ]),
             ),
           ]),
-          if (_loading)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: bc.primary)),
-            )
-          else if (_backupMode == 'full' && (_modifiedTime != null || _remoteSize != null)) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: bc.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(children: [
-                Icon(Icons.info_outline, size: 14, color: bc.onSurface.withValues(alpha: 0.3)),
-                const SizedBox(width: 6),
-                Text('云端备份'.tr, style: TextStyle(fontSize: 11, color: bc.onSurface.withValues(alpha: 0.4))),
-                const Spacer(),
-                if (_modifiedTime != null) Text(_formatDateTime(_modifiedTime!), style: TextStyle(fontSize: 11, color: bc.onSurface.withValues(alpha: 0.5))),
-                if (_modifiedTime != null && _remoteSize != null) Text('  ·  ', style: TextStyle(fontSize: 11, color: bc.onSurface.withValues(alpha: 0.2))),
-                if (_remoteSize != null) Text(_formatFileSize(_remoteSize!), style: TextStyle(fontSize: 11, color: bc.onSurface.withValues(alpha: 0.5))),
-              ]),
-            ),
-          ],
-          const SizedBox(height: 14),
-          if (_syncing) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Column(children: [
-                SizedBox(
-                  width: 180,
-                  child: LinearProgressIndicator(
-                    backgroundColor: bc.surfaceContainerHighest,
-                    color: bc.primary,
-                    minHeight: 3,
-                    borderRadius: BorderRadius.circular(1.5),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(_syncStep, style: TextStyle(fontSize: 13, color: bc.onSurface.withValues(alpha: 0.6))),
-              ]),
-            ),
-          ] else ...[
-            if (_backupMode == 'inc')
-              _cloudCard(icon: Icons.sync, title: '同步数据'.tr, desc: widget.hasConfig ? '推送本地变更到云端，并拉取云端变更与本地合并（同一条记录以最后修改为准）'.tr : '请先配置 WebDAV 服务器'.tr, enabled: widget.hasConfig, onTap: widget.hasConfig ? () => _startSync(SyncDirection.upload) : null, colors: bc)
-            else ...[
-              _cloudCard(icon: Icons.cloud_upload_outlined, title: '上传数据'.tr, desc: widget.hasConfig ? '将本地数据打包上传到云端'.tr : '请先配置 WebDAV 服务器'.tr, enabled: widget.hasConfig, onTap: widget.hasConfig ? () => _startSync(SyncDirection.upload) : null, colors: bc),
-              const SizedBox(height: 8),
-              _cloudCard(icon: Icons.cloud_download_outlined, title: '下载数据'.tr, desc: widget.hasConfig ? '从云端恢复数据到本地'.tr : '请先配置 WebDAV 服务器'.tr, enabled: widget.hasConfig, onTap: widget.hasConfig ? () => _startSync(SyncDirection.download) : null, colors: bc),
-            ],
-            const SizedBox(height: 8),
-            _cloudCard(icon: Icons.settings_outlined, title: 'WebDAV 设置'.tr, desc: '配置服务器地址与认证信息'.tr, enabled: true, onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const WebDAVSyncPage())); }, colors: bc),
-          ],
+          const SizedBox(height: 12),
+          Container(height: 1, color: colors.outlineVariant.withValues(alpha: 0.45)),
+          const SizedBox(height: 10),
+          Row(children: [
+            Text('局域网同步'.tr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.onSurface.withValues(alpha: 0.62))),
+            const Spacer(),
+            Icon(Icons.arrow_forward_rounded, size: 17, color: colors.onSurface.withValues(alpha: 0.28)),
+          ]),
         ]),
       ),
     );
@@ -1343,24 +1554,34 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
   }
 
   Widget _cloudCard({required IconData icon, required String title, required String desc, required bool enabled, required VoidCallback? onTap, required ColorScheme colors}) {
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         decoration: BoxDecoration(
-          color: enabled ? colors.primary.withValues(alpha: 0.04) : colors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: enabled ? colors.primary.withValues(alpha: 0.1) : colors.outlineVariant, width: 0.5),
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.38)),
         ),
         child: Row(children: [
-          Container(width: 36, height: 36, decoration: BoxDecoration(color: enabled ? colors.primary.withValues(alpha: 0.08) : colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)), child: Icon(icon, size: 20, color: enabled ? colors.primary : colors.onSurface.withValues(alpha: 0.18))),
-          const SizedBox(width: 12),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: enabled ? colors.surface : colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 19, color: enabled ? colors.primary : colors.onSurface.withValues(alpha: 0.2)),
+          ),
+          const SizedBox(width: 11),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: enabled ? colors.onSurface : colors.onSurface.withValues(alpha: 0.25))),
-            const SizedBox(height: 1),
-            Text(desc, style: TextStyle(fontSize: 11, color: enabled ? colors.onSurface.withValues(alpha: 0.4) : colors.onSurface.withValues(alpha: 0.2))),
+            Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: enabled ? colors.onSurface : colors.onSurface.withValues(alpha: 0.3))),
+            const SizedBox(height: 2),
+            Text(desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.35, color: enabled ? colors.onSurface.withValues(alpha: 0.43) : colors.onSurface.withValues(alpha: 0.22))),
           ])),
-          Icon(Icons.chevron_right, size: 20, color: enabled ? colors.onSurface.withValues(alpha: 0.15) : colors.onSurface.withValues(alpha: 0.08)),
+          const SizedBox(width: 8),
+          Icon(Icons.arrow_forward_ios_rounded, size: 13, color: enabled ? colors.onSurface.withValues(alpha: 0.2) : colors.onSurface.withValues(alpha: 0.08)),
         ]),
       ),
     );

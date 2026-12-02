@@ -13,11 +13,14 @@ import '../../providers/app_provider.dart';
 import '../../utils/image_path_helper.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_overlay.dart';
+import '../../widgets/add_operation_dialog.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/cover_network_image.dart';
 import '../../services/douban_service.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
+
+enum _DuplicateAction { add, overwrite }
 
 /// 书籍详情页 - 在线版（对接 my_sys /book/detail 网络小说爬虫接口）
 class BookDetailPage extends StatefulWidget {
@@ -32,9 +35,9 @@ class _BookDetailPageState extends State<BookDetailPage> {
   Map<String, dynamic>? _data;
   List<Map<String, dynamic>> _chapters = [];
   bool _loading = true;
-  bool _catalogLoading = false;
   String? _error;
   Book? _localBook;
+  bool _adding = false;
   int _currentTab = 0;
 
   @override
@@ -80,7 +83,6 @@ class _BookDetailPageState extends State<BookDetailPage> {
   /// 详情未带章节时，请求独立目录接口兜底
   Future<void> _loadCatalog() async {
     final token = UserPrefs().bookSearchToken;
-    setState(() => _catalogLoading = true);
     try {
       final url = '${ServerConfig.cloudApiBase}/book/catalog?id=${widget.bookId}&token=$token';
       final resp = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
@@ -90,13 +92,11 @@ class _BookDetailPageState extends State<BookDetailPage> {
         if (json_['code'] == 0 && json_['data'] != null) {
           setState(() {
             _chapters = _parseChapters(json_['data']['chapters']);
-            _catalogLoading = false;
           });
           return;
         }
       }
     } catch (_) {}
-    if (mounted) setState(() => _catalogLoading = false);
   }
 
   /// 章节兼容两种格式：bqg 为纯标题字符串，bqglll/catalog 为 {id,title,url} 对象
@@ -118,15 +118,63 @@ class _BookDetailPageState extends State<BookDetailPage> {
     }
   }
 
+  Future<_DuplicateAction?> _confirmDuplicateBook(Book existing) {
+    final colors = Theme.of(context).colorScheme;
+    return appDialog<_DuplicateAction>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('检测到同名书籍'.tr),
+        content: Text('已存在同名书籍「{title}」，请选择继续新增或覆盖旧数据。'
+            .trf({'title': existing.title})),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('取消'.tr)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.add),
+              child: Text('继续新增'.tr)),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.overwrite),
+              child: Text('覆盖旧数据'.tr)),
+        ],
+      ),
+    );
+  }
+
   Future<void> _addBook(String status) async {
+    if (_adding) return;
     final m = _data!;
     final title = m['title'] ?? '';
-    final author = m['author'] ?? '';
+    final provider = context.read<AppProvider>();
+    Book? existing;
+    final normalizedTitle = title.toString().trim().toLowerCase();
+    for (final book in provider.books) {
+      if (!book.isDeleted &&
+          book.title.trim().toLowerCase() == normalizedTitle) {
+        existing = book;
+        break;
+      }
+    }
+
+    var overwrite = false;
+    if (existing != null) {
+      final action = await _confirmDuplicateBook(existing);
+      if (action == null || !mounted) return;
+      overwrite = action == _DuplicateAction.overwrite;
+    }
+
+    _adding = true;
+    final operation = showAddOperationDialog(context);
+    try {
+      final author = m['author'] ?? '';
     final intro = m['intro'] ?? '';
     final sortname = m['sortname'] ?? '';
     final cover = m['cover'] ?? '';
 
-    final bookId = const Uuid().v4();
+    final bookId = overwrite ? existing!.id : const Uuid().v4();
     String? coverPath;
 
     if (cover.toString().isNotEmpty) {
@@ -147,29 +195,61 @@ class _BookDetailPageState extends State<BookDetailPage> {
       } catch (_) {}
     }
 
-    final book = Book(
-      id: bookId,
-      title: title.toString(),
-      coverPath: coverPath,
-      authors: _splitStr(author.toString()),
-      genres: _splitStr(sortname.toString()),
-      summary: intro.toString().isNotEmpty ? intro.toString() : null,
-      status: status,
-      category: 'novel',
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-    );
+    if (operation.isCancelled) {
+      await deleteCancelledAddDownload(coverPath);
+      return;
+    }
+
+    final now = DateTime.now();
+    final book = overwrite
+        ? existing!.copyWith(
+            title: title.toString(),
+            coverPath: coverPath ?? existing.coverPath,
+            authors: _splitStr(author.toString()),
+            genres: _splitStr(sortname.toString()),
+            summary: intro.toString().isNotEmpty ? intro.toString() : null,
+            status: status,
+            category: 'novel',
+            updatedAt: now,
+          )
+        : Book(
+            id: bookId,
+            title: title.toString(),
+            coverPath: coverPath,
+            authors: _splitStr(author.toString()),
+            genres: _splitStr(sortname.toString()),
+            summary: intro.toString().isNotEmpty ? intro.toString() : null,
+            status: status,
+            category: 'novel',
+            createdAt: now,
+            updatedAt: now,
+          );
 
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    await provider.addBook(book);
+    if (!operation.beginCommit()) {
+      await deleteCancelledAddDownload(coverPath);
+      return;
+    }
+    if (overwrite) {
+      await provider.updateBook(book);
+    } else {
+      await provider.addBook(book);
+    }
     await provider.loadBooks();
 
     if (mounted) {
       setState(() {
         _localBook = provider.books.firstWhere((b) => b.id == book.id);
       });
-      ToastUtil.show(context, '已添加到{status}'.trf({'status': _statusLabel(status)}));
+      ToastUtil.show(
+          context,
+          overwrite
+              ? '已更新「{name}」'.trf({'name': book.title})
+              : '已添加到{status}'.trf({'status': _statusLabel(status)}));
+    }
+    } finally {
+      operation.close();
+      _adding = false;
     }
   }
 
@@ -209,14 +289,21 @@ class _BookDetailPageState extends State<BookDetailPage> {
                     fontWeight: FontWeight.w600,
                     color: colors.onSurface)),
             const SizedBox(height: 14),
-            _sheetItem(ctx, colors, Icons.check_circle_outline, StatusLabels.label('book', 'read'), 'read'),
-            _sheetItem(ctx, colors, Icons.play_circle_outline, StatusLabels.label('book', 'reading'), 'reading'),
-            _sheetItem(ctx, colors, Icons.bookmark_outline, StatusLabels.label('book', 'want_to_read'), 'want_to_read'),
+            for (final status in StatusLabels.orderedKeys('book'))
+              _sheetItem(ctx, colors, _statusIcon(status),
+                  StatusLabels.label('book', status), status),
           ]),
         ),
       ),
     );
   }
+
+  IconData _statusIcon(String status) => switch (status) {
+        'read' => Icons.check_circle_outline,
+        'reading' => Icons.play_circle_outline,
+        'want_to_read' => Icons.bookmark_outline,
+        _ => Icons.cancel_outlined,
+      };
 
   Widget _sheetItem(BuildContext ctx, ColorScheme colors, IconData icon,
       String label, String status) {
@@ -250,7 +337,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
     return Scaffold(
       backgroundColor: colors.surface,
       floatingActionButton:
-          (!_loading && _error == null && _localBook == null && _data != null)
+          (!_loading && _error == null && _data != null)
               ? FloatingActionButton(
                   onPressed: _showAddSheet,
                   backgroundColor: colors.primary,
@@ -291,134 +378,175 @@ class _BookDetailPageState extends State<BookDetailPage> {
     final title = (m['title'] ?? '').toString();
     final author = (m['author'] ?? '').toString();
     final source = (m['source'] ?? '').toString();
-    final lastchapter = (m['lastchapter'] ?? '').toString();
-    final lastupdate = (m['lastupdate'] ?? '').toString();
+    final hasCatalog = _chapters.isNotEmpty;
+    final showCatalog = hasCatalog && _currentTab == 1;
 
-    return Scaffold(
-      backgroundColor: colors.surface,
-      body: Column(children: [
-        // 头部：返回按钮 + 封面信息
-        SafeArea(
-          bottom: false,
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(children: [
-                AppBackButton(color: colors.onSurface, size: 15),
-              ]),
+    return Column(children: [
+      SafeArea(
+        bottom: false,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(8, 4, 20, 22),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            border: Border(
+              bottom: BorderSide(
+                  color: colors.outlineVariant.withValues(alpha: 0.45)),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Row(
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppBackButton(color: colors.onSurface, size: 15),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: SizedBox(
-                        width: 110,
-                        height: 160,
-                        child: CoverNetworkImage(
-                            url: cover,
-                            placeholder: _coverPlaceholder(colors)),
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: colors.outlineVariant.withValues(alpha: 0.6)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: colors.shadow.withValues(alpha: 0.12),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(11),
+                        child: SizedBox(
+                          width: 104,
+                          height: 148,
+                          child: CoverNetworkImage(
+                              url: cover,
+                              placeholder: _coverPlaceholder(colors)),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 18),
                     Expanded(
-                      child: Column(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: colors.onSurface)),
+                            Text(title,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 21,
+                                    height: 1.25,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.3,
+                                    color: colors.onSurface)),
                             if (author.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Text(author, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.6))),
+                              const SizedBox(height: 10),
+                              Row(children: [
+                                Icon(Icons.person_outline_rounded,
+                                    size: 15,
+                                    color: colors.onSurfaceVariant),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(author,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          height: 1.35,
+                                          color: colors.onSurfaceVariant)),
+                                ),
+                              ]),
                             ],
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 12),
                             Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
+                              spacing: 7,
+                              runSpacing: 7,
                               children: [
                                 _buildHeaderTag(
                                   _isFinished ? '已完结'.tr : '连载中'.tr,
-                                  _isFinished ? const Color(0xFF16A34A) : const Color(0xFFF59E0B),
+                                  _isFinished
+                                      ? const Color(0xFF16A34A)
+                                      : const Color(0xFFF59E0B),
                                 ),
                                 if (source.isNotEmpty)
-                                  _buildHeaderTag(source, colors.onSurface.withValues(alpha: 0.5)),
+                                  _buildHeaderTag(
+                                      source, colors.onSurfaceVariant),
                               ],
                             ),
-                            if (lastchapter.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Text('最新章节：{c}'.trf({'c': lastchapter}),
-                                  style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.45)),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis),
-                            ],
-                            if (lastupdate.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text('更新：{t}'.trf({'t': lastupdate}),
-                                  style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
-                            ],
                             if (_localBook != null) ...[
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 13),
                               _buildLocalStatus(colors),
                             ],
-                          ]),
+                          ],
+                        ),
+                      ),
                     ),
-                  ]),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      if (hasCatalog)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(12),
             ),
-          ]),
+            child: Row(children: [
+              Expanded(child: _buildTabButton('书籍信息'.tr, 0)),
+              Expanded(child: _buildTabButton('书籍目录'.tr, 1)),
+            ]),
+          ),
         ),
-        // Tab 栏
-        Container(
-          decoration: BoxDecoration(
-              color: colors.surface,
-              border: Border(
-                  bottom: BorderSide(color: colors.outlineVariant, width: 0.5))),
-          child: Row(children: [
-            _buildTabButton('书籍信息'.tr, 0),
-            _buildTabButton('书籍目录'.tr, 1),
-          ]),
-        ),
-        // Tab 内容
-        Expanded(
-          child: _currentTab == 0
-              ? _buildInfoTab(colors)
-              : _buildCatalogTab(colors),
-        ),
-      ]),
-    );
+      Expanded(
+        child: showCatalog ? _buildCatalogTab(colors) : _buildInfoTab(colors),
+      ),
+    ]);
   }
 
   Widget _buildHeaderTag(String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(text,
-          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: color)),
+          style: TextStyle(
+              fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
     );
   }
 
   Widget _buildTabButton(String label, int index) {
     final colors = Theme.of(context).colorScheme;
     final selected = _currentTab == index;
-    return GestureDetector(
-      onTap: () => setState(() => _currentTab = index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        decoration: BoxDecoration(
-            border: Border(
-                bottom: BorderSide(
-                    color: selected ? colors.primary : Colors.transparent,
-                    width: 2))),
-        child: Text(label,
-            style: TextStyle(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected
-                    ? colors.primary
-                    : colors.onSurface.withValues(alpha: 0.4))),
+    return Material(
+      color: selected ? colors.surface : Colors.transparent,
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        onTap: () => setState(() => _currentTab = index),
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          alignment: Alignment.center,
+          constraints: const BoxConstraints(minHeight: 42),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected
+                      ? colors.onSurface
+                      : colors.onSurfaceVariant)),
+        ),
       ),
     );
   }
@@ -427,58 +555,107 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   Widget _buildInfoTab(ColorScheme colors) {
     final m = _data!;
-    final intro = (m['intro'] ?? '').toString();
+    final intro = (m['intro'] ?? '').toString().trim();
     final sortname = (m['sortname'] ?? '').toString();
     final source = (m['source'] ?? '').toString();
     final lastchapter = (m['lastchapter'] ?? '').toString();
     final lastupdate = (m['lastupdate'] ?? '').toString();
 
-    final meta = <List<String>>[
-      if (sortname.isNotEmpty) ['分类'.tr, sortname],
-      if (source.isNotEmpty) ['来源'.tr, source],
-      if (lastchapter.isNotEmpty) ['最新章节'.tr, lastchapter],
-      if (lastupdate.isNotEmpty) ['更新时间'.tr, lastupdate],
+    final meta = <({IconData icon, String label, String value})>[
+      if (sortname.isNotEmpty)
+        (icon: Icons.category_outlined, label: '分类'.tr, value: sortname),
+      if (source.isNotEmpty)
+        (icon: Icons.public_outlined, label: '来源'.tr, value: source),
+      if (lastchapter.isNotEmpty)
+        (icon: Icons.auto_stories_outlined, label: '最新章节'.tr, value: lastchapter),
+      if (lastupdate.isNotEmpty)
+        (icon: Icons.schedule_outlined, label: '更新时间'.tr, value: lastupdate),
     ];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
       children: [
         if (meta.isNotEmpty) ...[
+          _buildSectionTitle(colors, '书籍信息'.tr, Icons.info_outline_rounded),
+          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: colors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(10),
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: 0.5)),
             ),
             child: Column(
-              children: meta.map((pair) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 72,
-                      child: Text(pair[0], style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
-                    ),
-                    Expanded(
-                      child: Text(pair[1], style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.75), height: 1.4)),
-                    ),
-                  ],
-                ),
-              )).toList(),
+              children: [
+                for (var i = 0; i < meta.length; i++)
+                  _buildMetaRow(colors, meta[i], i < meta.length - 1),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 26),
         ],
-        _buildSectionTitle(colors, '内容简介'.tr, Icons.article_outlined),
-        const SizedBox(height: 8),
+        _buildSectionTitle(colors, '内容简介'.tr, Icons.notes_rounded),
+        const SizedBox(height: 12),
         if (intro.isNotEmpty)
           Text(intro,
-              style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.7), height: 1.7))
+              style: TextStyle(
+                  fontSize: 14,
+                  color: colors.onSurface.withValues(alpha: 0.78),
+                  height: 1.8))
         else
           _buildEmptyHint(colors),
       ],
     );
+  }
+
+  Widget _buildMetaRow(
+      ColorScheme colors,
+      ({IconData icon, String label, String value}) item,
+      bool showDivider) {
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.onSurface.withValues(alpha: 0.055),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(item.icon, size: 16, color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 66,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(item.label,
+                  style: TextStyle(
+                      fontSize: 12, color: colors.onSurfaceVariant)),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(item.value,
+                  style: TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      fontWeight: FontWeight.w500,
+                      color: colors.onSurface)),
+            ),
+          ),
+        ]),
+      ),
+      if (showDivider)
+        Divider(
+            height: 1,
+            indent: 56,
+            endIndent: 14,
+            color: colors.outlineVariant.withValues(alpha: 0.45)),
+    ]);
   }
 
   Widget _buildEmptyHint(ColorScheme colors) {
@@ -489,43 +666,37 @@ class _BookDetailPageState extends State<BookDetailPage> {
   // ── 书籍目录 Tab ──────────────────────────────────────────
 
   Widget _buildCatalogTab(ColorScheme colors) {
-    if (_catalogLoading) {
-      return Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)));
-    }
-    if (_chapters.isEmpty) {
-      return Center(
-          child: Text('暂无目录信息'.tr,
-              style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35))));
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 40),
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 48),
       itemCount: _chapters.length,
+      separatorBuilder: (_, __) => Divider(
+          height: 1,
+          indent: 44,
+          color: colors.outlineVariant.withValues(alpha: 0.4)),
       itemBuilder: (context, index) {
         final chapter = _chapters[index];
         final title = (chapter['title'] ?? '').toString();
         return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 3, height: 14,
-                margin: const EdgeInsets.only(right: 8, top: 2),
-                decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(1.5),
-                ),
-              ),
-              Expanded(
-                child: Text(title, style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: colors.onSurface.withValues(alpha: 0.75),
-                  height: 1.4,
-                )),
-              ),
-            ],
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+              width: 34,
+              child: Text('${index + 1}'.padLeft(2, '0'),
+                  style: TextStyle(
+                      fontSize: 11,
+                      height: 1.55,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurfaceVariant.withValues(alpha: 0.55))),
+            ),
+            Expanded(
+              child: Text(title,
+                  style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: colors.onSurface.withValues(alpha: 0.82),
+                      height: 1.45)),
+            ),
+          ]),
         );
       },
     );

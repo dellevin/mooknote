@@ -228,6 +228,16 @@ const Map<String, String> enSearchSync = {
   '播放速度': 'Playback speed',
   '已添加到{status}': 'Added to {status}',
   '添加到': 'Add to',
+  '已存在同名影视「{title}」，请选择继续新增或覆盖旧数据。':
+      'A movie named "{title}" already exists. Add another or overwrite it.',
+  '已存在同名书籍「{title}」，请选择继续新增或覆盖旧数据。':
+      'A book named "{title}" already exists. Add another or overwrite it.',
+  '已存在同名游戏「{title}」，请选择继续新增或覆盖旧数据。':
+      'A game named "{title}" already exists. Add another or overwrite it.',
+  '覆盖旧数据': 'Overwrite existing data',
+  '正在添加，请稍候': 'Adding, please wait',
+  '网络较慢时可能需要更长时间': 'This may take longer on a slow network',
+  '取消添加': 'Cancel adding',
   '关闭播放器': 'Close player',
   '倍速': 'Speed',
   '重试': 'Retry',
@@ -616,6 +626,7 @@ const Map<String, String> enSearchSync = {
       'Sync service failed to start. Check the network or firewall.',
   '本机信息': 'This device',
   '局域网设备': 'LAN devices',
+  '{n} 台设备': '{n} devices',
   'Windows · 本机': 'Windows · This device',
   'Android · 本机': 'Android · This device',
   '可被发现': 'Discoverable',

@@ -15,12 +15,15 @@ import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/app_overlay.dart';
+import '../../widgets/add_operation_dialog.dart';
 import 'bangumi_characters_page.dart';
 import 'bangumi_person_sheet.dart';
 import 'bangumi_search_page.dart';
 import '../book/book_form_page.dart';
 import '../game/game_form_page.dart';
 import '../movies/movie_form_page.dart';
+
+enum _DuplicateAction { add, overwrite }
 
 /// Bangumi 条目详情页（动画/书籍/游戏/三次元）
 class BangumiDetailPage extends StatefulWidget {
@@ -53,6 +56,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
   Map<String, dynamic>? _data;
   bool _loading = true;
   String? _error;
+  bool _adding = false;
   String? _localId; // 本地库中已存在的条目 id
   List<dynamic>? _chars; // 条目关联角色（含声优）
   List<dynamic>? _staff; // 条目制作人员
@@ -99,31 +103,85 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
     return nameCn.isNotEmpty ? nameCn : name;
   }
 
-  void _checkLocal() {
-    final title = _title;
-    if (title.isEmpty) return;
+  Object? _findExisting() {
+    final normalizedTitle = _title.trim().toLowerCase();
     final provider = context.read<AppProvider>();
-    String? found;
-    switch (_target) {
-      case 'book':
-        final m = provider.books
-            .where((e) => !e.isDeleted && e.title == title)
-            .toList();
-        if (m.isNotEmpty) found = m.first.id;
-        break;
-      case 'game':
-        final m = provider.games
-            .where((e) => !e.isDeleted && e.title == title)
-            .toList();
-        if (m.isNotEmpty) found = m.first.id;
-        break;
-      default:
-        final m = provider.movies
-            .where((e) => !e.isDeleted && e.title == title)
-            .toList();
-        if (m.isNotEmpty) found = m.first.id;
+    final items = switch (_target) {
+      'book' => provider.books,
+      'game' => provider.games,
+      _ => provider.movies,
+    };
+    for (final item in items) {
+      final title = switch (item) {
+        Book b => b.title,
+        Game g => g.title,
+        Movie m => m.title,
+        _ => '',
+      };
+      final isDeleted = switch (item) {
+        Book b => b.isDeleted,
+        Game g => g.isDeleted,
+        Movie m => m.isDeleted,
+        _ => true,
+      };
+      if (!isDeleted && title.trim().toLowerCase() == normalizedTitle) {
+        return item;
+      }
     }
-    if (found != null) setState(() => _localId = found);
+    return null;
+  }
+
+  String _entityId(Object entity) => switch (entity) {
+        Book b => b.id,
+        Game g => g.id,
+        Movie m => m.id,
+        _ => '',
+      };
+
+  Future<_DuplicateAction?> _confirmDuplicate(Object existing) {
+    final colors = Theme.of(context).colorScheme;
+    final title = _title;
+    final dialogTitle = switch (_target) {
+      'book' => '检测到同名书籍'.tr,
+      'game' => '检测到同名游戏'.tr,
+      _ => '检测到同名影视'.tr,
+    };
+    final message = switch (_target) {
+      'book' => '已存在同名书籍「{title}」，请选择继续新增或覆盖旧数据。'
+          .trf({'title': title}),
+      'game' => '已存在同名游戏「{title}」，请选择继续新增或覆盖旧数据。'
+          .trf({'title': title}),
+      _ => '已存在同名影视「{title}」，请选择继续新增或覆盖旧数据。'
+          .trf({'title': title}),
+    };
+    return appDialog<_DuplicateAction>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text(dialogTitle),
+        content: Text(message),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('取消'.tr)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.add),
+              child: Text('继续新增'.tr)),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.overwrite),
+              child: Text('覆盖旧数据'.tr)),
+        ],
+      ),
+    );
+  }
+
+  void _checkLocal() {
+    final existing = _findExisting();
+    if (existing != null) {
+      setState(() => _localId = _entityId(existing));
+    }
   }
 
   // ── infobox 提取 ──────────────────────────────────────────────
@@ -186,14 +244,21 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
 
   // ── 添加到本地库 ──────────────────────────────────────────────
 
-  Future<({String id, Object? created})?> _add(String status) async {
+  Future<({String id, Object? created})?> _add(String status,
+      {Object? existing,
+      bool overwrite = false,
+      AddOperationController? operation}) async {
     final m = _data!;
-    final id = const Uuid().v4();
+    final id = overwrite ? _entityId(existing!) : const Uuid().v4();
     final title = _title;
     final originalName = (m['name'] ?? '').toString();
     final dateStr = (m['date'] ?? '').toString();
     final date = DateTime.tryParse(dateStr);
     final coverPath = await _downloadCover(id);
+    if (operation?.isCancelled == true) {
+      await deleteCancelledAddDownload(coverPath);
+      return null;
+    }
     final rating = (m['rating']?['score'] as num?)?.toDouble();
     final summary = (m['summary'] ?? '').toString().trim();
     final tags = (m['tags'] as List? ?? [])
@@ -209,47 +274,97 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
 
     switch (_target) {
       case 'book':
-        final book = Book(
-          id: id,
-          title: title,
-          coverPath: coverPath,
-          authors: _infoboxList('作者'),
-          alternateTitles:
-              originalName.isNotEmpty && originalName != title
-                  ? [originalName]
-                  : [],
-          publisher: _infobox('出版社').isNotEmpty ? _infobox('出版社') : null,
-          genres: tags,
-          summary: summary.isNotEmpty ? summary : null,
-          rating: rating,
-          status: status,
-          isbn: _infobox('ISBN-13').isNotEmpty
-              ? _infobox('ISBN-13')
-              : (_infobox('ISBN').isNotEmpty ? _infobox('ISBN') : null),
-          publishDate: date,
-          createdAt: now,
-          updatedAt: now,
-        );
-        await provider.addBook(book);
+        final authors = _infoboxList('作者');
+        final alternateTitles = originalName.isNotEmpty && originalName != title
+            ? [originalName]
+            : <String>[];
+        final publisher =
+            _infobox('出版社').isNotEmpty ? _infobox('出版社') : null;
+        final isbn = _infobox('ISBN-13').isNotEmpty
+            ? _infobox('ISBN-13')
+            : (_infobox('ISBN').isNotEmpty ? _infobox('ISBN') : null);
+        final oldBook = overwrite ? existing! as Book : null;
+        final book = overwrite
+            ? oldBook!.copyWith(
+                title: title,
+                coverPath: coverPath ?? oldBook.coverPath,
+                authors: authors,
+                alternateTitles: alternateTitles,
+                publisher: publisher,
+                genres: tags,
+                summary: summary.isNotEmpty ? summary : null,
+                rating: rating,
+                status: status,
+                isbn: isbn,
+                publishDate: date,
+                updatedAt: now,
+              )
+            : Book(
+                id: id,
+                title: title,
+                coverPath: coverPath,
+                authors: authors,
+                alternateTitles: alternateTitles,
+                publisher: publisher,
+                genres: tags,
+                summary: summary.isNotEmpty ? summary : null,
+                rating: rating,
+                status: status,
+                isbn: isbn,
+                publishDate: date,
+                createdAt: now,
+                updatedAt: now,
+              );
+        if (operation != null && !operation.beginCommit()) {
+          await deleteCancelledAddDownload(coverPath);
+          return null;
+        }
+        if (overwrite) {
+          await provider.updateBook(book);
+        } else {
+          await provider.addBook(book);
+        }
         await provider.loadBooks();
         created = book;
         break;
       case 'game':
-        final game = Game(
-          id: id,
-          title: title,
-          coverPath: coverPath,
-          rating: rating,
-          status: status,
-          platforms: _infoboxList('平台'),
-          genres: tags,
-          developer: _infoboxList('开发'),
-          releaseDate: date,
-          summary: summary.isNotEmpty ? summary : null,
-          createdAt: now,
-          updatedAt: now,
-        );
-        await provider.addGame(game);
+        final oldGame = overwrite ? existing! as Game : null;
+        final game = overwrite
+            ? oldGame!.copyWith(
+                title: title,
+                coverPath: coverPath ?? oldGame.coverPath,
+                rating: rating,
+                status: status,
+                platforms: _infoboxList('平台'),
+                genres: tags,
+                developer: _infoboxList('开发'),
+                releaseDate: date,
+                summary: summary.isNotEmpty ? summary : null,
+                updatedAt: now,
+              )
+            : Game(
+                id: id,
+                title: title,
+                coverPath: coverPath,
+                rating: rating,
+                status: status,
+                platforms: _infoboxList('平台'),
+                genres: tags,
+                developer: _infoboxList('开发'),
+                releaseDate: date,
+                summary: summary.isNotEmpty ? summary : null,
+                createdAt: now,
+                updatedAt: now,
+              );
+        if (operation != null && !operation.beginCommit()) {
+          await deleteCancelledAddDownload(coverPath);
+          return null;
+        }
+        if (overwrite) {
+          await provider.updateGame(game);
+        } else {
+          await provider.addGame(game);
+        }
         await provider.loadGames();
         created = game;
         break;
@@ -281,39 +396,67 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
           cnNames = await _cnNamesForRefs(
               [...directorRefs, ...writerRefs, ...cvRefs]);
         } catch (_) {}
-        final movie = Movie(
-          id: id,
-          title: title,
-          posterPath: coverPath,
-          releaseDate: date,
-          directors: ({
-            ...infoboxDirectors,
-            ...directorRefs.map((r) => _refName(r, cnNames)),
-          }).where((n) => n.isNotEmpty).toList(),
-          writers: [
-            for (final r in writerRefs) _refName(r, cnNames)
-          ].where((n) => n.isNotEmpty).toList(),
-          actors: [
-            for (final r in cvRefs) _refName(r, cnNames)
-          ].where((n) => n.isNotEmpty).toList(),
-          genres: tags,
-          alternateTitles:
-              originalName.isNotEmpty && originalName != title
-                  ? [originalName]
-                  : [],
-          summary: summary.isNotEmpty ? summary : null,
-          rating: rating,
-          status: status,
-          category: _type == 2 ? 'anime' : 'tv',
-          createdAt: now,
-          updatedAt: now,
-        );
-        await provider.addMovie(movie);
+        final directors = ({
+          ...infoboxDirectors,
+          ...directorRefs.map((r) => _refName(r, cnNames)),
+        }).where((n) => n.isNotEmpty).toList();
+        final writers = [
+          for (final r in writerRefs) _refName(r, cnNames)
+        ].where((n) => n.isNotEmpty).toList();
+        final actors = [
+          for (final r in cvRefs) _refName(r, cnNames)
+        ].where((n) => n.isNotEmpty).toList();
+        final alternateTitles = originalName.isNotEmpty && originalName != title
+            ? [originalName]
+            : <String>[];
+        final oldMovie = overwrite ? existing! as Movie : null;
+        final movie = overwrite
+            ? oldMovie!.copyWith(
+                title: title,
+                posterPath: coverPath ?? oldMovie.posterPath,
+                releaseDate: date,
+                directors: directors,
+                writers: writers,
+                actors: actors,
+                genres: tags,
+                alternateTitles: alternateTitles,
+                summary: summary.isNotEmpty ? summary : null,
+                rating: rating,
+                status: status,
+                category: _type == 2 ? 'anime' : 'tv',
+                updatedAt: now,
+              )
+            : Movie(
+                id: id,
+                title: title,
+                posterPath: coverPath,
+                releaseDate: date,
+                directors: directors,
+                writers: writers,
+                actors: actors,
+                genres: tags,
+                alternateTitles: alternateTitles,
+                summary: summary.isNotEmpty ? summary : null,
+                rating: rating,
+                status: status,
+                category: _type == 2 ? 'anime' : 'tv',
+                createdAt: now,
+                updatedAt: now,
+              );
+        if (operation != null && !operation.beginCommit()) {
+          await deleteCancelledAddDownload(coverPath);
+          return null;
+        }
+        if (overwrite) {
+          await provider.updateMovie(movie);
+        } else {
+          await provider.addMovie(movie);
+        }
         await provider.loadMovies();
         // 分集记录：拉取本篇分集，写入集号与中文标题（name_cn 优先）。
         // 放送中的条目后续话可能尚无名称——仍创建，标题留空。
         // "已看"入库时全部勾选已观看，观看日期为今天。
-        if (subjectId is int) {
+        if (!overwrite && subjectId is int) {
           try {
             final eps = await _bgm.subjectEpisodes(subjectId);
             final seen = <int>{};
@@ -364,7 +507,10 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
     if (mounted) {
       setState(() => _localId = id);
       ToastUtil.show(
-          context, '已添加到{status}'.trf({'status': _statusLabel(status)}));
+          context,
+          overwrite
+              ? '已更新「{name}」'.trf({'name': title})
+              : '已添加到{status}'.trf({'status': _statusLabel(status)}));
     }
     return (id: id, created: created);
   }
@@ -397,32 +543,25 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
   /// 状态按钮入库：显示加载指示（封面/人物/分集拉取有 1-2 秒耗时），
   /// 完成后按设置可选打开自动填好的编辑表单
   Future<void> _addWithLoading(String status) async {
-    final colors = Theme.of(context).colorScheme;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      useRootNavigator: false,
-      barrierColor: Colors.black.withValues(alpha: 0.06),
-      builder: (_) => Center(
-        child: Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          alignment: Alignment.center,
-          child: SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(
-                strokeWidth: 2.5, color: colors.primary),
-          ),
-        ),
-      ),
-    );
-    final rec = await _add(status);
-    if (mounted) Navigator.of(context, rootNavigator: false).pop();
+    if (_adding) return;
+    final existing = _findExisting();
+    var overwrite = false;
+    if (existing != null) {
+      final action = await _confirmDuplicate(existing);
+      if (action == null || !mounted) return;
+      overwrite = action == _DuplicateAction.overwrite;
+    }
+
+    _adding = true;
+    final operation = showAddOperationDialog(context);
+    ({String id, Object? created})? rec;
+    try {
+      rec = await _add(status,
+          existing: existing, overwrite: overwrite, operation: operation);
+    } finally {
+      operation.close();
+      _adding = false;
+    }
     if (rec == null || !mounted) return;
     // 可选增强：入库后直接打开自动填好的编辑表单
     if (UserPrefs().bangumiOpenEditorAfterAdd) {
@@ -720,28 +859,19 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
   }
 
   List<(String, String, IconData)> get _statusOptions {
-    switch (_target) {
-      case 'book':
-        return [
-          (StatusLabels.label('book', 'read'), 'read', Icons.check_circle_outline),
-          (StatusLabels.label('book', 'reading'), 'reading', Icons.play_circle_outline),
-          (StatusLabels.label('book', 'want_to_read'), 'want_to_read', Icons.bookmark_outline),
-        ];
-      case 'game':
-        return [
-          (StatusLabels.label('game', 'completed'), 'completed', Icons.check_circle_outline),
-          (StatusLabels.label('game', 'playing'), 'playing', Icons.play_circle_outline),
-          (StatusLabels.label('game', 'want_to_play'), 'want_to_play', Icons.bookmark_outline),
-        ];
-      default:
-        return [
-          (StatusLabels.label('movie', 'watched'), 'watched', Icons.check_circle_outline),
-          (StatusLabels.label('movie', 'watching'), 'watching', Icons.play_circle_outline),
-          (StatusLabels.label('movie', 'want_to_watch'), 'want_to_watch', Icons.bookmark_outline),
-          (StatusLabels.label('movie', 'abandoned'), 'abandoned', Icons.cancel_outlined),
-        ];
-    }
+    return [
+      for (final status in StatusLabels.orderedKeys(_target))
+        (StatusLabels.label(_target, status), status, _statusIcon(status)),
+    ];
   }
+
+  IconData _statusIcon(String status) => switch (status) {
+        'watched' || 'read' || 'completed' => Icons.check_circle_outline,
+        'watching' || 'reading' || 'playing' => Icons.play_circle_outline,
+        'want_to_watch' || 'want_to_read' || 'want_to_play' =>
+          Icons.bookmark_outline,
+        _ => Icons.cancel_outlined,
+      };
 
   String _statusLabel(String status) {
     for (final (label, value, _) in _statusOptions) {
@@ -821,7 +951,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
         scrolledUnderElevation: 0,
       ),
       floatingActionButton:
-          (!_loading && _error == null && _localId == null && _data != null)
+          (!_loading && _error == null && _data != null)
               ? FloatingActionButton(
                   onPressed: _showAddSheet,
                   backgroundColor: colors.primary,

@@ -17,6 +17,7 @@ class LanSyncPage extends StatefulWidget {
 
 class _LanSyncPageState extends State<LanSyncPage> {
   final LanSyncService _service = LanSyncService.instance;
+  bool _refreshing = false;
 
   @override
   void initState() {
@@ -155,6 +156,17 @@ class _LanSyncPageState extends State<LanSyncPage> {
     );
   }
 
+  Future<void> _refreshDevices() async {
+    if (_refreshing || !_service.running) return;
+    setState(() => _refreshing = true);
+    try {
+      await _service.refreshPeers();
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
   Widget _buildDeviceSectionHeader(ColorScheme colors) {
     return Padding(
       padding: const EdgeInsets.only(left: 4),
@@ -169,6 +181,19 @@ class _LanSyncPageState extends State<LanSyncPage> {
                 color: colors.onSurface.withValues(alpha: 0.5),
               ),
             ),
+          ),
+          IconButton(
+            onPressed:
+                _service.running && !_refreshing ? _refreshDevices : null,
+            tooltip: '刷新'.tr,
+            icon: _refreshing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded, size: 19),
+            visualDensity: VisualDensity.compact,
           ),
           TextButton.icon(
             onPressed: _service.running ? _showManualAddDialog : null,
@@ -321,6 +346,8 @@ class _LanSyncPageState extends State<LanSyncPage> {
                   children: [
                     Text(
                       peer.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -330,6 +357,8 @@ class _LanSyncPageState extends State<LanSyncPage> {
                     const SizedBox(height: 2),
                     Text(
                       '${_platformLabel(peer.platform)} · ${paired ? '同步中'.tr : '未加入'.tr}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11.5,
                         color: colors.onSurface.withValues(alpha: 0.42),
@@ -338,7 +367,24 @@ class _LanSyncPageState extends State<LanSyncPage> {
                   ],
                 ),
               ),
-              if (paired)
+              if (!paired)
+                OutlinedButton(
+                  onPressed: () => _joinSync(peer),
+                  child: Text('加入同步'.tr),
+                )
+              else ...[
+                IconButton(
+                  onPressed: _service.busy ? null : () => _sync(peer),
+                  tooltip: '立即同步'.tr,
+                  visualDensity: VisualDensity.compact,
+                  icon: _service.busy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync, size: 19),
+                ),
                 PopupMenuButton<String>(
                   icon: Icon(
                     Icons.more_horiz,
@@ -350,33 +396,13 @@ class _LanSyncPageState extends State<LanSyncPage> {
                   itemBuilder: (_) => [
                     PopupMenuItem(value: 'forget', child: Text('退出同步'.tr)),
                   ],
-                )
-              else
-                OutlinedButton(
-                  onPressed: () => _joinSync(peer),
-                  child: Text('加入同步'.tr),
                 ),
+              ],
             ],
           ),
-          if (paired) ...[
+          if (conflict != null) ...[
             const SizedBox(height: 12),
-            if (conflict != null)
-              _buildConflictActions(colors, peer)
-            else
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _service.busy ? null : () => _sync(peer),
-                  icon: _service.busy
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.sync, size: 17),
-                  label: Text('立即同步'.tr),
-                ),
-              ),
+            _buildConflictActions(colors, peer),
           ],
         ],
       ),

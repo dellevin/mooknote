@@ -15,6 +15,9 @@ import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/app_overlay.dart';
+import '../../widgets/add_operation_dialog.dart';
+
+enum _DuplicateAction { add, overwrite }
 
 /// TMDB 影视详情页（电影/剧集）
 class TmdbDetailPage extends StatefulWidget {
@@ -35,7 +38,7 @@ class _TmdbDetailPageState extends State<TmdbDetailPage> {
   Map<String, dynamic>? _data;
   bool _loading = true;
   String? _error;
-  Movie? _localMovie;
+  bool _adding = false;
 
   @override
   void initState() {
@@ -55,7 +58,6 @@ class _TmdbDetailPageState extends State<TmdbDetailPage> {
         _data = data;
         _loading = false;
       });
-      _checkLocal();
     } on TmdbAuthException {
       if (mounted) {
         setState(() {
@@ -73,25 +75,61 @@ class _TmdbDetailPageState extends State<TmdbDetailPage> {
     }
   }
 
-  void _checkLocal() {
-    final title = (_data?['title'] ?? _data?['name'] ?? '').toString();
-    if (title.isEmpty) return;
-    final provider = context.read<AppProvider>();
-    final match = provider.movies
-        .where((m) => !m.isDeleted && m.title == title)
-        .toList();
-    if (match.isNotEmpty) {
-      setState(() => _localMovie = match.first);
-    }
-  }
-
   // ── 添加到本地库 ──────────────────────────────────────────────
 
+  Future<_DuplicateAction?> _confirmDuplicateMovie(Movie existing) {
+    final colors = Theme.of(context).colorScheme;
+    return appDialog<_DuplicateAction>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('检测到同名影视'.tr),
+        content: Text('已存在同名影视「{title}」，请选择继续新增或覆盖旧数据。'
+            .trf({'title': existing.title})),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('取消'.tr)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.add),
+              child: Text('继续新增'.tr)),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.overwrite),
+              child: Text('覆盖旧数据'.tr)),
+        ],
+      ),
+    );
+  }
+
   Future<void> _addMovie(String status) async {
+    if (_adding) return;
     final m = _data!;
     final title = (m['title'] ?? m['name'] ?? '').toString();
-    final originalTitle =
-        (m['original_title'] ?? m['original_name'] ?? '').toString();
+    final provider = context.read<AppProvider>();
+    Movie? existing;
+    final normalizedTitle = title.trim().toLowerCase();
+    for (final movie in provider.movies) {
+      if (!movie.isDeleted &&
+          movie.title.trim().toLowerCase() == normalizedTitle) {
+        existing = movie;
+        break;
+      }
+    }
+
+    var overwrite = false;
+    if (existing != null) {
+      final action = await _confirmDuplicateMovie(existing);
+      if (action == null || !mounted) return;
+      overwrite = action == _DuplicateAction.overwrite;
+    }
+
+    _adding = true;
+    final operation = showAddOperationDialog(context);
+    try {
+      final originalTitle =
+          (m['original_title'] ?? m['original_name'] ?? '').toString();
     final dateStr =
         (m['release_date'] ?? m['first_air_date'] ?? '').toString();
     final releaseDate = dateStr.isNotEmpty ? DateTime.tryParse(dateStr) : null;
@@ -105,7 +143,7 @@ class _TmdbDetailPageState extends State<TmdbDetailPage> {
         .map((e) => e['name'].toString())
         .toList();
 
-    final movieId = const Uuid().v4();
+    final movieId = overwrite ? existing!.id : const Uuid().v4();
     String? posterPath;
     final poster = (m['poster_path'] ?? '').toString();
     if (poster.isNotEmpty) {
@@ -127,37 +165,71 @@ class _TmdbDetailPageState extends State<TmdbDetailPage> {
       } catch (_) {}
     }
 
-    final movie = Movie(
-      id: movieId,
-      title: title,
-      posterPath: posterPath,
-      releaseDate: releaseDate,
-      directors: _directors(m),
-      actors: actors,
-      genres: genres,
-      alternateTitles: originalTitle.isNotEmpty && originalTitle != title
-          ? [originalTitle]
-          : [],
-      summary: (m['overview'] ?? '').toString(),
-      rating: (m['vote_average'] as num?)?.toDouble(),
-      status: status,
-      category: _isMovie ? 'movie' : 'tv',
-      duration: _duration(m),
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-    );
+    if (operation.isCancelled) {
+      await deleteCancelledAddDownload(posterPath);
+      return;
+    }
+
+    final now = DateTime.now();
+    final alternateTitles = originalTitle.isNotEmpty && originalTitle != title
+        ? [originalTitle]
+        : <String>[];
+    final movie = overwrite
+        ? existing!.copyWith(
+            title: title,
+            posterPath: posterPath ?? existing.posterPath,
+            releaseDate: releaseDate,
+            directors: _directors(m),
+            actors: actors,
+            genres: genres,
+            alternateTitles: alternateTitles,
+            summary: (m['overview'] ?? '').toString(),
+            rating: (m['vote_average'] as num?)?.toDouble(),
+            status: status,
+            category: _isMovie ? 'movie' : 'tv',
+            duration: _duration(m),
+            updatedAt: now,
+          )
+        : Movie(
+            id: movieId,
+            title: title,
+            posterPath: posterPath,
+            releaseDate: releaseDate,
+            directors: _directors(m),
+            actors: actors,
+            genres: genres,
+            alternateTitles: alternateTitles,
+            summary: (m['overview'] ?? '').toString(),
+            rating: (m['vote_average'] as num?)?.toDouble(),
+            status: status,
+            category: _isMovie ? 'movie' : 'tv',
+            duration: _duration(m),
+            createdAt: now,
+            updatedAt: now,
+          );
 
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    await provider.addMovie(movie);
+    if (!operation.beginCommit()) {
+      await deleteCancelledAddDownload(posterPath);
+      return;
+    }
+    if (overwrite) {
+      await provider.updateMovie(movie);
+    } else {
+      await provider.addMovie(movie);
+    }
     await provider.loadMovies();
 
     if (mounted) {
-      setState(() {
-        _localMovie = provider.movies.firstWhere((e) => e.id == movie.id);
-      });
       ToastUtil.show(
-          context, '已添加到{status}'.trf({'status': _statusLabel(status)}));
+          context,
+          overwrite
+              ? '已更新「{name}」'.trf({'name': movie.title})
+              : '已添加到{status}'.trf({'status': _statusLabel(status)}));
+    }
+    } finally {
+      operation.close();
+      _adding = false;
     }
   }
 
@@ -210,19 +282,21 @@ class _TmdbDetailPageState extends State<TmdbDetailPage> {
                     fontWeight: FontWeight.w600,
                     color: colors.onSurface)),
             const SizedBox(height: 14),
-            _sheetItem(
-                ctx, colors, Icons.check_circle_outline, StatusLabels.label('movie', 'watched'), 'watched'),
-            _sheetItem(
-                ctx, colors, Icons.play_circle_outline, StatusLabels.label('movie', 'watching'), 'watching'),
-            _sheetItem(
-                ctx, colors, Icons.bookmark_outline, StatusLabels.label('movie', 'want_to_watch'), 'want_to_watch'),
-            _sheetItem(
-                ctx, colors, Icons.cancel_outlined, StatusLabels.label('movie', 'abandoned'), 'abandoned'),
+            for (final status in StatusLabels.orderedKeys('movie'))
+              _sheetItem(ctx, colors, _statusIcon(status),
+                  StatusLabels.label('movie', status), status),
           ]),
         ),
       ),
     );
   }
+
+  IconData _statusIcon(String status) => switch (status) {
+        'watched' => Icons.check_circle_outline,
+        'watching' => Icons.play_circle_outline,
+        'want_to_watch' => Icons.bookmark_outline,
+        _ => Icons.cancel_outlined,
+      };
 
   Widget _sheetItem(BuildContext ctx, ColorScheme colors, IconData icon,
       String label, String status) {
@@ -262,7 +336,7 @@ class _TmdbDetailPageState extends State<TmdbDetailPage> {
         scrolledUnderElevation: 0,
       ),
       floatingActionButton:
-          (!_loading && _error == null && _localMovie == null && _data != null)
+          (!_loading && _error == null && _data != null)
               ? FloatingActionButton(
                   onPressed: _showAddSheet,
                   backgroundColor: colors.primary,

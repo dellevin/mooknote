@@ -14,6 +14,9 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.Collections
 
 class MainActivity : FlutterActivity() {
 
@@ -58,6 +61,20 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     } catch (e: Exception) {
                         result.error("MULTICAST_LOCK", e.message, null)
+                    }
+                }
+                "getBroadcastAddresses" -> {
+                    try {
+                        val addresses = Collections.list(NetworkInterface.getNetworkInterfaces())
+                            .filter { it.isUp && !it.isLoopback }
+                            .flatMap { it.interfaceAddresses }
+                            .mapNotNull { address ->
+                                if (address.address is Inet4Address) address.broadcast?.hostAddress else null
+                            }
+                            .distinct()
+                        result.success(addresses)
+                    } catch (e: Exception) {
+                        result.error("BROADCAST_ADDRESSES", e.message, null)
                     }
                 }
                 "releaseMulticastLock" -> {

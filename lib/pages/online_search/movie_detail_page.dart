@@ -18,11 +18,14 @@ import '../../providers/app_provider.dart';
 import '../../utils/image_path_helper.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_overlay.dart';
+import '../../widgets/add_operation_dialog.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/cover_network_image.dart';
 import '../../services/douban_service.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
+
+enum _DuplicateAction { add, overwrite }
 
 /// 影视详情页 - 在线版
 class MovieDetailPage extends StatefulWidget {
@@ -42,6 +45,7 @@ class _MovieDetailPageState extends State<MovieDetailPage>
   String? _error;
   bool _expanded = false;
   Movie? _localMovie;
+  bool _adding = false;
   int _currentTab = 0;
   int _detailStyle = 0; // 0: 紧凑, 1: 沉浸式
 
@@ -470,10 +474,58 @@ class _MovieDetailPageState extends State<MovieDetailPage>
     }
   }
 
+  Future<_DuplicateAction?> _confirmDuplicateMovie(Movie existing) {
+    final colors = Theme.of(context).colorScheme;
+    return appDialog<_DuplicateAction>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('检测到同名影视'.tr),
+        content: Text('已存在同名影视「{title}」，请选择继续新增或覆盖旧数据。'
+            .trf({'title': existing.title})),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('取消'.tr)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.add),
+              child: Text('继续新增'.tr)),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, _DuplicateAction.overwrite),
+              child: Text('覆盖旧数据'.tr)),
+        ],
+      ),
+    );
+  }
+
   Future<void> _addMovie(String status) async {
+    if (_adding) return;
     final m = _data!;
     final name = m['vod_name'] ?? '';
-    final director = m['vod_director'] ?? '';
+    final provider = context.read<AppProvider>();
+    Movie? existing;
+    final normalizedName = name.toString().trim().toLowerCase();
+    for (final movie in provider.movies) {
+      if (!movie.isDeleted &&
+          movie.title.trim().toLowerCase() == normalizedName) {
+        existing = movie;
+        break;
+      }
+    }
+
+    var overwrite = false;
+    if (existing != null) {
+      final action = await _confirmDuplicateMovie(existing);
+      if (action == null || !mounted) return;
+      overwrite = action == _DuplicateAction.overwrite;
+    }
+
+    _adding = true;
+    final operation = showAddOperationDialog(context);
+    try {
+      final director = m['vod_director'] ?? '';
     final actorStr = m['vod_actor'] ?? '';
     final classStr = m['vod_class'] ?? '';
     final yearStr = m['vod_year'] ?? '';
@@ -501,7 +553,7 @@ class _MovieDetailPageState extends State<MovieDetailPage>
       }
     }
 
-    final movieId = const Uuid().v4();
+    final movieId = overwrite ? existing!.id : const Uuid().v4();
     String? posterPath;
 
     if (pic.toString().isNotEmpty) {
@@ -525,31 +577,66 @@ class _MovieDetailPageState extends State<MovieDetailPage>
       } catch (_) {}
     }
 
-    final movie = Movie(
-      id: movieId,
-      title: name.toString(),
-      posterPath: posterPath,
-      releaseDate: releaseDate,
-      directors: _splitStr(director.toString()),
-      actors: _splitStr(actorStr.toString()),
-      genres: _splitStr(classStr.toString()),
-      summary: content.toString(),
-      rating: double.tryParse(scoreStr.toString()),
-      status: status,
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-    );
+    if (operation.isCancelled) {
+      await deleteCancelledAddDownload(posterPath);
+      return;
+    }
+
+    final now = DateTime.now();
+    final rating = double.tryParse(scoreStr.toString());
+    final movie = overwrite
+        ? existing!.copyWith(
+            title: name.toString(),
+            posterPath: posterPath ?? existing.posterPath,
+            releaseDate: releaseDate,
+            directors: _splitStr(director.toString()),
+            actors: _splitStr(actorStr.toString()),
+            genres: _splitStr(classStr.toString()),
+            summary: content.toString(),
+            rating: rating,
+            status: status,
+            updatedAt: now,
+          )
+        : Movie(
+            id: movieId,
+            title: name.toString(),
+            posterPath: posterPath,
+            releaseDate: releaseDate,
+            directors: _splitStr(director.toString()),
+            actors: _splitStr(actorStr.toString()),
+            genres: _splitStr(classStr.toString()),
+            summary: content.toString(),
+            rating: rating,
+            status: status,
+            createdAt: now,
+            updatedAt: now,
+          );
 
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    await provider.addMovie(movie);
+    if (!operation.beginCommit()) {
+      await deleteCancelledAddDownload(posterPath);
+      return;
+    }
+    if (overwrite) {
+      await provider.updateMovie(movie);
+    } else {
+      await provider.addMovie(movie);
+    }
     await provider.loadMovies();
 
     if (mounted) {
       setState(() {
         _localMovie = provider.movies.firstWhere((m) => m.id == movie.id);
       });
-      ToastUtil.show(context, '已添加到{status}'.trf({'status': _statusLabel(status)}));
+      ToastUtil.show(
+          context,
+          overwrite
+              ? '已更新「{name}」'.trf({'name': movie.title})
+              : '已添加到{status}'.trf({'status': _statusLabel(status)}));
+    }
+    } finally {
+      operation.close();
+      _adding = false;
     }
   }
 
@@ -589,19 +676,21 @@ class _MovieDetailPageState extends State<MovieDetailPage>
                     fontWeight: FontWeight.w600,
                     color: colors.onSurface)),
             const SizedBox(height: 14),
-            _sheetItem(
-                ctx, colors, Icons.check_circle_outline, StatusLabels.label('movie', 'watched'), 'watched'),
-            _sheetItem(
-                ctx, colors, Icons.play_circle_outline, StatusLabels.label('movie', 'watching'), 'watching'),
-            _sheetItem(
-                ctx, colors, Icons.bookmark_outline, StatusLabels.label('movie', 'want_to_watch'), 'want_to_watch'),
-            _sheetItem(
-                ctx, colors, Icons.cancel_outlined, StatusLabels.label('movie', 'abandoned'), 'abandoned'),
+            for (final status in StatusLabels.orderedKeys('movie'))
+              _sheetItem(ctx, colors, _statusIcon(status),
+                  StatusLabels.label('movie', status), status),
           ]),
         ),
       ),
     );
   }
+
+  IconData _statusIcon(String status) => switch (status) {
+        'watched' => Icons.check_circle_outline,
+        'watching' => Icons.play_circle_outline,
+        'want_to_watch' => Icons.bookmark_outline,
+        _ => Icons.cancel_outlined,
+      };
 
   Widget _sheetItem(BuildContext ctx, ColorScheme colors, IconData icon,
       String label, String status) {
@@ -977,7 +1066,7 @@ class _MovieDetailPageState extends State<MovieDetailPage>
     return Scaffold(
       backgroundColor: colors.surface,
       floatingActionButton:
-          (!_loading && _error == null && _localMovie == null && _data != null && _currentTab != 2)
+          (!_loading && _error == null && _data != null && _currentTab != 2)
               ? FloatingActionButton(
                   onPressed: _showAddSheet,
                   backgroundColor: colors.primary,

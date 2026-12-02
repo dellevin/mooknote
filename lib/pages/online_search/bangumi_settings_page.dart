@@ -51,6 +51,7 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
 
   /// 仅测试当前输入的 Token/代理，不保存
   Future<void> _test() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final token = _tokenController.text.trim();
     if (token.isEmpty) {
       ToastUtil.show(context, '请输入 Access Token'.tr);

@@ -48,6 +48,7 @@ class _EnhancedSearchSettingsPageState
 
   /// 仅测试当前输入的两个 Token，不保存
   Future<void> _verifyTokens() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final movieToken = _movieTokenController.text.trim();
     final bookToken = _bookTokenController.text.trim();
     if (movieToken.isEmpty && bookToken.isEmpty) return;
@@ -142,6 +143,7 @@ class _EnhancedSearchSettingsPageState
 
   /// 直接保存当前输入的两个 Token，不强制测试
   Future<void> _save() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     await _userPrefs.setMovieSearchToken(_movieTokenController.text.trim());
     await _userPrefs.setBookSearchToken(_bookTokenController.text.trim());
     if (mounted) ToastUtil.show(context, '保存成功'.tr);
@@ -392,11 +394,13 @@ class _EnhancedSearchSettingsPageState
         Row(
           children: [
             Expanded(
+              flex: 3,
               child: SizedBox(
                 height: 44,
                 child: OutlinedButton(
                   onPressed: _testing ? null : _verifyTokens,
                   style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     side: BorderSide(color: colors.outlineVariant),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
@@ -409,30 +413,42 @@ class _EnhancedSearchSettingsPageState
                               strokeWidth: 1.5,
                               color:
                                   colors.onSurface.withValues(alpha: 0.4)))
-                      : Text('测试连接'.tr,
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: colors.onSurface)),
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('测试连接'.tr,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: colors.onSurface)),
+                        ),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
+              flex: 2,
               child: SizedBox(
                 height: 44,
                 child: ElevatedButton(
                   onPressed: _testing ? null : _save,
                   style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     backgroundColor: colors.primary,
                     foregroundColor: colors.onPrimary,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
                   ),
-                  child: Text('保存'.tr,
-                      style: const TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w600)),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('保存'.tr,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w600)),
+                  ),
                 ),
               ),
             ),
