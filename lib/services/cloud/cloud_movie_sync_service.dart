@@ -28,7 +28,8 @@ class CloudMovieResult {
 }
 
 /// 进度回调：stage 为已本地化的阶段文案，done/total 为 null 时表示不确定进度
-typedef CloudMovieProgressCallback = void Function(String stage, int? done, int? total);
+typedef CloudMovieProgressCallback = void Function(
+    String stage, int? done, int? total);
 
 /// 服务器云模式 - 第一期：影视 8 表
 ///
@@ -45,37 +46,125 @@ class CloudMovieSyncService {
   /// 一期 8 表的本地列（与 database_helper DDL 一致）
   static const Map<String, List<String>> _columns = {
     'movies': [
-      'id', 'title', 'poster_path', 'release_date', 'directors', 'writers', 'actors',
-      'genres', 'alternate_titles', 'summary', 'rating', 'status', 'category',
-      'cover_offset', 'watch_count', 'duration', 'watch_date',
-      'is_deleted', 'created_at', 'updated_at',
+      'id',
+      'title',
+      'poster_path',
+      'release_date',
+      'directors',
+      'writers',
+      'actors',
+      'genres',
+      'alternate_titles',
+      'summary',
+      'rating',
+      'status',
+      'category',
+      'cover_offset',
+      'watch_count',
+      'duration',
+      'watch_date',
+      'is_deleted',
+      'created_at',
+      'updated_at',
     ],
     'movie_reviews': [
-      'id', 'movie_id', 'content', 'reviewer', 'source', 'review_type', 'review_date',
-      'images', 'is_deleted', 'created_at', 'updated_at',
+      'id',
+      'movie_id',
+      'content',
+      'reviewer',
+      'source',
+      'review_type',
+      'review_date',
+      'images',
+      'is_deleted',
+      'created_at',
+      'updated_at',
     ],
-    'movie_posters': ['id', 'movie_id', 'poster_path', 'sort_order', 'is_deleted', 'created_at'],
+    'movie_posters': [
+      'id',
+      'movie_id',
+      'poster_path',
+      'sort_order',
+      'is_deleted',
+      'created_at'
+    ],
     'movie_episodes': [
-      'id', 'movie_id', 'episode_no', 'title', 'duration', 'watched', 'watch_date',
-      'rating', 'review', 'images', 'is_deleted', 'created_at', 'updated_at',
+      'id',
+      'movie_id',
+      'episode_no',
+      'title',
+      'duration',
+      'watched',
+      'watch_date',
+      'rating',
+      'review',
+      'images',
+      'is_deleted',
+      'created_at',
+      'updated_at',
     ],
-    'movie_people': ['id', 'movie_id', 'person_id', 'role_type', 'character_name', 'sort_order'],
+    'movie_people': [
+      'id',
+      'movie_id',
+      'person_id',
+      'role_type',
+      'character_name',
+      'sort_order'
+    ],
     'movie_characters': [
-      'id', 'movie_id', 'name', 'role', 'aliases', 'tags', 'description',
-      'image_path', 'sort_order', 'is_deleted', 'created_at', 'updated_at',
+      'id',
+      'movie_id',
+      'name',
+      'role',
+      'aliases',
+      'tags',
+      'description',
+      'image_path',
+      'sort_order',
+      'is_deleted',
+      'created_at',
+      'updated_at',
     ],
     'people': [
-      'id', 'name', 'gender', 'birth_date', 'birth_place', 'alternate_names', 'occupation',
-      'summary', 'photo_path', 'cover_offset', 'is_deleted', 'created_at', 'updated_at',
+      'id',
+      'name',
+      'gender',
+      'birth_date',
+      'birth_place',
+      'alternate_names',
+      'occupation',
+      'summary',
+      'photo_path',
+      'photo_paths',
+      'cover_offset',
+      'is_deleted',
+      'created_at',
+      'updated_at',
     ],
-    'tags': ['id', 'name', 'type', 'is_hidden', 'parent_id', 'sort_order', 'created_at'],
+    'tags': [
+      'id',
+      'name',
+      'type',
+      'is_hidden',
+      'parent_id',
+      'sort_order',
+      'created_at'
+    ],
   };
 
   /// 独立行级表（子组表随 movies 的 g 上行）
   static const _rowTables = [
-    'movies', 'movie_reviews', 'movie_characters', 'people', 'tags',
+    'movies',
+    'movie_reviews',
+    'movie_characters',
+    'people',
+    'tags',
   ];
-  static const _groupTables = ['movie_people', 'movie_posters', 'movie_episodes'];
+  static const _groupTables = [
+    'movie_people',
+    'movie_posters',
+    'movie_episodes'
+  ];
   static const _tsColumn = {
     'movies': 'updated_at',
     'movie_reviews': 'updated_at',
@@ -86,8 +175,14 @@ class CloudMovieSyncService {
 
   /// 本地 8 表（整库覆盖本地时的删除顺序，无外键约束但保持父后子先）
   static const _allTables = [
-    'movie_people', 'movie_posters', 'movie_episodes', 'movie_reviews',
-    'movie_characters', 'movies', 'people', 'tags',
+    'movie_people',
+    'movie_posters',
+    'movie_episodes',
+    'movie_reviews',
+    'movie_characters',
+    'movies',
+    'people',
+    'tags',
   ];
 
   String get _base => '${ServerConfig.cloudApiBase}/app';
@@ -104,14 +199,16 @@ class CloudMovieSyncService {
   /// 云端影视各表行数；movies 为 0 即视为云端空库
   Future<Map<String, int>?> fetchCloudStatus() async {
     try {
-      final resp = await http
-          .post(Uri.parse('$_base/sync/movie/status'),
-              headers: {'Content-Type': 'application/json', 'token': _token})
-          .timeout(const Duration(seconds: 15));
-      final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final resp = await http.post(Uri.parse('$_base/sync/movie/status'),
+          headers: {
+            'Content-Type': 'application/json',
+            'token': _token
+          }).timeout(const Duration(seconds: 15));
+      final data =
+          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       if (data['code'] != 0) return null;
-      return ((data['data'] as Map).map(
-          (k, v) => MapEntry(k as String, (v as num?)?.toInt() ?? 0)));
+      return ((data['data'] as Map)
+          .map((k, v) => MapEntry(k as String, (v as num?)?.toInt() ?? 0)));
     } catch (_) {
       return null;
     }
@@ -122,7 +219,8 @@ class CloudMovieSyncService {
     CloudMovieProgressCallback? onProgress,
   }) async {
     if (!CloudAuthService.instance.isLoggedIn) {
-      return CloudMovieResult(success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
+      return CloudMovieResult(
+          success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
     }
     try {
       _uploaded.clear();
@@ -145,7 +243,8 @@ class CloudMovieSyncService {
       var doneImages = 0;
       void reportImageProgress() {
         onProgress?.call(
-          '正在处理图片（{done}/{total}）'.trf({'done': doneImages, 'total': imagePaths.length}),
+          '正在处理图片（{done}/{total}）'
+              .trf({'done': doneImages, 'total': imagePaths.length}),
           doneImages,
           imagePaths.length,
         );
@@ -185,7 +284,8 @@ class CloudMovieSyncService {
       // 已成功的图下次重试会被批量探测命中，不会重复上传
       const concurrency = 4;
       for (var i = 0; i < pending.length; i += concurrency) {
-        final slice = pending.sublist(i, (i + concurrency).clamp(0, pending.length));
+        final slice =
+            pending.sublist(i, (i + concurrency).clamp(0, pending.length));
         await Future.wait(slice.map((logical) async {
           final url = await _uploadOne(logical, absByLogical[logical]!);
           _uploaded[logical] = url;
@@ -249,7 +349,10 @@ class CloudMovieSyncService {
             final resp = await http
                 .post(
                   Uri.parse('$_base/sync/push'),
-                  headers: {'Content-Type': 'application/json', 'token': _token},
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'token': _token
+                  },
                   body: payload(),
                 )
                 .timeout(const Duration(seconds: 120));
@@ -258,8 +361,7 @@ class CloudMovieSyncService {
             if (data['code'] == 401) {
               await UserPrefs().clearCloudAccount();
               return CloudMovieResult(
-                  success: false,
-                  message: '登录失效，已切换成本地数据，请重新登录'.tr);
+                  success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
             }
             if (data['code'] != 0) {
               lastError = data['msg']?.toString() ?? '上传失败'.tr;
@@ -298,7 +400,8 @@ class CloudMovieSyncService {
     CloudMovieProgressCallback? onProgress,
   }) async {
     if (!CloudAuthService.instance.isLoggedIn) {
-      return CloudMovieResult(success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
+      return CloudMovieResult(
+          success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
     }
     try {
       final clientId = await SyncIdentity.clientId();
@@ -310,7 +413,8 @@ class CloudMovieSyncService {
             body: jsonEncode({'since': '', 'clientId': clientId}),
           )
           .timeout(const Duration(seconds: 120));
-      final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final data =
+          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       if (data['code'] == 401) {
         await UserPrefs().clearCloudAccount();
         return CloudMovieResult(
@@ -378,7 +482,8 @@ class CloudMovieSyncService {
     return out;
   }
 
-  Future<void> _rewriteImageColumns(String table, Map<String, dynamic> row) async {
+  Future<void> _rewriteImageColumns(
+      String table, Map<String, dynamic> row) async {
     if (table == 'movies' || table == 'movie_posters') {
       row['poster_path'] = await _uploadIfLocal(row['poster_path'] as String?);
     } else if (table == 'movie_reviews' || table == 'movie_episodes') {
@@ -387,6 +492,7 @@ class CloudMovieSyncService {
       row['image_path'] = await _uploadIfLocal(row['image_path'] as String?);
     } else if (table == 'people') {
       row['photo_path'] = await _uploadIfLocal(row['photo_path'] as String?);
+      row['photo_paths'] = await _uploadJsonList(row['photo_paths'] as String?);
     }
   }
 
@@ -394,7 +500,9 @@ class CloudMovieSyncService {
   /// 边缘情况（路径布局不符等）走到这里时，本地文件仍在则补传，
   /// 文件丢失才原样返回（无法补救，仅记录日志便于排查云端裂图）
   Future<String?> _uploadIfLocal(String? value) async {
-    if (value == null || value.isEmpty || value.startsWith('http')) return value;
+    if (value == null || value.isEmpty || value.startsWith('http')) {
+      return value;
+    }
     final logical = _toLogical(value);
     final cached = _uploaded[logical];
     if (cached != null) return cached;
@@ -411,7 +519,8 @@ class CloudMovieSyncService {
 
   /// 批量探测云端同名图片，返回 logicalPath → lite URL（不存在/失败的 key 缺省）。
   /// 网络或解析失败时返回空 Map，调用方按"全部缺失"处理，交由上传兜底，不阻断任务。
-  Future<Map<String, String>> _checkImagesExistBatch(List<String> logicalPaths) async {
+  Future<Map<String, String>> _checkImagesExistBatch(
+      List<String> logicalPaths) async {
     if (logicalPaths.isEmpty) return {};
     try {
       final resp = await http
@@ -426,9 +535,11 @@ class CloudMovieSyncService {
             '${utf8.decode(resp.bodyBytes).substring(0, resp.bodyBytes.length.clamp(0, 300))}');
         return {};
       }
-      final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final data =
+          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       if (data['code'] != 0) {
-        debugPrint('[CloudMovie] 图片探测业务失败 code=${data['code']} msg=${data['msg']}');
+        debugPrint(
+            '[CloudMovie] 图片探测业务失败 code=${data['code']} msg=${data['msg']}');
         return {};
       }
       return ((data['data'] as Map?) ?? {})
@@ -446,8 +557,8 @@ class CloudMovieSyncService {
       ..fields['path'] = logical
       ..files.add(await http.MultipartFile.fromPath('file', absPath));
     final streamed = await request.send().timeout(const Duration(seconds: 60));
-    final data =
-        jsonDecode(utf8.decode(await streamed.stream.toBytes())) as Map<String, dynamic>;
+    final data = jsonDecode(utf8.decode(await streamed.stream.toBytes()))
+        as Map<String, dynamic>;
     if (data['code'] != 0) {
       throw Exception(data['msg']?.toString() ?? '图片上传失败'.tr);
     }
@@ -493,6 +604,7 @@ class CloudMovieSyncService {
       addSingle(row['image_path'] as String?);
     } else if (table == 'people') {
       addSingle(row['photo_path'] as String?);
+      addJsonList(row['photo_paths'] as String?);
     }
   }
 
@@ -521,7 +633,8 @@ class CloudMovieSyncService {
     return 'misc/$digest${p.extension(normalized)}';
   }
 
-  Map<String, dynamic> _toLocalRow(String table, String id, Map<String, dynamic> cloudRow) {
+  Map<String, dynamic> _toLocalRow(
+      String table, String id, Map<String, dynamic> cloudRow) {
     final out = <String, dynamic>{'id': id};
     for (final col in _columns[table]!) {
       if (col == 'id') continue;

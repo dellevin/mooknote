@@ -1239,16 +1239,23 @@ class _GameFormPageState extends State<GameFormPage> {
     }
   }
 
-  /// 编辑游戏名称
-  Future<void> _editTitle() async {
+  /// 编辑游戏名称。新增模式下点「完成」即检测重名：
+  /// 重名且用户取消时，带着已输入内容重新打开弹层；继续新增才填入
+  Future<void> _editTitle([String? initialText]) async {
     final result = await TextEditSheet.show(
       context: context,
       title: '游戏名称'.tr,
-      initialText: _titleController.text,
+      initialText: initialText ?? _titleController.text,
       hintText: '请输入游戏名称'.tr,
     );
     if (!mounted) return;
-    if (result != null) setState(() => _titleController.text = result);
+    if (result == null) return;
+    if (widget.game == null &&
+        !await _confirmDuplicateGame(result.trim())) {
+      if (!mounted) return;
+      return _editTitle(result);
+    }
+    setState(() => _titleController.text = result);
   }
 
   void _showPlayTimePicker() {
@@ -1414,6 +1421,60 @@ class _GameFormPageState extends State<GameFormPage> {
   }
 
   bool _isSaving = false;
+
+  /// 名称输入点「完成」时检测同名游戏：无重名返回 true；
+  /// 有重名弹窗让用户选择继续新增（true）或返回修改（false）
+  Future<bool> _confirmDuplicateGame(String title) async {
+    final hasDuplicate = context
+        .read<AppProvider>()
+        .games
+        .any((g) =>
+            !g.isDeleted &&
+            g.title.trim().toLowerCase() == title.toLowerCase());
+    if (!hasDuplicate) return true;
+    final colors = Theme.of(context).colorScheme;
+    final result = await appDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('检测到同名游戏'.tr,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
+        content: Text('已存在同名游戏「{title}」，仍要新增吗？'.trf({'title': title}),
+            style: TextStyle(
+                fontSize: 14,
+                color: colors.onSurface.withValues(alpha: 0.6),
+                height: 1.5)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('取消'.tr,
+                style:
+                    TextStyle(color: colors.onSurface.withValues(alpha: 0.6))),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            ),
+            child: Text('继续新增'.tr),
+          ),
+        ],
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      ),
+    );
+    return result ?? false;
+  }
 
   Future<void> _saveGame() async {
     if (_isSaving) return;

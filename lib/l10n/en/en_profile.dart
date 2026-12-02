@@ -33,6 +33,8 @@ const Map<String, String> enProfile = {
   '暂无书摘': 'No excerpts yet',
   '未找到匹配的内容': 'No matching content found',
   '搜索内容、作品或评论人': 'Search content, work or reviewer',
+  '筛选日期': 'Filter by date',
+  '请选择开始和结束日期': 'Select both a start date and an end date',
   '关联作品已删除': 'The linked work has been deleted',
   '浏览全部影评，支持瀑布流与列表切换': 'Browse all movie reviews in masonry or list view',
   '浏览全部书评，支持瀑布流与列表切换': 'Browse all book reviews in masonry or list view',

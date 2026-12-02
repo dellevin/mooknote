@@ -84,6 +84,10 @@ const Map<String, String> enMovie = {
   '刷新': 'Refresh',
   '未保存': 'Unsaved',
   '当前内容未保存，确定要离开吗？': 'Your changes are unsaved. Leave anyway?',
+  '检测到同名影视': 'Duplicate movie name',
+  '已存在同名影视「{title}」，仍要新增吗？':
+      'A movie named "{title}" already exists. Add it anyway?',
+  '继续新增': 'Add anyway',
   '点击填写': 'Tap to fill in',
   '点击添加海报': 'Tap to add a poster',
   '点击选择 {x}': 'Tap to select {x}',

@@ -56,7 +56,8 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
     final cloudGames = UserPrefs().cloudGameMode
         ? provider.cloudPersonGames(personId)
         : Future.value(<Game>[]);
-    final results = await Future.wait([movies, books, games, cloudMovies, cloudBooks, cloudGames]);
+    final results = await Future.wait(
+        [movies, books, games, cloudMovies, cloudBooks, cloudGames]);
     if (!mounted) return;
     setState(() {
       _moviePeople = results[0] as List<MoviePerson>;
@@ -72,9 +73,12 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final person = context.watch<AppProvider>().people
-        .where((p) => p.id == widget.person.id)
-        .firstOrNull ?? widget.person;
+    final person = context
+            .watch<AppProvider>()
+            .people
+            .where((p) => p.id == widget.person.id)
+            .firstOrNull ??
+        widget.person;
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -90,48 +94,80 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-            // 头部：头像 + 基本信息
-            _buildHeader(person, colors),
-            const SizedBox(height: 24),
+                // 头部：头像 + 基本信息
+                _buildHeader(person, colors),
+                if (person.photoPaths.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  _buildPosterStrip(person, colors),
+                ],
+                const SizedBox(height: 24),
 
-            // 详细信息
-            if (person.gender != null) _buildInfoRow('性别'.tr, _genderLabel(person.gender!).tr, colors),
-            if (person.occupation.isNotEmpty) _buildInfoRow('职业'.tr, person.occupation.map((o) => o.tr).join(' / '), colors),
-            if (person.birthPlace != null) _buildInfoRow('出生地'.tr, person.birthPlace!, colors),
-            if (person.birthDate != null) _buildInfoRow('出生日期'.tr, _formatDate(person.birthDate!), colors),
-            if (person.alternateNames.isNotEmpty) _buildInfoRow('其他名称'.tr, person.alternateNames.join('、'), colors),
+                // 详细信息
+                if (person.gender != null)
+                  _buildInfoRow(
+                      '性别'.tr, _genderLabel(person.gender!).tr, colors),
+                if (person.occupation.isNotEmpty)
+                  _buildInfoRow('职业'.tr,
+                      person.occupation.map((o) => o.tr).join(' / '), colors),
+                if (person.birthPlace != null)
+                  _buildInfoRow('出生地'.tr, person.birthPlace!, colors),
+                if (person.birthDate != null)
+                  _buildInfoRow(
+                      '出生日期'.tr, _formatDate(person.birthDate!), colors),
+                if (person.alternateNames.isNotEmpty)
+                  _buildInfoRow(
+                      '其他名称'.tr, person.alternateNames.join('、'), colors),
 
-            // 简介
-            if (person.summary != null && person.summary!.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Divider(height: 0.5, thickness: 0.5, color: colors.outline),
-              const SizedBox(height: 16),
-              Row(children: [
-                Container(width: 4, height: 16, decoration: BoxDecoration(color: colors.onSurface, borderRadius: BorderRadius.circular(2))),
-                const SizedBox(width: 8),
-                Text('简介'.tr, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface)),
-              ]),
-              const SizedBox(height: 12),
-              _buildSummary(person.summary!, colors),
-            ],
+                // 简介
+                if (person.summary != null && person.summary!.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Divider(height: 0.5, thickness: 0.5, color: colors.outline),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    Container(
+                        width: 4,
+                        height: 16,
+                        decoration: BoxDecoration(
+                            color: colors.onSurface,
+                            borderRadius: BorderRadius.circular(2))),
+                    const SizedBox(width: 8),
+                    Text('简介'.tr,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface)),
+                  ]),
+                  const SizedBox(height: 12),
+                  _buildSummary(person.summary!, colors),
+                ],
 
-            // 作品列表
-            if (!_loading) ...[
-              const SizedBox(height: 16),
-              Divider(height: 0.5, thickness: 0.5, color: colors.outline),
-              const SizedBox(height: 16),
-              Row(children: [
-                Container(width: 4, height: 16, decoration: BoxDecoration(color: colors.onSurface, borderRadius: BorderRadius.circular(2))),
-                const SizedBox(width: 8),
-                Text('作品'.tr, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface)),
-              ]),
-              const SizedBox(height: 12),
-              _buildWorksSection(colors),
-            ],
+                // 作品列表
+                if (!_loading) ...[
+                  const SizedBox(height: 16),
+                  Divider(height: 0.5, thickness: 0.5, color: colors.outline),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    Container(
+                        width: 4,
+                        height: 16,
+                        decoration: BoxDecoration(
+                            color: colors.onSurface,
+                            borderRadius: BorderRadius.circular(2))),
+                    const SizedBox(width: 8),
+                    Text('作品'.tr,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface)),
+                  ]),
+                  const SizedBox(height: 12),
+                  _buildWorksSection(colors),
+                ],
               ],
             ),
           ),
-          Positioned(right: 16, bottom: 24, child: _buildFloatingButtons(person)),
+          Positioned(
+              right: 16, bottom: 24, child: _buildFloatingButtons(person)),
         ],
       ),
     );
@@ -201,6 +237,41 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
     );
   }
 
+  Widget _buildPosterStrip(Person person, ColorScheme colors) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('人物海报'.tr,
+            style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 130,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: person.photoPaths.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              return Container(
+                width: 90,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border:
+                      Border.all(color: colors.outline.withValues(alpha: 0.3)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: FadeInLocalImage(
+                    path: person.photoPaths[index], fit: BoxFit.cover),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildHeader(Person person, ColorScheme colors) {
     final hasPhoto = person.photoPath != null && person.photoPath!.isNotEmpty;
     return Row(
@@ -236,21 +307,31 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
               const SizedBox(height: 8),
               Text(
                 person.name,
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: colors.onSurface),
+                style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface),
               ),
               if (person.occupation.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   runSpacing: 4,
-                  children: person.occupation.map((occ) => Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(occ.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.6))),
-                  )).toList(),
+                  children: person.occupation
+                      .map((occ) => Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(occ.tr,
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: colors.onSurface
+                                        .withValues(alpha: 0.6))),
+                          ))
+                      .toList(),
                 ),
               ],
             ],
@@ -268,10 +349,15 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
         children: [
           SizedBox(
             width: 72,
-            child: Text(label, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.4))),
           ),
           Expanded(
-            child: Text(value, style: TextStyle(fontSize: 15, color: colors.onSurface, height: 1.5)),
+            child: Text(value,
+                style: TextStyle(
+                    fontSize: 15, color: colors.onSurface, height: 1.5)),
           ),
         ],
       ),
@@ -288,7 +374,9 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(displayText, style: TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8)),
+        Text(displayText,
+            style:
+                TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8)),
         if (needsToggle) ...[
           const SizedBox(height: 6),
           GestureDetector(
@@ -330,7 +418,10 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 20),
         child: Center(
-          child: Text('暂无关联作品'.tr, style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.3))),
+          child: Text('暂无关联作品'.tr,
+              style: TextStyle(
+                  fontSize: 14,
+                  color: colors.onSurface.withValues(alpha: 0.3))),
         ),
       );
     }
@@ -342,11 +433,16 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
       children: [
         // 影视作品
         if (movieGroups.isNotEmpty) ...[
-          Text('影视 ({n})'.trf({'n': movieGroups.length}), style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
+          Text('影视 ({n})'.trf({'n': movieGroups.length}),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 8),
           ...movieGroups.entries.map((entry) {
-            final movieSource = UserPrefs().cloudMovieMode ? _cloudMovies : provider.movies;
-            final movie = movieSource.where((m) => m.id == entry.key).firstOrNull;
+            final movieSource =
+                UserPrefs().cloudMovieMode ? _cloudMovies : provider.movies;
+            final movie =
+                movieSource.where((m) => m.id == entry.key).firstOrNull;
             if (movie == null) return const SizedBox.shrink();
             // 按 (roleType, characterName) 去重
             final seen = <String>{};
@@ -356,7 +452,8 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
               if (!seen.add(key)) continue;
               final label = _roleTypeLabel(mp.roleType).tr;
               if (mp.characterName != null && mp.characterName!.isNotEmpty) {
-                roles.add('{label} 饰 {name}'.trf({'label': label, 'name': mp.characterName}));
+                roles.add('{label} 饰 {name}'
+                    .trf({'label': label, 'name': mp.characterName}));
               } else {
                 roles.add(label);
               }
@@ -366,19 +463,25 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
               subtitle: joinRoles(roles),
               posterPath: movie.posterPath,
               colors: colors,
-              onTap: () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => MovieDetailPage(movie: movie),
-              )),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => MovieDetailPage(movie: movie),
+                  )),
             );
           }),
           const SizedBox(height: 16),
         ],
         // 书籍作品
         if (bookVisible) ...[
-          Text('书籍 ({n})'.trf({'n': bookGroups.length}), style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
+          Text('书籍 ({n})'.trf({'n': bookGroups.length}),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 8),
           ...bookGroups.entries.map((entry) {
-            final bookSource = UserPrefs().cloudBookMode ? _cloudBooks : provider.books;
+            final bookSource =
+                UserPrefs().cloudBookMode ? _cloudBooks : provider.books;
             final book = bookSource.where((b) => b.id == entry.key).firstOrNull;
             if (book == null) return const SizedBox.shrink();
             final seen = <String>{};
@@ -392,19 +495,25 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
               subtitle: joinRoles(roles),
               posterPath: book.coverPath,
               colors: colors,
-              onTap: () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => BookDetailPage(book: book),
-              )),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => BookDetailPage(book: book),
+                  )),
             );
           }),
           const SizedBox(height: 16),
         ],
         // 游戏作品
         if (gameVisible) ...[
-          Text('游戏 ({n})'.trf({'n': gameGroups.length}), style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
+          Text('游戏 ({n})'.trf({'n': gameGroups.length}),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 8),
           ...gameGroups.entries.map((entry) {
-            final gameSource = UserPrefs().cloudGameMode ? _cloudGames : provider.games;
+            final gameSource =
+                UserPrefs().cloudGameMode ? _cloudGames : provider.games;
             final game = gameSource.where((g) => g.id == entry.key).firstOrNull;
             if (game == null) return const SizedBox.shrink();
             final seen = <String>{};
@@ -418,9 +527,11 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
               subtitle: joinRoles(roles),
               posterPath: game.coverPath,
               colors: colors,
-              onTap: () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => GameDetailPage(game: game),
-              )),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => GameDetailPage(game: game),
+                  )),
             );
           }),
         ],
@@ -458,19 +569,31 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
               clipBehavior: Clip.antiAlias,
               child: hasPoster
                   ? FadeInLocalImage(path: posterPath, fit: BoxFit.cover)
-                  : Center(child: Icon(Icons.movie_outlined, size: 16, color: colors.onSurface.withValues(alpha: 0.2))),
+                  : Center(
+                      child: Icon(Icons.movie_outlined,
+                          size: 16,
+                          color: colors.onSurface.withValues(alpha: 0.2))),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: colors.onSurface),
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: colors.onSurface),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                   if (subtitle.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(subtitle, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4)),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(subtitle,
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: colors.onSurface.withValues(alpha: 0.4)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
                   ],
                 ],
               ),
@@ -554,13 +677,22 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
         backgroundColor: colors.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('确认删除'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        title: Text('确认删除'.tr,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
         content: Text('确定要删除"{name}"吗？删除后可在回收站恢复。'.trf({'name': person.name}),
-          style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.5)),
+            style: TextStyle(
+                fontSize: 14,
+                color: colors.onSurface.withValues(alpha: 0.6),
+                height: 1.5)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6))),
+            child: Text('取消'.tr,
+                style:
+                    TextStyle(color: colors.onSurface.withValues(alpha: 0.6))),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -572,8 +704,11 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
               Navigator.pop(this.context); // close detail page
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: colors.error, foregroundColor: colors.onError, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             ),
             child: Text('删除'.tr),

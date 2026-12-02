@@ -43,7 +43,8 @@ class CacheCleaner {
       final appDirPath = await ImagePathHelper.getAppDir();
       final imagesDir = Directory(path.join(appDirPath, 'images'));
       if (await imagesDir.exists()) {
-        await for (final entity in imagesDir.list(recursive: true, followLinks: false)) {
+        await for (final entity
+            in imagesDir.list(recursive: true, followLinks: false)) {
           if (entity is File &&
               !normalizedDbPaths.contains(_normalize(entity.path)) &&
               !path.basename(entity.path).startsWith('avatar')) {
@@ -63,7 +64,8 @@ class CacheCleaner {
       final tempDir = await getTemporaryDirectory();
       if (await tempDir.exists()) {
         await for (final entity in tempDir.list(followLinks: false)) {
-          if (entity is File && isMooknoteTempFile(path.basename(entity.path))) {
+          if (entity is File &&
+              isMooknoteTempFile(path.basename(entity.path))) {
             try {
               final stat = await entity.stat();
               if (now.difference(stat.modified).inHours >= 1) {
@@ -86,8 +88,10 @@ class CacheCleaner {
     try {
       final cacheDir = await getApplicationCacheDirectory();
       if (await cacheDir.exists()) {
-        await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
-          if (entity is File && isMooknoteTempFile(path.basename(entity.path))) {
+        await for (final entity
+            in cacheDir.list(recursive: true, followLinks: false)) {
+          if (entity is File &&
+              isMooknoteTempFile(path.basename(entity.path))) {
             try {
               tempSize += await entity.length();
               tempCount++;
@@ -102,7 +106,10 @@ class CacheCleaner {
     try {
       final appDirPath = await ImagePathHelper.getAppDir();
       final cacheDir = await getApplicationCacheDirectory();
-      for (final dir in [Directory(path.join(appDirPath, 'images')), cacheDir]) {
+      for (final dir in [
+        Directory(path.join(appDirPath, 'images')),
+        cacheDir
+      ]) {
         if (!await dir.exists()) continue;
         emptyDirCount += await _countEmptyDirsRecursive(dir);
       }
@@ -141,7 +148,8 @@ class CacheCleaner {
       for (final dir in await _systemCacheDirs()) {
         if (!await dir.exists()) continue;
         final isCacheRoot = path.basename(dir.path) == 'cache';
-        await for (final entity in dir.list(recursive: true, followLinks: false)) {
+        await for (final entity
+            in dir.list(recursive: true, followLinks: false)) {
           if (entity is! File) continue;
           if (isCacheRoot && isMooknoteTempFile(path.basename(entity.path))) {
             continue; // 归「临时文件」类
@@ -189,7 +197,8 @@ class CacheCleaner {
   Future<int> _countFilesRecursive(Directory dir) async {
     int count = 0;
     try {
-      await for (final entity in dir.list(recursive: true, followLinks: false)) {
+      await for (final entity
+          in dir.list(recursive: true, followLinks: false)) {
         if (entity is File) {
           count++;
         } else if (entity is Directory) {
@@ -249,7 +258,11 @@ class CacheCleaner {
     }
 
     // 评价图片（影评/书评/游戏评价）
-    for (final table in const ['movie_reviews', 'book_reviews', 'game_reviews']) {
+    for (final table in const [
+      'movie_reviews',
+      'book_reviews',
+      'game_reviews'
+    ]) {
       final rows = await db.query(table, columns: ['images']);
       for (final r in rows) {
         final imagesJson = r['images'] as String?;
@@ -264,8 +277,13 @@ class CacheCleaner {
     }
 
     // 分集/章节/关卡截图
-    for (final table in const ['movie_episodes', 'book_chapters', 'game_levels']) {
-      final rows = await db.query(table, columns: ['images'], where: 'is_deleted = 0');
+    for (final table in const [
+      'movie_episodes',
+      'book_chapters',
+      'game_levels'
+    ]) {
+      final rows =
+          await db.query(table, columns: ['images'], where: 'is_deleted = 0');
       for (final r in rows) {
         final imagesJson = r['images'] as String?;
         if (imagesJson != null && imagesJson.isNotEmpty) {
@@ -279,7 +297,8 @@ class CacheCleaner {
     }
 
     // 影视海报墙图片
-    final moviePosters = await db.query('movie_posters', columns: ['poster_path']);
+    final moviePosters =
+        await db.query('movie_posters', columns: ['poster_path']);
     for (final p in moviePosters) {
       final pp = p['poster_path'] as String?;
       if (pp != null && pp.isNotEmpty) paths.add(pp);
@@ -293,21 +312,35 @@ class CacheCleaner {
     }
 
     // 游戏截图
-    final gameScreenshots = await db.query('game_screenshots', columns: ['screenshot_path']);
+    final gameScreenshots =
+        await db.query('game_screenshots', columns: ['screenshot_path']);
     for (final s in gameScreenshots) {
       final p = s['screenshot_path'] as String?;
       if (p != null && p.isNotEmpty) paths.add(p);
     }
 
     // 人物照片
-    final people = await db.query('people', columns: ['photo_path']);
+    final people =
+        await db.query('people', columns: ['photo_path', 'photo_paths']);
     for (final p in people) {
       final pp = p['photo_path'] as String?;
       if (pp != null && pp.isNotEmpty) paths.add(pp);
+      final photosJson = p['photo_paths'] as String?;
+      if (photosJson != null && photosJson.isNotEmpty) {
+        try {
+          for (final photo in jsonDecode(photosJson) as List<dynamic>) {
+            if (photo is String && photo.isNotEmpty) paths.add(photo);
+          }
+        } catch (_) {}
+      }
     }
 
     // 角色图片（影视/书籍/游戏）
-    for (final table in const ['movie_characters', 'book_characters', 'game_characters']) {
+    for (final table in const [
+      'movie_characters',
+      'book_characters',
+      'game_characters'
+    ]) {
       final rows = await db.query(table, columns: ['image_path']);
       for (final r in rows) {
         final p = r['image_path'] as String?;
@@ -320,8 +353,15 @@ class CacheCleaner {
     final avatarPath = userPrefs.avatarPath;
     if (avatarPath != null && avatarPath.isNotEmpty) paths.add(avatarPath);
 
+    // 个人卡片背景图（备份恢复后可能落在 images/ 根目录，需显式保护）
+    final profileBgImagePath = userPrefs.profileBgImagePath;
+    if (profileBgImagePath != null && profileBgImagePath.isNotEmpty) {
+      paths.add(profileBgImagePath);
+    }
+
     // 自定义模块条目：封面 + data_json 中的图片路径（海报字符串、多图列表）
-    final customItems = await db.query('custom_module_items', columns: ['cover_path', 'data_json']);
+    final customItems = await db
+        .query('custom_module_items', columns: ['cover_path', 'data_json']);
     for (final c in customItems) {
       final p = c['cover_path'] as String?;
       if (p != null && p.isNotEmpty) paths.add(p);
@@ -348,7 +388,8 @@ class CacheCleaner {
       if (!await imagesDir.exists()) return 0;
       // 预先规范化 DB 路径，避免每个文件都做转换
       final normalizedDbPaths = dbImagePaths.map(_normalize).toSet();
-      await for (final entity in imagesDir.list(recursive: true, followLinks: false)) {
+      await for (final entity
+          in imagesDir.list(recursive: true, followLinks: false)) {
         if (entity is File &&
             !normalizedDbPaths.contains(_normalize(entity.path)) &&
             !path.basename(entity.path).startsWith('avatar')) {
@@ -427,7 +468,8 @@ class CacheCleaner {
     try {
       final cacheDir = await getApplicationCacheDirectory();
       if (await cacheDir.exists()) {
-        await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
+        await for (final entity
+            in cacheDir.list(recursive: true, followLinks: false)) {
           if (entity is File) {
             final name = path.basename(entity.path);
             if (isMooknoteTempFile(name)) {
@@ -502,8 +544,7 @@ class CacheCleanResult {
   int get total => images + temp + systemCache + emptyDirs;
 
   String get description =>
-      '已清理 {images} 个孤立图片，{temp} 个临时文件，{system} 个系统缓存，{emptyDirs} 个空文件夹'
-          .trf({
+      '已清理 {images} 个孤立图片，{temp} 个临时文件，{system} 个系统缓存，{emptyDirs} 个空文件夹'.trf({
         'images': images,
         'temp': temp,
         'system': systemCache,

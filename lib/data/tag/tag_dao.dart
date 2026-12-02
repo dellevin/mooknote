@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 import '../database_helper.dart';
+import '../../services/sync/incremental/sync_tombstones.dart';
 
 class TagDao {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
@@ -39,12 +40,14 @@ class TagDao {
   Future<String> addTag(String name, String type, {String parentId = ''}) => _wrap('addTag', () async {
     final db = await _dbHelper.database;
     final id = 'tag_${const Uuid().v4()}';
+    final now = DateTime.now().toUtc().toIso8601String();
     await db.insert('tags', {
       'id': id,
       'name': name,
       'type': type,
       'parent_id': parentId,
-      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'created_at': now,
+      'updated_at': now,
     });
     return id;
   });
@@ -65,8 +68,10 @@ class TagDao {
       if (descendants.contains(parentId)) return false;
     }
 
-    await db.update('tags', {'parent_id': parentId},
-        where: 'id = ?', whereArgs: [tagId]);
+    await db.update('tags', {
+      'parent_id': parentId,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [tagId]);
     return true;
   });
 
@@ -82,11 +87,12 @@ class TagDao {
       if (descendants.contains(parentId)) return false;
     }
 
+    final now = DateTime.now().toUtc().toIso8601String();
     await db.transaction((txn) async {
-      await txn.update('tags', {'parent_id': parentId},
+      await txn.update('tags', {'parent_id': parentId, 'updated_at': now},
           where: 'id = ?', whereArgs: [movedTagId]);
       for (var i = 0; i < orderedIds.length; i++) {
-        await txn.update('tags', {'sort_order': i},
+        await txn.update('tags', {'sort_order': i, 'updated_at': now},
             where: 'id = ? AND type = ?', whereArgs: [orderedIds[i], type]);
       }
     });
@@ -129,8 +135,10 @@ class TagDao {
     if (existing.isNotEmpty) return false;
 
     await db.transaction((txn) async {
-      await txn.update('tags', {'name': newName},
-          where: 'id = ?', whereArgs: [tagId]);
+      await txn.update('tags', {
+        'name': newName,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [tagId]);
 
       switch (type) {
         case 'movie_genre':
@@ -185,9 +193,13 @@ class TagDao {
         }
       }
 
-      await txn.update('tags', {'parent_id': ''},
-          where: 'parent_id = ?', whereArgs: [tagId]);
+      await txn.update('tags', {
+        'parent_id': '',
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, where: 'parent_id = ?', whereArgs: [tagId]);
       await txn.delete('tags', where: 'id = ?', whereArgs: [tagId]);
+      // LAN 全量快照合并靠墓碑阻止被对端旧快照复活
+      await SyncTombstones.record('tags', tagId, txn);
     });
   });
 
@@ -195,16 +207,22 @@ class TagDao {
   Future<void> deleteTagOnly(String tagId) => _wrap('deleteTagOnly', () async {
     final db = await _dbHelper.database;
     await db.transaction((txn) async {
-      await txn.update('tags', {'parent_id': ''},
-          where: 'parent_id = ?', whereArgs: [tagId]);
+      await txn.update('tags', {
+        'parent_id': '',
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, where: 'parent_id = ?', whereArgs: [tagId]);
       await txn.delete('tags', where: 'id = ?', whereArgs: [tagId]);
+      await SyncTombstones.record('tags', tagId, txn);
     });
   });
 
   /// 切换标签的隐藏状态
   Future<void> toggleHidden(String tagId) => _wrap('toggleHidden', () async {
     final db = await _dbHelper.database;
-    await db.rawUpdate('UPDATE tags SET is_hidden = 1 - is_hidden WHERE id = ?', [tagId]);
+    await db.rawUpdate(
+      'UPDATE tags SET is_hidden = 1 - is_hidden, updated_at = ? WHERE id = ?',
+      [DateTime.now().toUtc().toIso8601String(), tagId],
+    );
   });
 
   /// 确保标签存在（用于替换操作）
@@ -213,11 +231,13 @@ class TagDao {
         where: 'name = ? AND type = ?', whereArgs: [name, type]);
     if (existing.isEmpty) {
       final id = 'tag_${DateTime.now().microsecondsSinceEpoch}_${Random().nextInt(1 << 20)}';
+      final now = DateTime.now().toUtc().toIso8601String();
       await txn.insert('tags', {
         'id': id,
         'name': name,
         'type': type,
-        'created_at': DateTime.now().toUtc().toIso8601String(),
+        'created_at': now,
+        'updated_at': now,
       });
     }
   }

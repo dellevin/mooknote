@@ -7,6 +7,7 @@ import '../../models/data_models.dart';
 import '../../utils/toast_util.dart';
 import 'movie_review_form_page.dart';
 import 'movie_review_detail_page.dart';
+import '../../widgets/review_date_filter_sheet.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/image_grid_editor.dart';
@@ -27,6 +28,7 @@ class _MovieReviewsPageState extends State<MovieReviewsPage> {
   List<MovieReview> _filteredReviews = [];
   bool _isLoading = true;
   bool _isSearching = false;
+  DateTimeRange? _dateRange;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -47,33 +49,46 @@ class _MovieReviewsPageState extends State<MovieReviewsPage> {
     if (!mounted) return;
     setState(() {
       _reviews = reviews;
-      _filteredReviews = reviews;
+      _filteredReviews = _filterReviews(reviews);
       _isLoading = false;
     });
   }
 
+  List<MovieReview> _filterReviews(List<MovieReview> reviews) {
+    final query = _searchController.text.toLowerCase();
+    return reviews.where((review) {
+      final matchesKeyword = query.isEmpty ||
+          review.content.toLowerCase().contains(query) ||
+          review.reviewer.toLowerCase().contains(query) ||
+          review.source.toLowerCase().contains(query);
+      if (!matchesKeyword || _dateRange == null) return matchesKeyword;
+      final reviewDate = review.reviewDate ?? review.createdAt;
+      final date = DateTime(reviewDate.year, reviewDate.month, reviewDate.day);
+      return !date.isBefore(_dateRange!.start) && !date.isAfter(_dateRange!.end);
+    }).toList();
+  }
+
   void _toggleSearch() {
+    if (_isSearching) _searchController.clear();
     setState(() {
       _isSearching = !_isSearching;
-      if (!_isSearching) {
-        _searchController.clear();
-        _filteredReviews = _reviews;
-      }
+      _filteredReviews = _filterReviews(_reviews);
     });
   }
 
   void _onSearchChanged(String query) {
+    setState(() => _filteredReviews = _filterReviews(_reviews));
+  }
+
+  Future<void> _pickDateRange() async {
+    final result = await showReviewDateFilterSheet(
+      context: context,
+      initialRange: _dateRange,
+    );
+    if (!mounted || result == null) return;
     setState(() {
-      if (query.isEmpty) {
-        _filteredReviews = _reviews;
-      } else {
-        final lowerQuery = query.toLowerCase();
-        _filteredReviews = _reviews.where((review) {
-          return review.content.toLowerCase().contains(lowerQuery) ||
-              review.reviewer.toLowerCase().contains(lowerQuery) ||
-              review.source.toLowerCase().contains(lowerQuery);
-        }).toList();
-      }
+      _dateRange = result.range;
+      _filteredReviews = _filterReviews(_reviews);
     });
   }
 
@@ -98,6 +113,13 @@ class _MovieReviewsPageState extends State<MovieReviewsPage> {
               )
             : Text('影评'.tr),
         actions: [
+          if (!_isSearching)
+            IconButton(
+              icon: Icon(_dateRange == null ? Icons.date_range_outlined : Icons.date_range),
+              color: _dateRange == null ? null : colors.primary,
+              tooltip: '筛选日期'.tr,
+              onPressed: _pickDateRange,
+            ),
           // 搜索按钮
           IconButton(
             icon: Icon(_isSearching ? Icons.close : Icons.search),
@@ -142,7 +164,9 @@ class _MovieReviewsPageState extends State<MovieReviewsPage> {
           ),
           const SizedBox(height: 20),
           Text(
-            '暂无影评'.tr,
+            _searchController.text.isNotEmpty || _dateRange != null
+                ? '未找到匹配的内容'.tr
+                : '暂无影评'.tr,
             style: TextStyle(
               fontSize: 16,
               color: colors.onSurface.withValues(alpha: 0.4),

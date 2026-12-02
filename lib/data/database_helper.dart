@@ -81,7 +81,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 59,
+      version: 62,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -161,11 +161,13 @@ class DatabaseHelper {
       // 安全添加 cover_offset 列（防止列已存在时报错）
       final movieCols = await db.rawQuery('PRAGMA table_info(movies)');
       if (!movieCols.any((col) => col['name'] == 'cover_offset')) {
-        await db.execute('ALTER TABLE movies ADD COLUMN cover_offset REAL DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE movies ADD COLUMN cover_offset REAL DEFAULT 0');
       }
       final bookCols = await db.rawQuery('PRAGMA table_info(books)');
       if (!bookCols.any((col) => col['name'] == 'cover_offset')) {
-        await db.execute('ALTER TABLE books ADD COLUMN cover_offset REAL DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE books ADD COLUMN cover_offset REAL DEFAULT 0');
       }
     }
     // v16: 已合并到 v15（cover_offset 列的添加逻辑相同，v15 的 PRAGMA 检查已确保幂等）
@@ -173,7 +175,8 @@ class DatabaseHelper {
       // v13 建表已包含 is_hidden，需先检查避免重复加列导致升级失败
       final columns = await db.rawQuery('PRAGMA table_info(tags)');
       if (!columns.any((col) => col['name'] == 'is_hidden')) {
-        await db.execute('ALTER TABLE tags ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE tags ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0');
       }
     }
     if (oldVersion < 18) {
@@ -188,9 +191,11 @@ class DatabaseHelper {
         final cols = await db.rawQuery('PRAGMA table_info(note_plus)');
         if (!cols.any((col) => col['name'] == 'parent_id')) {
           if (cols.any((col) => col['name'] == 'folder')) {
-            await db.execute("ALTER TABLE note_plus RENAME COLUMN folder TO parent_id");
+            await db.execute(
+                "ALTER TABLE note_plus RENAME COLUMN folder TO parent_id");
           } else {
-            await db.execute("ALTER TABLE note_plus ADD COLUMN parent_id TEXT DEFAULT ''");
+            await db.execute(
+                "ALTER TABLE note_plus ADD COLUMN parent_id TEXT DEFAULT ''");
           }
         }
       } catch (e) {
@@ -201,7 +206,8 @@ class DatabaseHelper {
       try {
         final cols = await db.rawQuery('PRAGMA table_info(note_plus)');
         if (!cols.any((col) => col['name'] == 'sort_index')) {
-          await db.execute("ALTER TABLE note_plus ADD COLUMN sort_index INTEGER DEFAULT 0");
+          await db.execute(
+              "ALTER TABLE note_plus ADD COLUMN sort_index INTEGER DEFAULT 0");
         }
       } catch (e) {
         debugPrint('Migration v21 failed: $e');
@@ -238,14 +244,16 @@ class DatabaseHelper {
       // reader_books 添加 book_id 列（关联 books 表）
       final cols = await db.rawQuery('PRAGMA table_info(reader_books)');
       if (!cols.any((col) => col['name'] == 'book_id')) {
-        await db.execute("ALTER TABLE reader_books ADD COLUMN book_id TEXT DEFAULT ''");
+        await db.execute(
+            "ALTER TABLE reader_books ADD COLUMN book_id TEXT DEFAULT ''");
       }
     }
     if (oldVersion < 25) {
       // movies 添加 category 列（影视分类）
       final cols = await db.rawQuery('PRAGMA table_info(movies)');
       if (!cols.any((col) => col['name'] == 'category')) {
-        await db.execute("ALTER TABLE movies ADD COLUMN category TEXT NOT NULL DEFAULT 'movie'");
+        await db.execute(
+            "ALTER TABLE movies ADD COLUMN category TEXT NOT NULL DEFAULT 'movie'");
       }
     }
     if (oldVersion < 26) {
@@ -267,16 +275,20 @@ class DatabaseHelper {
       // reader_books 添加简介、出版社、ISBN、多作者字段
       final cols = await db.rawQuery('PRAGMA table_info(reader_books)');
       if (!cols.any((col) => col['name'] == 'summary')) {
-        await db.execute("ALTER TABLE reader_books ADD COLUMN summary TEXT DEFAULT ''");
+        await db.execute(
+            "ALTER TABLE reader_books ADD COLUMN summary TEXT DEFAULT ''");
       }
       if (!cols.any((col) => col['name'] == 'publisher')) {
-        await db.execute("ALTER TABLE reader_books ADD COLUMN publisher TEXT DEFAULT ''");
+        await db.execute(
+            "ALTER TABLE reader_books ADD COLUMN publisher TEXT DEFAULT ''");
       }
       if (!cols.any((col) => col['name'] == 'isbn')) {
-        await db.execute("ALTER TABLE reader_books ADD COLUMN isbn TEXT DEFAULT ''");
+        await db.execute(
+            "ALTER TABLE reader_books ADD COLUMN isbn TEXT DEFAULT ''");
       }
       if (!cols.any((col) => col['name'] == 'authors')) {
-        await db.execute("ALTER TABLE reader_books ADD COLUMN authors TEXT DEFAULT ''");
+        await db.execute(
+            "ALTER TABLE reader_books ADD COLUMN authors TEXT DEFAULT ''");
       }
     }
     if (oldVersion < 31) {
@@ -342,6 +354,7 @@ class DatabaseHelper {
           is_deleted INTEGER DEFAULT 0,
           sort_order INTEGER DEFAULT 0,
           created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL DEFAULT '',
           FOREIGN KEY (game_id) REFERENCES games (id)
         )
       ''');
@@ -351,15 +364,18 @@ class DatabaseHelper {
       // 添加观看次数/阅读次数/游玩次数字段
       final movieCols = await db.rawQuery('PRAGMA table_info(movies)');
       if (!movieCols.any((col) => col['name'] == 'watch_count')) {
-        await db.execute('ALTER TABLE movies ADD COLUMN watch_count INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE movies ADD COLUMN watch_count INTEGER DEFAULT 0');
       }
       final bookCols = await db.rawQuery('PRAGMA table_info(books)');
       if (!bookCols.any((col) => col['name'] == 'read_count')) {
-        await db.execute('ALTER TABLE books ADD COLUMN read_count INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE books ADD COLUMN read_count INTEGER DEFAULT 0');
       }
       final gameCols = await db.rawQuery('PRAGMA table_info(games)');
       if (!gameCols.any((col) => col['name'] == 'play_count')) {
-        await db.execute('ALTER TABLE games ADD COLUMN play_count INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE games ADD COLUMN play_count INTEGER DEFAULT 0');
       }
     }
 
@@ -367,7 +383,8 @@ class DatabaseHelper {
       // 添加游戏开发者和发售时间字段
       final gameCols = await db.rawQuery('PRAGMA table_info(games)');
       if (!gameCols.any((col) => col['name'] == 'developer')) {
-        await db.execute('ALTER TABLE games ADD COLUMN developer TEXT DEFAULT \'[]\'');
+        await db.execute(
+            'ALTER TABLE games ADD COLUMN developer TEXT DEFAULT \'[]\'');
       }
       if (!gameCols.any((col) => col['name'] == 'release_date')) {
         await db.execute('ALTER TABLE games ADD COLUMN release_date TEXT');
@@ -396,6 +413,7 @@ class DatabaseHelper {
           item_id TEXT NOT NULL,
           sort_order INTEGER DEFAULT 0,
           added_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL DEFAULT '',
           FOREIGN KEY (playlist_id) REFERENCES playlists (id)
         )
       ''');
@@ -408,7 +426,8 @@ class DatabaseHelper {
       // 片单表添加 sort_order 字段
       final cols = await db.rawQuery('PRAGMA table_info(playlists)');
       if (!cols.any((col) => col['name'] == 'sort_order')) {
-        await db.execute('ALTER TABLE playlists ADD COLUMN sort_order INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE playlists ADD COLUMN sort_order INTEGER DEFAULT 0');
       }
     }
     if (oldVersion < 39) {
@@ -427,7 +446,8 @@ class DatabaseHelper {
       // 添加影视总时长字段
       final movieCols = await db.rawQuery('PRAGMA table_info(movies)');
       if (!movieCols.any((col) => col['name'] == 'duration')) {
-        await db.execute('ALTER TABLE movies ADD COLUMN duration INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE movies ADD COLUMN duration INTEGER DEFAULT 0');
       }
     }
     if (oldVersion < 42) {
@@ -435,7 +455,8 @@ class DatabaseHelper {
       try {
         final tagCols = await db.rawQuery('PRAGMA table_info(tags)');
         if (!tagCols.any((col) => col['name'] == 'parent_id')) {
-          await db.execute("ALTER TABLE tags ADD COLUMN parent_id TEXT DEFAULT ''");
+          await db
+              .execute("ALTER TABLE tags ADD COLUMN parent_id TEXT DEFAULT ''");
         }
       } catch (e) {
         debugPrint('Migration v42 failed: $e');
@@ -472,18 +493,23 @@ class DatabaseHelper {
       // 影评表添加影评日期字段（用户可选，与创建日期区分）
       final reviewCols = await db.rawQuery('PRAGMA table_info(movie_reviews)');
       if (!reviewCols.any((col) => col['name'] == 'review_date')) {
-        await db.execute('ALTER TABLE movie_reviews ADD COLUMN review_date TEXT');
+        await db
+            .execute('ALTER TABLE movie_reviews ADD COLUMN review_date TEXT');
       }
     }
     if (oldVersion < 46) {
       // 书评/游戏评价表添加评价日期字段
-      final bookReviewCols = await db.rawQuery('PRAGMA table_info(book_reviews)');
+      final bookReviewCols =
+          await db.rawQuery('PRAGMA table_info(book_reviews)');
       if (!bookReviewCols.any((col) => col['name'] == 'review_date')) {
-        await db.execute('ALTER TABLE book_reviews ADD COLUMN review_date TEXT');
+        await db
+            .execute('ALTER TABLE book_reviews ADD COLUMN review_date TEXT');
       }
-      final gameReviewCols = await db.rawQuery('PRAGMA table_info(game_reviews)');
+      final gameReviewCols =
+          await db.rawQuery('PRAGMA table_info(game_reviews)');
       if (!gameReviewCols.any((col) => col['name'] == 'review_date')) {
-        await db.execute('ALTER TABLE game_reviews ADD COLUMN review_date TEXT');
+        await db
+            .execute('ALTER TABLE game_reviews ADD COLUMN review_date TEXT');
       }
     }
     if (oldVersion < 47) {
@@ -507,7 +533,8 @@ class DatabaseHelper {
       // 标签表添加排序字段（同级拖拽排序）
       final tagCols = await db.rawQuery('PRAGMA table_info(tags)');
       if (!tagCols.any((col) => col['name'] == 'sort_order')) {
-        await db.execute('ALTER TABLE tags ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE tags ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
       }
     }
     if (oldVersion < 51) {
@@ -518,7 +545,8 @@ class DatabaseHelper {
       // books 添加 category 列（书籍分类）
       final cols = await db.rawQuery('PRAGMA table_info(books)');
       if (!cols.any((col) => col['name'] == 'category')) {
-        await db.execute("ALTER TABLE books ADD COLUMN category TEXT NOT NULL DEFAULT 'book'");
+        await db.execute(
+            "ALTER TABLE books ADD COLUMN category TEXT NOT NULL DEFAULT 'book'");
       }
     }
     if (oldVersion < 53) {
@@ -531,14 +559,16 @@ class DatabaseHelper {
       // books 添加 read_duration 列（阅读总时长，分钟）
       final cols = await db.rawQuery('PRAGMA table_info(books)');
       if (!cols.any((col) => col['name'] == 'read_duration')) {
-        await db.execute('ALTER TABLE books ADD COLUMN read_duration INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE books ADD COLUMN read_duration INTEGER DEFAULT 0');
       }
     }
     if (oldVersion < 55) {
       // movie_episodes 添加 duration 列（单集时长，分钟）
       final cols = await db.rawQuery('PRAGMA table_info(movie_episodes)');
       if (!cols.any((col) => col['name'] == 'duration')) {
-        await db.execute('ALTER TABLE movie_episodes ADD COLUMN duration INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE movie_episodes ADD COLUMN duration INTEGER DEFAULT 0');
       }
     }
     if (oldVersion < 57) {
@@ -564,8 +594,45 @@ class DatabaseHelper {
       for (final t in ['movie_posters', 'game_screenshots']) {
         final cols = await db.rawQuery('PRAGMA table_info($t)');
         if (!cols.any((c) => c['name'] == 'sort_order')) {
-          await db.execute('ALTER TABLE $t ADD COLUMN sort_order INTEGER DEFAULT 0');
+          await db.execute(
+              'ALTER TABLE $t ADD COLUMN sort_order INTEGER DEFAULT 0');
         }
+      }
+    }
+    if (oldVersion < 60) {
+      // tags 增加 updated_at：标签排序/层级/隐藏/改名的变更需要时间戳参与 LWW 同步，
+      // 存量行用 created_at 回填，保持与旧端快照的时间戳比较语义不变
+      final tagCols = await db.rawQuery('PRAGMA table_info(tags)');
+      if (!tagCols.any((c) => c['name'] == 'updated_at')) {
+        await db.execute(
+            "ALTER TABLE tags ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+        await db.execute(
+            "UPDATE tags SET updated_at = created_at WHERE updated_at = ''");
+      }
+    }
+    if (oldVersion < 61) {
+      // 海报墙/游戏截图/片单条目的手动排序需要时间戳参与 LWW 同步：
+      // 三张组表增加 updated_at，存量行分别用 created_at / added_at 回填
+      final backfill = <String, String>{
+        'movie_posters': 'created_at',
+        'game_screenshots': 'created_at',
+        'playlist_items': 'added_at',
+      };
+      for (final entry in backfill.entries) {
+        final cols = await db.rawQuery('PRAGMA table_info(${entry.key})');
+        if (!cols.any((c) => c['name'] == 'updated_at')) {
+          await db.execute(
+              "ALTER TABLE ${entry.key} ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+          await db.execute(
+              "UPDATE ${entry.key} SET updated_at = ${entry.value} WHERE updated_at = ''");
+        }
+      }
+    }
+    if (oldVersion < 62) {
+      final cols = await db.rawQuery('PRAGMA table_info(people)');
+      if (!cols.any((c) => c['name'] == 'photo_paths')) {
+        await db.execute(
+            "ALTER TABLE people ADD COLUMN photo_paths TEXT NOT NULL DEFAULT '[]'");
       }
     }
   }
@@ -605,7 +672,8 @@ class DatabaseHelper {
         updated_at TEXT NOT NULL
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_movie_episodes_movie ON movie_episodes(movie_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_movie_episodes_movie ON movie_episodes(movie_id)');
   }
 
   /// 书籍分章记录表（v53，onCreate 与迁移共用）
@@ -626,7 +694,8 @@ class DatabaseHelper {
         updated_at TEXT NOT NULL
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_book_chapters_book ON book_chapters(book_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_book_chapters_book ON book_chapters(book_id)');
   }
 
   /// 游戏关卡记录表（v53，onCreate 与迁移共用）
@@ -647,7 +716,8 @@ class DatabaseHelper {
         updated_at TEXT NOT NULL
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_game_levels_game ON game_levels(game_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_game_levels_game ON game_levels(game_id)');
   }
 
   /// 图片元数据表（v49，onCreate 与迁移共用）
@@ -690,7 +760,8 @@ class DatabaseHelper {
         is_deleted INTEGER DEFAULT 0
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_custom_designs_module ON custom_module_designs(module_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_custom_designs_module ON custom_module_designs(module_id)');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS custom_module_items (
         id TEXT PRIMARY KEY,
@@ -705,8 +776,10 @@ class DatabaseHelper {
         is_deleted INTEGER DEFAULT 0
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_custom_items_module ON custom_module_items(module_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_custom_items_module ON custom_module_items(module_id)');
   }
+
   Future<void> _upgradeBooksTableV26(Database db) async {
     final columns = await db.rawQuery('PRAGMA table_info(books)');
     final hasStartDate = columns.any((col) => col['name'] == 'start_date');
@@ -745,7 +818,7 @@ class DatabaseHelper {
       await db.execute('ALTER TABLE movies ADD COLUMN watch_date TEXT');
     }
   }
-  
+
   /// 升级notes表到V12（确保title列存在）
   Future<void> _upgradeNotesTableV12(Database db) async {
     // 检查是否存在 title 列
@@ -762,7 +835,8 @@ class DatabaseHelper {
     final columns = await db.rawQuery('PRAGMA table_info(notes)');
     final hasIsPinned = columns.any((col) => col['name'] == 'is_pinned');
     if (!hasIsPinned) {
-      await db.execute('ALTER TABLE notes ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0');
+      await db.execute(
+          'ALTER TABLE notes ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0');
     }
   }
 
@@ -792,6 +866,7 @@ class DatabaseHelper {
           'name': name,
           'type': type,
           'created_at': now,
+          'updated_at': now,
         });
       } catch (_) {
         // 忽略 UNIQUE 约束冲突
@@ -800,7 +875,8 @@ class DatabaseHelper {
 
     // 回填影视类型（排除软删除，避免回收站内容污染标签库）
     final movies = await db.query('movies',
-        where: 'genres IS NOT NULL AND genres != ? AND is_deleted = 0', whereArgs: ['[]']);
+        where: 'genres IS NOT NULL AND genres != ? AND is_deleted = 0',
+        whereArgs: ['[]']);
     for (final row in movies) {
       for (final genre in parseStringListGeneric(row['genres'])) {
         await insertTag(genre, 'movie_genre');
@@ -809,7 +885,8 @@ class DatabaseHelper {
 
     // 回填书籍类型
     final books = await db.query('books',
-        where: 'genres IS NOT NULL AND genres != ? AND is_deleted = 0', whereArgs: ['[]']);
+        where: 'genres IS NOT NULL AND genres != ? AND is_deleted = 0',
+        whereArgs: ['[]']);
     for (final row in books) {
       for (final genre in parseStringListGeneric(row['genres'])) {
         await insertTag(genre, 'book_genre');
@@ -818,7 +895,8 @@ class DatabaseHelper {
 
     // 回填笔记标签
     final notes = await db.query('notes',
-        where: 'tags IS NOT NULL AND tags != ? AND tags != ? AND is_deleted = 0',
+        where:
+            'tags IS NOT NULL AND tags != ? AND tags != ? AND is_deleted = 0',
         whereArgs: ['[]', '']);
     for (final row in notes) {
       for (final tag in parseStringListGeneric(row['tags'])) {
@@ -832,23 +910,24 @@ class DatabaseHelper {
     // 检查是否存在 images 列
     final columns = await db.rawQuery('PRAGMA table_info(notes)');
     final hasImages = columns.any((col) => col['name'] == 'images');
-    
+
     if (!hasImages) {
       await db.execute('ALTER TABLE notes ADD COLUMN images TEXT');
     }
   }
-  
+
   /// 升级notes表到V6（添加软删除字段）
   Future<void> _upgradeNotesTableV6(Database db) async {
     // 检查是否存在 is_deleted 列
     final columns = await db.rawQuery('PRAGMA table_info(notes)');
     final hasIsDeleted = columns.any((col) => col['name'] == 'is_deleted');
-    
+
     if (!hasIsDeleted) {
-      await db.execute('ALTER TABLE notes ADD COLUMN is_deleted INTEGER DEFAULT 0');
+      await db
+          .execute('ALTER TABLE notes ADD COLUMN is_deleted INTEGER DEFAULT 0');
     }
   }
-  
+
   /// 创建影评表
   Future<void> _createMovieReviewsTable(Database db) async {
     await db.execute('''
@@ -879,6 +958,7 @@ class DatabaseHelper {
         is_deleted INTEGER DEFAULT 0,
         sort_order INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (movie_id) REFERENCES movies (id)
       )
     ''');
@@ -920,7 +1000,7 @@ class DatabaseHelper {
       )
     ''');
   }
-  
+
   /// 升级notes表到V4
   Future<void> _upgradeNotesTableV4(Database db) async {
     await db.transaction((txn) async {
@@ -951,7 +1031,8 @@ class DatabaseHelper {
           final content = row['content']?.toString() ?? '';
 
           await txn.insert('notes', {
-            'id': row['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
+            'id': row['id']?.toString() ??
+                DateTime.now().millisecondsSinceEpoch.toString(),
             'title': title,
             'content': content,
             'content_type': 'markdown',
@@ -999,7 +1080,8 @@ class DatabaseHelper {
         try {
           final now = DateTime.now().toIso8601String();
           await txn.insert('books', {
-            'id': row['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
+            'id': row['id']?.toString() ??
+                DateTime.now().millisecondsSinceEpoch.toString(),
             'title': row['title']?.toString() ?? '',
             'cover_path': row['cover'],
             'authors': row['author'] != null ? '["${row['author']}"]' : '[]',
@@ -1055,7 +1137,8 @@ class DatabaseHelper {
       for (final row in oldData) {
         try {
           await txn.insert('movies', {
-            'id': row['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
+            'id': row['id']?.toString() ??
+                DateTime.now().millisecondsSinceEpoch.toString(),
             'title': row['title']?.toString() ?? '',
             'poster_path': row['poster_path'],
             'release_date': null,
@@ -1067,7 +1150,8 @@ class DatabaseHelper {
             'summary': row['note'],
             'rating': row['rating'],
             'status': row['status'] ?? 'want_to_watch',
-            'created_at': row['created_at']?.toString() ?? DateTime.now().toIso8601String(),
+            'created_at': row['created_at']?.toString() ??
+                DateTime.now().toIso8601String(),
             'updated_at': DateTime.now().toIso8601String(),
             'is_deleted': row['is_deleted'] ?? 0,
           });
@@ -1149,7 +1233,7 @@ class DatabaseHelper {
         is_pinned INTEGER NOT NULL DEFAULT 0
       )
     ''');
-    
+
     // 影评表
     await db.execute('''
       CREATE TABLE movie_reviews (
@@ -1167,7 +1251,7 @@ class DatabaseHelper {
         FOREIGN KEY (movie_id) REFERENCES movies (id)
       )
     ''');
-    
+
     // 影视海报墙表
     await db.execute('''
       CREATE TABLE movie_posters (
@@ -1177,6 +1261,7 @@ class DatabaseHelper {
         is_deleted INTEGER DEFAULT 0,
         sort_order INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (movie_id) REFERENCES movies (id)
       )
     ''');
@@ -1221,6 +1306,7 @@ class DatabaseHelper {
         name TEXT NOT NULL,
         type TEXT NOT NULL,
         created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT '',
         is_hidden INTEGER NOT NULL DEFAULT 0,
         parent_id TEXT DEFAULT '',
         sort_order INTEGER NOT NULL DEFAULT 0,
@@ -1283,6 +1369,7 @@ class DatabaseHelper {
         is_deleted INTEGER DEFAULT 0,
         sort_order INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (game_id) REFERENCES games (id)
       )
     ''');
@@ -1319,6 +1406,7 @@ class DatabaseHelper {
         item_id TEXT NOT NULL,
         sort_order INTEGER DEFAULT 0,
         added_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (playlist_id) REFERENCES playlists (id)
       )
     ''');
@@ -1407,6 +1495,7 @@ class DatabaseHelper {
         occupation TEXT DEFAULT '[]',
         summary TEXT,
         photo_path TEXT,
+        photo_paths TEXT NOT NULL DEFAULT '[]',
         cover_offset REAL DEFAULT 0,
         is_deleted INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
@@ -1451,12 +1540,18 @@ class DatabaseHelper {
       )
     ''');
 
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_movie_people_movie ON movie_people(movie_id)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_movie_people_person ON movie_people(person_id)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_book_people_book ON book_people(book_id)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_book_people_person ON book_people(person_id)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_game_people_game ON game_people(game_id)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_game_people_person ON game_people(person_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_movie_people_movie ON movie_people(movie_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_movie_people_person ON movie_people(person_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_book_people_book ON book_people(book_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_book_people_person ON book_people(person_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_game_people_game ON game_people(game_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_game_people_person ON game_people(person_id)');
   }
 
   /// 创建角色表（影视/书籍/游戏）
@@ -1477,7 +1572,8 @@ class DatabaseHelper {
         updated_at TEXT NOT NULL
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_movie_characters_movie ON movie_characters(movie_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_movie_characters_movie ON movie_characters(movie_id)');
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS book_characters (
@@ -1495,7 +1591,8 @@ class DatabaseHelper {
         updated_at TEXT NOT NULL
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_book_characters_book ON book_characters(book_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_book_characters_book ON book_characters(book_id)');
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS game_characters (
@@ -1513,7 +1610,8 @@ class DatabaseHelper {
         updated_at TEXT NOT NULL
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_game_characters_game ON game_characters(game_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_game_characters_game ON game_characters(game_id)');
 
     // 自定义分类模块三张表
     await _createCustomModuleTables(db);
@@ -1539,7 +1637,8 @@ class DatabaseHelper {
     };
     for (final entry in additions.entries) {
       if (!names.contains(entry.key)) {
-        await db.execute('ALTER TABLE $table ADD COLUMN ${entry.key} ${entry.value}');
+        await db.execute(
+            'ALTER TABLE $table ADD COLUMN ${entry.key} ${entry.value}');
       }
     }
   }
@@ -1551,5 +1650,4 @@ class DatabaseHelper {
       _database = null;
     }
   }
-
 }

@@ -3707,6 +3707,7 @@ class AppProvider extends ChangeNotifier {
           'name': name,
           'type': type,
           'created_at': now,
+          'updated_at': now,
         });
         added++;
       } catch (_) {

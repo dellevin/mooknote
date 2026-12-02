@@ -626,16 +626,23 @@ class _MovieFormPageState extends State<MovieFormPage> {
     );
   }
 
-  /// 编辑名称（底部弹层）
-  Future<void> _editTitle() async {
+  /// 编辑名称（底部弹层）。新增模式下点「完成」即检测重名：
+  /// 重名且用户取消时，带着已输入内容重新打开弹层；继续新增才填入
+  Future<void> _editTitle([String? initialText]) async {
     final result = await TextEditSheet.show(
       context: context,
       title: '影视名称'.tr,
-      initialText: _titleController.text,
+      initialText: initialText ?? _titleController.text,
       hintText: '请输入 {x}'.trf({'x': '影视名称'.tr}),
     );
     if (!mounted) return;
-    if (result != null) setState(() => _titleController.text = result.trim());
+    if (result == null) return;
+    final title = result.trim();
+    if (widget.movie == null && !await _confirmDuplicateMovie(title)) {
+      if (!mounted) return;
+      return _editTitle(title);
+    }
+    setState(() => _titleController.text = title);
   }
 
   /// 编辑别名（底部弹层 + 标签式输入）
@@ -1359,6 +1366,60 @@ class _MovieFormPageState extends State<MovieFormPage> {
   }
 
   bool _isSaving = false;
+
+  /// 名称输入点「完成」时检测同名影视：无重名返回 true；
+  /// 有重名弹窗让用户选择继续新增（true）或返回修改（false）
+  Future<bool> _confirmDuplicateMovie(String title) async {
+    final hasDuplicate = context
+        .read<AppProvider>()
+        .movies
+        .any((m) =>
+            !m.isDeleted &&
+            m.title.trim().toLowerCase() == title.toLowerCase());
+    if (!hasDuplicate) return true;
+    final colors = Theme.of(context).colorScheme;
+    final result = await appDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('检测到同名影视'.tr,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
+        content: Text('已存在同名影视「{title}」，仍要新增吗？'.trf({'title': title}),
+            style: TextStyle(
+                fontSize: 14,
+                color: colors.onSurface.withValues(alpha: 0.6),
+                height: 1.5)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('取消'.tr,
+                style:
+                    TextStyle(color: colors.onSurface.withValues(alpha: 0.6))),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            ),
+            child: Text('继续新增'.tr),
+          ),
+        ],
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      ),
+    );
+    return result ?? false;
+  }
 
   /// 保存影视
   Future<void> _saveMovie() async {

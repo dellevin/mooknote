@@ -85,22 +85,45 @@ class IncEntities {
         'game_levels': 'game_levels',
       },
     ),
-    IncEntitySpec(table: 'movie_reviews', tsColumn: 'updated_at', imageJsonColumn: 'images'),
-    IncEntitySpec(table: 'book_reviews', tsColumn: 'updated_at', imageJsonColumn: 'images'),
-    IncEntitySpec(table: 'game_reviews', tsColumn: 'updated_at', imageJsonColumn: 'images'),
+    IncEntitySpec(
+        table: 'movie_reviews',
+        tsColumn: 'updated_at',
+        imageJsonColumn: 'images'),
+    IncEntitySpec(
+        table: 'book_reviews',
+        tsColumn: 'updated_at',
+        imageJsonColumn: 'images'),
+    IncEntitySpec(
+        table: 'game_reviews',
+        tsColumn: 'updated_at',
+        imageJsonColumn: 'images'),
     IncEntitySpec(table: 'book_excerpts', tsColumn: 'updated_at'),
-    IncEntitySpec(table: 'people', tsColumn: 'updated_at', imageColumns: ['photo_path']),
+    IncEntitySpec(
+      table: 'people',
+      tsColumn: 'updated_at',
+      imageColumns: ['photo_path'],
+      imageJsonColumn: 'photo_paths',
+    ),
     IncEntitySpec(
       table: 'playlists',
       tsColumn: 'updated_at',
       imageColumns: ['cover_path'],
       groups: {'playlist_items': 'playlist_items'},
     ),
-    IncEntitySpec(table: 'movie_characters', tsColumn: 'updated_at', imageColumns: ['image_path']),
-    IncEntitySpec(table: 'book_characters', tsColumn: 'updated_at', imageColumns: ['image_path']),
-    IncEntitySpec(table: 'game_characters', tsColumn: 'updated_at', imageColumns: ['image_path']),
-    // 标签为追加式（无 updated_at），按 created_at 检测
-    IncEntitySpec(table: 'tags', tsColumn: 'created_at'),
+    IncEntitySpec(
+        table: 'movie_characters',
+        tsColumn: 'updated_at',
+        imageColumns: ['image_path']),
+    IncEntitySpec(
+        table: 'book_characters',
+        tsColumn: 'updated_at',
+        imageColumns: ['image_path']),
+    IncEntitySpec(
+        table: 'game_characters',
+        tsColumn: 'updated_at',
+        imageColumns: ['image_path']),
+    // 标签排序/层级/隐藏/改名均刷新 updated_at，按 updated_at 做 LWW
+    IncEntitySpec(table: 'tags', tsColumn: 'updated_at'),
     // 图库自定义重命名（path 为逻辑路径，无需图片列处理）
     IncEntitySpec(table: 'image_assets', tsColumn: 'updated_at'),
     // 自定义分类模块三表；条目的海报路径在 data_json 对象值里
@@ -116,16 +139,50 @@ class IncEntities {
 
   /// 子组表规格
   static const List<IncGroupSpec> groups = [
-    IncGroupSpec(table: 'movie_people', parentTable: 'movies', parentColumn: 'movie_id'),
-    IncGroupSpec(table: 'movie_posters', parentTable: 'movies', parentColumn: 'movie_id', tsColumn: 'created_at'),
-    IncGroupSpec(table: 'book_people', parentTable: 'books', parentColumn: 'book_id'),
-    IncGroupSpec(table: 'game_people', parentTable: 'games', parentColumn: 'game_id'),
-    IncGroupSpec(table: 'game_screenshots', parentTable: 'games', parentColumn: 'game_id', tsColumn: 'created_at'),
-    IncGroupSpec(table: 'game_completions', parentTable: 'games', parentColumn: 'game_id', tsColumn: 'updated_at'),
-    IncGroupSpec(table: 'movie_episodes', parentTable: 'movies', parentColumn: 'movie_id', tsColumn: 'updated_at', imageJsonColumn: 'images'),
-    IncGroupSpec(table: 'book_chapters', parentTable: 'books', parentColumn: 'book_id', tsColumn: 'updated_at', imageJsonColumn: 'images'),
-    IncGroupSpec(table: 'game_levels', parentTable: 'games', parentColumn: 'game_id', tsColumn: 'updated_at', imageJsonColumn: 'images'),
-    IncGroupSpec(table: 'playlist_items', parentTable: 'playlists', parentColumn: 'playlist_id', tsColumn: 'added_at'),
+    IncGroupSpec(
+        table: 'movie_people', parentTable: 'movies', parentColumn: 'movie_id'),
+    IncGroupSpec(
+        table: 'movie_posters',
+        parentTable: 'movies',
+        parentColumn: 'movie_id',
+        tsColumn: 'updated_at'),
+    IncGroupSpec(
+        table: 'book_people', parentTable: 'books', parentColumn: 'book_id'),
+    IncGroupSpec(
+        table: 'game_people', parentTable: 'games', parentColumn: 'game_id'),
+    IncGroupSpec(
+        table: 'game_screenshots',
+        parentTable: 'games',
+        parentColumn: 'game_id',
+        tsColumn: 'updated_at'),
+    IncGroupSpec(
+        table: 'game_completions',
+        parentTable: 'games',
+        parentColumn: 'game_id',
+        tsColumn: 'updated_at'),
+    IncGroupSpec(
+        table: 'movie_episodes',
+        parentTable: 'movies',
+        parentColumn: 'movie_id',
+        tsColumn: 'updated_at',
+        imageJsonColumn: 'images'),
+    IncGroupSpec(
+        table: 'book_chapters',
+        parentTable: 'books',
+        parentColumn: 'book_id',
+        tsColumn: 'updated_at',
+        imageJsonColumn: 'images'),
+    IncGroupSpec(
+        table: 'game_levels',
+        parentTable: 'games',
+        parentColumn: 'game_id',
+        tsColumn: 'updated_at',
+        imageJsonColumn: 'images'),
+    IncGroupSpec(
+        table: 'playlist_items',
+        parentTable: 'playlists',
+        parentColumn: 'playlist_id',
+        tsColumn: 'updated_at'),
   ];
 
   static IncEntitySpec? specOf(String table) {

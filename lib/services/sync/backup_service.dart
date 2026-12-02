@@ -131,6 +131,8 @@ class BackupService {
     final bookReviews = await db.query('book_reviews');
     final bookExcerpts = await db.query('book_excerpts');
     final tags = await db.query('tags');
+    // LAN 全量快照顺带携带删除墓碑，使硬删除可跨设备传播
+    final tombstones = await db.query('sync_tombstones');
     final games = await db.query('games');
     final gameReviews = await db.query('game_reviews');
     final gameScreenshots = await db.query('game_screenshots');
@@ -218,6 +220,14 @@ class BackupService {
     for (final p in people) {
       final pp = p['photo_path'] as String?;
       if (pp != null && pp.isNotEmpty) imagePaths.add(pp);
+      final photosJson = p['photo_paths'] as String?;
+      if (photosJson != null && photosJson.isNotEmpty) {
+        try {
+          for (final path in jsonDecode(photosJson) as List<dynamic>) {
+            if (path is String && path.isNotEmpty) imagePaths.add(path);
+          }
+        } catch (_) {}
+      }
     }
     for (final c in [
       ...movieCharacters,
@@ -239,9 +249,14 @@ class BackupService {
       'nickname': userPrefs.nickname,
       'motto': userPrefs.motto,
       'avatarPath': userPrefs.avatarPath,
+      'profileBgImagePath': userPrefs.profileBgImagePath,
     };
     final avatarPath = userPrefs.avatarPath;
     if (avatarPath != null && avatarPath.isNotEmpty) imagePaths.add(avatarPath);
+    final profileBgImagePath = userPrefs.profileBgImagePath;
+    if (profileBgImagePath != null && profileBgImagePath.isNotEmpty) {
+      imagePaths.add(profileBgImagePath);
+    }
 
     // 构建备份数据
     final backupData = {
@@ -253,6 +268,8 @@ class BackupService {
       'containsSensitive': includeSensitive,
       'userInfo': userInfo,
       'sharedPrefs': await _exportSharedPrefs(includeSensitive),
+      // LAN 全量快照顺带携带删除墓碑，使硬删除可跨设备传播
+      'tombstones': tombstones,
       'data': {
         'movies': movies,
         'books': books,
@@ -614,6 +631,13 @@ class BackupService {
       tableColumns[table] = await _getTableColumns(db, table);
     }
 
+    // 本地删除墓碑：type|id → deleted_at，阻止对端旧快照把已删行插回来
+    final localTombs = <String, String>{};
+    for (final r in await db.query('sync_tombstones')) {
+      localTombs['${r['entity_type']}|${r['entity_id']}'] =
+          r['deleted_at'] as String;
+    }
+
     await db.transaction((txn) async {
       for (final entry in data.entries) {
         final table = entry.key;
@@ -654,14 +678,82 @@ class BackupService {
               continue; // 本地更新或相同，保留本地
             }
           }
+
+          // 本地已硬删且有墓碑：远端行严格新于删除时间才视为「重建」接受，
+          // 同时清除本地墓碑；否则保持删除，防止旧快照复活
+          final tombTs = localTombs['$table|$id'];
+          if (tombTs != null) {
+            final incoming =
+                remoteTs == null ? null : DateTime.tryParse(remoteTs);
+            final deletedAt = DateTime.tryParse(tombTs);
+            if (incoming == null ||
+                deletedAt == null ||
+                !incoming.isAfter(deletedAt)) {
+              continue;
+            }
+            await txn.delete(
+              'sync_tombstones',
+              where: 'entity_type = ? AND entity_id = ?',
+              whereArgs: [table, id],
+            );
+            localTombs.remove('$table|$id');
+          }
+
+          // tags 与其他表一样走 replace，能否覆盖由上面的 updated_at LWW 裁决
           await txn.insert(
             table,
             row,
-            conflictAlgorithm: table == 'tags'
-                ? ConflictAlgorithm.ignore
-                : ConflictAlgorithm.replace,
+            conflictAlgorithm: ConflictAlgorithm.replace,
           );
           merged++;
+        }
+      }
+
+      // 应用远端墓碑：本地行不比删除时间更新则删除，并在本地落墓碑，
+      // 防止第三方对端的更旧快照再次复活该行
+      final remoteTombs = backupData['tombstones'];
+      if (remoteTombs is List) {
+        for (final raw in remoteTombs) {
+          if (raw is! Map) continue;
+          final tId = raw['entity_id']?.toString() ?? '';
+          final tType = raw['entity_type']?.toString() ?? '';
+          final tTs = raw['deleted_at']?.toString() ?? '';
+          if (tId.isEmpty || tType.isEmpty || tTs.isEmpty) continue;
+          final cols = tableColumns[tType];
+          if (cols == null || !cols.contains('id')) continue;
+
+          final existing = await txn.query(
+            tType,
+            columns: ['id'],
+            where: 'id = ?',
+            whereArgs: [tId],
+          );
+          if (existing.isNotEmpty) {
+            final tCol = _tsColumnFor(tType);
+            if (tCol == null) continue;
+            final localRow = await txn.rawQuery(
+              'SELECT $tCol AS ts FROM $tType WHERE id = ?',
+              [tId],
+            );
+            final localTsValue = localRow.first['ts']?.toString();
+            final lt =
+                localTsValue == null ? null : DateTime.tryParse(localTsValue);
+            final deletedAt = DateTime.tryParse(tTs);
+            if (lt != null && deletedAt != null && lt.isAfter(deletedAt)) {
+              continue; // 本地行比远端删除更新，保留
+            }
+            await txn.delete(tType, where: 'id = ?', whereArgs: [tId]);
+            merged++;
+          }
+          await txn.insert(
+              'sync_tombstones',
+              {
+                'entity_id': tId,
+                'entity_type': tType,
+                'deleted_at': tTs,
+                'client_id': raw['client_id']?.toString() ?? 'lan-peer',
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
     });
@@ -710,6 +802,9 @@ class BackupService {
     }
     if (jsonImageTables.contains(table)) {
       result = _updateNoteImagesPath(result, imagePathMap);
+    }
+    if (table == 'people') {
+      result = _updateJsonImagesPath(result, imagePathMap, 'photo_paths');
     }
     if (table == 'custom_module_items') {
       result = _updateDataJsonImagePaths(result, imagePathMap);
@@ -1163,8 +1258,12 @@ class BackupService {
         for (final p in data['people'] as List) {
           await txn.insert(
               'people',
-              _updateImagePath(_convertToDbMapSafe(p, peopleCols), 'photo_path',
-                  imagePathMap));
+              _updateJsonImagesPath(
+                _updateImagePath(_convertToDbMapSafe(p, peopleCols),
+                    'photo_path', imagePathMap),
+                imagePathMap,
+                'photo_paths',
+              ));
         }
       }
       if (data.containsKey('movie_people')) {
@@ -1291,6 +1390,15 @@ class BackupService {
         }
       }
     }
+    if (userInfo.containsKey('profileBgImagePath')) {
+      final bgPath = userInfo['profileBgImagePath'] as String?;
+      if (bgPath != null && bgPath.isNotEmpty) {
+        final relPath = _toRelativePath(bgPath);
+        if (imagePathMap.containsKey(relPath)) {
+          await userPrefs.setProfileBgImagePath(imagePathMap[relPath]!);
+        }
+      }
+    }
 
     // 恢复完整 SharedPreferences
     if (backupData.containsKey('sharedPrefs')) {
@@ -1332,6 +1440,7 @@ class BackupService {
     'lan_sync_enabled',
     'lan_sync_peer_tokens',
     'lan_sync_baselines',
+    'lan_sync_device_name',
   };
 
   /// 恢复 SharedPreferences（保留当前设备的同步和路径配置）。
@@ -1342,6 +1451,7 @@ class BackupService {
     // 这些键是设备特定或另行处理的，不应从备份恢复
     final skipKeys = <String>{
       'avatarPath', // 头像单独走图片重映射恢复
+      'profileBgImagePath', // 个人卡片背景图单独走图片重映射恢复
       'webdav_last_sync', // 同步时间戳，设备相关
       ..._deviceOnlyPrefsKeys,
       // 备份未含凭证（默认情况）时，跳过凭证键以保留本机现状
@@ -1464,8 +1574,13 @@ class BackupService {
   /// 更新笔记多图路径（images JSON 列表）
   Map<String, dynamic> _updateNoteImagesPath(
       Map<String, dynamic> item, Map<String, String> imagePathMap) {
+    return _updateJsonImagesPath(item, imagePathMap, 'images');
+  }
+
+  Map<String, dynamic> _updateJsonImagesPath(Map<String, dynamic> item,
+      Map<String, String> imagePathMap, String column) {
     final newItem = Map<String, dynamic>.from(item);
-    final imagesJson = item['images'] as String?;
+    final imagesJson = item[column] as String?;
     if (imagesJson == null || imagesJson.isEmpty) return newItem;
 
     try {
@@ -1477,9 +1592,9 @@ class BackupService {
           updatedImages.add(imagePathMap[relPath] ?? imagePath);
         }
       }
-      newItem['images'] = jsonEncode(updatedImages);
+      newItem[column] = jsonEncode(updatedImages);
     } catch (e) {
-      debugPrint('[BackupService] 笔记图片路径更新失败: $e');
+      debugPrint('[BackupService] 图片列表路径更新失败: $e');
     }
     return newItem;
   }

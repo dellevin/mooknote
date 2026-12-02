@@ -104,7 +104,10 @@ class BookDao {
   // 仅更新封面偏移量（不触发全量刷新）
   Future<void> updateCoverOffset(String bookId, double offset) => _wrap('updateCoverOffset', () async {
     final db = await _dbHelper.database;
-    await db.update('books', {'cover_offset': offset}, where: 'id = ?', whereArgs: [bookId]);
+    await db.update('books', {
+      'cover_offset': offset,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [bookId]);
   });
 
   // 软删除书籍记录（移入回收站）

@@ -5,6 +5,7 @@ import 'dart:convert';
 class _CopyWithNullSentinel {
   const _CopyWithNullSentinel();
 }
+
 const _copyWithNull = _CopyWithNullSentinel();
 
 /// 安全解析日期字符串，失败时返回 fallback
@@ -48,7 +49,11 @@ List<String> parseStringListGeneric(dynamic data) {
       return [data];
     } catch (e) {
       // JSON 解析失败，按逗号分割；若无逗号则作为单元素保留
-      final split = data.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+      final split = data
+          .split(',')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
       return split.isNotEmpty ? split : [data];
     }
   }
@@ -158,10 +163,12 @@ class Movie {
   }
 
   /// 解析字符串列表（公共静态方法，供外部使用）
-  static List<String> parseStringList(dynamic data) => parseStringListGeneric(data);
+  static List<String> parseStringList(dynamic data) =>
+      parseStringListGeneric(data);
 
   /// 解析字符串列表（私有别名，保持兼容性）
-  static List<String> _parseStringList(dynamic data) => parseStringListGeneric(data);
+  static List<String> _parseStringList(dynamic data) =>
+      parseStringListGeneric(data);
 
   /// 复制并修改
   Movie copyWith({
@@ -189,15 +196,20 @@ class Movie {
     return Movie(
       id: id ?? this.id,
       title: title ?? this.title,
-      posterPath: posterPath is _CopyWithNullSentinel ? this.posterPath : (posterPath as String?),
+      posterPath: posterPath is _CopyWithNullSentinel
+          ? this.posterPath
+          : (posterPath as String?),
       releaseDate: releaseDate ?? this.releaseDate,
       directors: directors ?? this.directors,
       writers: writers ?? this.writers,
       actors: actors ?? this.actors,
       genres: genres ?? this.genres,
       alternateTitles: alternateTitles ?? this.alternateTitles,
-      summary: summary is _CopyWithNullSentinel ? this.summary : (summary as String?),
-      rating: rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
+      summary: summary is _CopyWithNullSentinel
+          ? this.summary
+          : (summary as String?),
+      rating:
+          rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
       status: status ?? this.status,
       category: category ?? this.category,
       watchDate: watchDate ?? this.watchDate,
@@ -349,14 +361,19 @@ class Book {
     return Book(
       id: id ?? this.id,
       title: title ?? this.title,
-      coverPath: coverPath is _CopyWithNullSentinel ? this.coverPath : (coverPath as String?),
+      coverPath: coverPath is _CopyWithNullSentinel
+          ? this.coverPath
+          : (coverPath as String?),
       authors: authors ?? this.authors,
       translators: translators ?? this.translators,
       alternateTitles: alternateTitles ?? this.alternateTitles,
       publisher: publisher ?? this.publisher,
       genres: genres ?? this.genres,
-      summary: summary is _CopyWithNullSentinel ? this.summary : (summary as String?),
-      rating: rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
+      summary: summary is _CopyWithNullSentinel
+          ? this.summary
+          : (summary as String?),
+      rating:
+          rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
       status: status ?? this.status,
       category: category ?? this.category,
       isbn: isbn is _CopyWithNullSentinel ? this.isbn : (isbn as String?),
@@ -455,7 +472,7 @@ class Note {
       isPinned: isPinned ?? this.isPinned,
     );
   }
-  
+
   /// 获取内容摘要（前100字）
   String get summary {
     if (content.length <= 100) return content;
@@ -551,13 +568,13 @@ class MovieReview {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
-  
+
   /// 获取评论摘要
   String get summary {
     if (content.length <= 50) return content;
     return '${content.substring(0, 50)}...';
   }
-  
+
   /// 评论类型文本
   String get typeText => reviewType == 1 ? '短评' : '长评';
 }
@@ -601,7 +618,7 @@ class MoviePoster {
       'created_at': createdAt.toUtc().toIso8601String(),
     };
   }
-  
+
   /// 获取海报文件
   File? get posterFile {
     if (posterPath.isEmpty) return null;
@@ -846,8 +863,11 @@ class Game {
     return Game(
       id: id ?? this.id,
       title: title ?? this.title,
-      coverPath: coverPath is _CopyWithNullSentinel ? this.coverPath : (coverPath as String?),
-      rating: rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
+      coverPath: coverPath is _CopyWithNullSentinel
+          ? this.coverPath
+          : (coverPath as String?),
+      rating:
+          rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
       status: status ?? this.status,
       category: category ?? this.category,
       platforms: platforms ?? this.platforms,
@@ -860,8 +880,12 @@ class Game {
       releaseDate: releaseDate ?? this.releaseDate,
       purchasePlatforms: purchasePlatforms ?? this.purchasePlatforms,
       purchaseDate: purchaseDate ?? this.purchaseDate,
-      purchasePrice: purchasePrice is _CopyWithNullSentinel ? this.purchasePrice : (purchasePrice as String?),
-      summary: summary is _CopyWithNullSentinel ? this.summary : (summary as String?),
+      purchasePrice: purchasePrice is _CopyWithNullSentinel
+          ? this.purchasePrice
+          : (purchasePrice as String?),
+      summary: summary is _CopyWithNullSentinel
+          ? this.summary
+          : (summary as String?),
       coverOffset: coverOffset ?? this.coverOffset,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -958,7 +982,8 @@ class GameReview {
     );
   }
 
-  String get summary => content.length <= 50 ? content : '${content.substring(0, 50)}...';
+  String get summary =>
+      content.length <= 50 ? content : '${content.substring(0, 50)}...';
   String get typeText => reviewType == 1 ? '短评' : '长评';
 }
 
@@ -1032,7 +1057,8 @@ class GameCompletion {
     return GameCompletion(
       id: json['id']?.toString() ?? '',
       gameId: json['game_id']?.toString() ?? '',
-      completionDate: _safeParseDate(json['completion_date'], fallback: DateTime.now())!,
+      completionDate:
+          _safeParseDate(json['completion_date'], fallback: DateTime.now())!,
       note: json['note']?.toString() ?? '',
       isDeleted: json['is_deleted'] == 1 || json['is_deleted'] == true,
       createdAt: _safeParseDate(json['created_at'], fallback: DateTime.now())!,
@@ -1163,8 +1189,11 @@ class MovieEpisode {
       title: title ?? this.title,
       duration: duration ?? this.duration,
       watched: watched ?? this.watched,
-      watchDate: watchDate is _CopyWithNullSentinel ? this.watchDate : (watchDate as DateTime?),
-      rating: rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
+      watchDate: watchDate is _CopyWithNullSentinel
+          ? this.watchDate
+          : (watchDate as DateTime?),
+      rating:
+          rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
       review: review ?? this.review,
       images: images ?? this.images,
       isDeleted: isDeleted ?? this.isDeleted,
@@ -1258,8 +1287,11 @@ class BookChapter {
       chapterNo: chapterNo ?? this.chapterNo,
       title: title ?? this.title,
       read: read ?? this.read,
-      readDate: readDate is _CopyWithNullSentinel ? this.readDate : (readDate as DateTime?),
-      rating: rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
+      readDate: readDate is _CopyWithNullSentinel
+          ? this.readDate
+          : (readDate as DateTime?),
+      rating:
+          rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
       review: review ?? this.review,
       images: images ?? this.images,
       isDeleted: isDeleted ?? this.isDeleted,
@@ -1353,8 +1385,11 @@ class GameLevel {
       levelNo: levelNo ?? this.levelNo,
       title: title ?? this.title,
       cleared: cleared ?? this.cleared,
-      clearDate: clearDate is _CopyWithNullSentinel ? this.clearDate : (clearDate as DateTime?),
-      rating: rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
+      clearDate: clearDate is _CopyWithNullSentinel
+          ? this.clearDate
+          : (clearDate as DateTime?),
+      rating:
+          rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
       review: review ?? this.review,
       images: images ?? this.images,
       isDeleted: isDeleted ?? this.isDeleted,
@@ -1525,12 +1560,12 @@ class Playlist {
   }
 
   String get typeLabel => switch (type) {
-    'movie' => '影视',
-    'book' => '书籍',
-    'game' => '游戏',
-    'all' => '所有',
-    _ => type,
-  };
+        'movie' => '影视',
+        'book' => '书籍',
+        'game' => '游戏',
+        'all' => '所有',
+        _ => type,
+      };
 }
 
 /// 片单条目模型
@@ -1581,6 +1616,7 @@ class Person {
   final List<String> occupation; // 职业: ["导演","演员","编剧"]
   final String? summary;
   final String? photoPath;
+  final List<String> photoPaths;
   final double coverOffset;
   final bool isDeleted;
   final DateTime createdAt;
@@ -1596,6 +1632,7 @@ class Person {
     this.occupation = const [],
     this.summary,
     this.photoPath,
+    this.photoPaths = const [],
     this.coverOffset = 0.0,
     this.isDeleted = false,
     required this.createdAt,
@@ -1613,6 +1650,7 @@ class Person {
       occupation: parseStringListGeneric(json['occupation']),
       summary: json['summary'],
       photoPath: json['photo_path'],
+      photoPaths: parseStringListGeneric(json['photo_paths']),
       coverOffset: _safeParseDouble(json['cover_offset'], fallback: 0.0)!,
       isDeleted: json['is_deleted'] == 1 || json['is_deleted'] == true,
       createdAt: _safeParseDate(json['created_at'], fallback: DateTime.now())!,
@@ -1631,6 +1669,7 @@ class Person {
       'occupation': jsonEncode(occupation),
       'summary': summary,
       'photo_path': photoPath,
+      'photo_paths': jsonEncode(photoPaths),
       'cover_offset': coverOffset,
       'is_deleted': isDeleted ? 1 : 0,
       'created_at': createdAt.toUtc().toIso8601String(),
@@ -1648,6 +1687,7 @@ class Person {
     List<String>? occupation,
     Object? summary = _copyWithNull,
     Object? photoPath = _copyWithNull,
+    List<String>? photoPaths,
     double? coverOffset,
     bool? isDeleted,
     DateTime? createdAt,
@@ -1656,13 +1696,21 @@ class Person {
     return Person(
       id: id ?? this.id,
       name: name ?? this.name,
-      gender: gender is _CopyWithNullSentinel ? this.gender : (gender as String?),
+      gender:
+          gender is _CopyWithNullSentinel ? this.gender : (gender as String?),
       birthDate: birthDate ?? this.birthDate,
-      birthPlace: birthPlace is _CopyWithNullSentinel ? this.birthPlace : (birthPlace as String?),
+      birthPlace: birthPlace is _CopyWithNullSentinel
+          ? this.birthPlace
+          : (birthPlace as String?),
       alternateNames: alternateNames ?? this.alternateNames,
       occupation: occupation ?? this.occupation,
-      summary: summary is _CopyWithNullSentinel ? this.summary : (summary as String?),
-      photoPath: photoPath is _CopyWithNullSentinel ? this.photoPath : (photoPath as String?),
+      summary: summary is _CopyWithNullSentinel
+          ? this.summary
+          : (summary as String?),
+      photoPath: photoPath is _CopyWithNullSentinel
+          ? this.photoPath
+          : (photoPath as String?),
+      photoPaths: photoPaths ?? this.photoPaths,
       coverOffset: coverOffset ?? this.coverOffset,
       isDeleted: isDeleted ?? this.isDeleted,
       createdAt: createdAt ?? this.createdAt,
@@ -1877,8 +1925,12 @@ class MovieCharacter {
       role: role is _CopyWithNullSentinel ? this.role : (role as String?),
       aliases: aliases ?? this.aliases,
       tags: tags ?? this.tags,
-      description: description is _CopyWithNullSentinel ? this.description : (description as String?),
-      imagePath: imagePath is _CopyWithNullSentinel ? this.imagePath : (imagePath as String?),
+      description: description is _CopyWithNullSentinel
+          ? this.description
+          : (description as String?),
+      imagePath: imagePath is _CopyWithNullSentinel
+          ? this.imagePath
+          : (imagePath as String?),
       sortOrder: sortOrder ?? this.sortOrder,
       isDeleted: isDeleted ?? this.isDeleted,
       createdAt: createdAt ?? this.createdAt,
@@ -1983,8 +2035,12 @@ class BookCharacter {
       role: role is _CopyWithNullSentinel ? this.role : (role as String?),
       aliases: aliases ?? this.aliases,
       tags: tags ?? this.tags,
-      description: description is _CopyWithNullSentinel ? this.description : (description as String?),
-      imagePath: imagePath is _CopyWithNullSentinel ? this.imagePath : (imagePath as String?),
+      description: description is _CopyWithNullSentinel
+          ? this.description
+          : (description as String?),
+      imagePath: imagePath is _CopyWithNullSentinel
+          ? this.imagePath
+          : (imagePath as String?),
       sortOrder: sortOrder ?? this.sortOrder,
       isDeleted: isDeleted ?? this.isDeleted,
       createdAt: createdAt ?? this.createdAt,
@@ -2089,8 +2145,12 @@ class GameCharacter {
       role: role is _CopyWithNullSentinel ? this.role : (role as String?),
       aliases: aliases ?? this.aliases,
       tags: tags ?? this.tags,
-      description: description is _CopyWithNullSentinel ? this.description : (description as String?),
-      imagePath: imagePath is _CopyWithNullSentinel ? this.imagePath : (imagePath as String?),
+      description: description is _CopyWithNullSentinel
+          ? this.description
+          : (description as String?),
+      imagePath: imagePath is _CopyWithNullSentinel
+          ? this.imagePath
+          : (imagePath as String?),
       sortOrder: sortOrder ?? this.sortOrder,
       isDeleted: isDeleted ?? this.isDeleted,
       createdAt: createdAt ?? this.createdAt,
@@ -2165,31 +2225,32 @@ class GalleryItem {
 
 /// 自定义字段类型
 enum CustomFieldType {
-  poster,      // 海报图导入
-  status,      // 状态（用户自定义选项）
-  rating,      // 评分
-  count,       // 次数（加减号）
-  text,        // 单文本
-  multiText,   // 多文本列表
-  date,        // 时间选择器
-  longText,    // 长文本
-  duration,    // 时长（时:分滚轮，值存总分钟数）
-  progress,    // 进度（当前/总量，值存 {'current': c, 'total': t}）
-  dateRange,   // 日期区间（开始~结束，值存 {'start': iso?, 'end': iso?}）
-  multiImage,  // 多图（值存图片路径列表）
+  poster, // 海报图导入
+  status, // 状态（用户自定义选项）
+  rating, // 评分
+  count, // 次数（加减号）
+  text, // 单文本
+  multiText, // 多文本列表
+  date, // 时间选择器
+  longText, // 长文本
+  duration, // 时长（时:分滚轮，值存总分钟数）
+  progress, // 进度（当前/总量，值存 {'current': c, 'total': t}）
+  dateRange, // 日期区间（开始~结束，值存 {'start': iso?, 'end': iso?}）
+  multiImage, // 多图（值存图片路径列表）
 }
 
 /// 自定义模块设计中的单个字段定义（存于 design 的 fields_json 数组中）
 class CustomFieldDef {
-  final String key;            // 字段唯一 key（生成后不变，label 可改）
+  final String key; // 字段唯一 key（生成后不变，label 可改）
   final CustomFieldType type;
-  final String label;          // 显示名（如"名称""观看时间"）
-  final bool required;         // 是否必填（仅 text/multiText/longText 有意义）
-  final List<String> options;  // 状态选项（仅 status）
-  final bool isTitle;          // 是否为标题字段（仅 text，一个设计至多一个）
-  final bool halfWidth;        // 半行显示：与相邻半行字段并排为一行（仅 text/multiText/date/count/duration/progress/dateRange）
-  final bool halfOnLeft;       // 半行落单时卡片靠左（false 则靠右），设计页拖到自己的虚框上可切换
-  final String icon;           // 字段自定义图标（FontAwesome codePoint 字符串，空 = 按类型默认图标）
+  final String label; // 显示名（如"名称""观看时间"）
+  final bool required; // 是否必填（仅 text/multiText/longText 有意义）
+  final List<String> options; // 状态选项（仅 status）
+  final bool isTitle; // 是否为标题字段（仅 text，一个设计至多一个）
+  final bool
+      halfWidth; // 半行显示：与相邻半行字段并排为一行（仅 text/multiText/date/count/duration/progress/dateRange）
+  final bool halfOnLeft; // 半行落单时卡片靠左（false 则靠右），设计页拖到自己的虚框上可切换
+  final String icon; // 字段自定义图标（FontAwesome codePoint 字符串，空 = 按类型默认图标）
 
   const CustomFieldDef({
     required this.key,
@@ -2221,16 +2282,16 @@ class CustomFieldDef {
   }
 
   Map<String, dynamic> toJson() => {
-    'key': key,
-    'type': type.name,
-    'label': label,
-    'required': required,
-    'options': options,
-    'isTitle': isTitle,
-    'halfWidth': halfWidth,
-    'halfOnLeft': halfOnLeft,
-    'icon': icon,
-  };
+        'key': key,
+        'type': type.name,
+        'label': label,
+        'required': required,
+        'options': options,
+        'isTitle': isTitle,
+        'halfWidth': halfWidth,
+        'halfOnLeft': halfOnLeft,
+        'icon': icon,
+      };
 
   CustomFieldDef copyWith({
     String? key,
@@ -2261,10 +2322,10 @@ class CustomFieldDef {
 class CustomModule {
   final String id;
   final String name;
-  final String icon;          // emoji 或图标名
-  final int sortOrder;        // 模块间排序
+  final String icon; // emoji 或图标名
+  final int sortOrder; // 模块间排序
   final String? activeDesignId; // 当前使用的设计表 id
-  final bool isEnabled;       // 首页 tab 开关
+  final bool isEnabled; // 首页 tab 开关
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool isDeleted;
@@ -2296,16 +2357,16 @@ class CustomModule {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'icon': icon,
-    'sort_order': sortOrder,
-    'active_design_id': activeDesignId,
-    'is_enabled': isEnabled ? 1 : 0,
-    'created_at': createdAt.toUtc().toIso8601String(),
-    'updated_at': updatedAt.toUtc().toIso8601String(),
-    'is_deleted': isDeleted ? 1 : 0,
-  };
+        'id': id,
+        'name': name,
+        'icon': icon,
+        'sort_order': sortOrder,
+        'active_design_id': activeDesignId,
+        'is_enabled': isEnabled ? 1 : 0,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'updated_at': updatedAt.toUtc().toIso8601String(),
+        'is_deleted': isDeleted ? 1 : 0,
+      };
 
   CustomModule copyWith({
     String? id,
@@ -2323,7 +2384,9 @@ class CustomModule {
       name: name ?? this.name,
       icon: icon ?? this.icon,
       sortOrder: sortOrder ?? this.sortOrder,
-      activeDesignId: activeDesignId is _CopyWithNullSentinel ? this.activeDesignId : (activeDesignId as String?),
+      activeDesignId: activeDesignId is _CopyWithNullSentinel
+          ? this.activeDesignId
+          : (activeDesignId as String?),
       isEnabled: isEnabled ?? this.isEnabled,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2336,7 +2399,7 @@ class CustomModule {
 class CustomModuleDesign {
   final String id;
   final String moduleId;
-  final String name;                 // 设计名称（如"默认设计"）
+  final String name; // 设计名称（如"默认设计"）
   final List<CustomFieldDef> fields; // 字段定义列表
   final bool isActive;
   final DateTime createdAt;
@@ -2364,7 +2427,8 @@ class CustomModuleDesign {
           // 逐元素容错：单个坏字段不拖垮整份设计的其他字段
           for (final e in decoded) {
             try {
-              fields.add(CustomFieldDef.fromJson(Map<String, dynamic>.from(e as Map)));
+              fields.add(
+                  CustomFieldDef.fromJson(Map<String, dynamic>.from(e as Map)));
             } catch (_) {}
           }
         }
@@ -2383,15 +2447,15 @@ class CustomModuleDesign {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'module_id': moduleId,
-    'name': name,
-    'fields_json': jsonEncode(fields.map((f) => f.toJson()).toList()),
-    'is_active': isActive ? 1 : 0,
-    'created_at': createdAt.toUtc().toIso8601String(),
-    'updated_at': updatedAt.toUtc().toIso8601String(),
-    'is_deleted': isDeleted ? 1 : 0,
-  };
+        'id': id,
+        'module_id': moduleId,
+        'name': name,
+        'fields_json': jsonEncode(fields.map((f) => f.toJson()).toList()),
+        'is_active': isActive ? 1 : 0,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'updated_at': updatedAt.toUtc().toIso8601String(),
+        'is_deleted': isDeleted ? 1 : 0,
+      };
 
   /// 标题字段（isTitle 的单文本，缺省取第一个单文本）
   CustomFieldDef? get titleField {
@@ -2488,17 +2552,17 @@ class CustomModuleItem {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'module_id': moduleId,
-    'title': title,
-    'cover_path': coverPath,
-    'rating': rating,
-    'status': status,
-    'data_json': jsonEncode(data),
-    'created_at': createdAt.toUtc().toIso8601String(),
-    'updated_at': updatedAt.toUtc().toIso8601String(),
-    'is_deleted': isDeleted ? 1 : 0,
-  };
+        'id': id,
+        'module_id': moduleId,
+        'title': title,
+        'cover_path': coverPath,
+        'rating': rating,
+        'status': status,
+        'data_json': jsonEncode(data),
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'updated_at': updatedAt.toUtc().toIso8601String(),
+        'is_deleted': isDeleted ? 1 : 0,
+      };
 
   /// 获取封面文件
   File? get coverFile {
@@ -2522,9 +2586,13 @@ class CustomModuleItem {
       id: id ?? this.id,
       moduleId: moduleId ?? this.moduleId,
       title: title ?? this.title,
-      coverPath: coverPath is _CopyWithNullSentinel ? this.coverPath : (coverPath as String?),
-      rating: rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
-      status: status is _CopyWithNullSentinel ? this.status : (status as String?),
+      coverPath: coverPath is _CopyWithNullSentinel
+          ? this.coverPath
+          : (coverPath as String?),
+      rating:
+          rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
+      status:
+          status is _CopyWithNullSentinel ? this.status : (status as String?),
       data: data ?? this.data,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2532,4 +2600,3 @@ class CustomModuleItem {
     );
   }
 }
-

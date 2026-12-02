@@ -132,7 +132,11 @@ class PlaylistDao {
         whereArgs: [item.playlistId, item.itemId],
       );
       if (existing.isNotEmpty) return 0;
-      final result = await txn.insert('playlist_items', item.toJson());
+      final now = DateTime.now().toUtc().toIso8601String();
+      final result = await txn.insert('playlist_items', {
+        ...item.toJson(),
+        'updated_at': now,
+      });
       await _refreshItemCount(txn, item.playlistId);
       return result;
     });
@@ -243,12 +247,13 @@ class PlaylistDao {
   // 批量更新片单条目排序
   Future<void> updatePlaylistItemOrder(String playlistId, List<String> itemIds) => _wrap('updatePlaylistItemOrder', () async {
     final db = await _dbHelper.database;
+    final now = DateTime.now().toUtc().toIso8601String();
     await db.transaction((txn) async {
       var i = 0;
       for (final id in itemIds) {
         await txn.update(
           'playlist_items',
-          {'sort_order': i++},
+          {'sort_order': i++, 'updated_at': now},
           where: 'id = ? AND playlist_id = ?',
           whereArgs: [id, playlistId],
         );
@@ -267,7 +272,7 @@ class PlaylistDao {
       for (final row in rest) {
         await txn.update(
           'playlist_items',
-          {'sort_order': i++},
+          {'sort_order': i++, 'updated_at': now},
           where: 'id = ?',
           whereArgs: [row['id']],
         );
@@ -278,11 +283,12 @@ class PlaylistDao {
   // 批量更新片单排序
   Future<void> updatePlaylistOrder(List<String> playlistIds) => _wrap('updatePlaylistOrder', () async {
     final db = await _dbHelper.database;
+    final now = DateTime.now().toUtc().toIso8601String();
     await db.transaction((txn) async {
       for (int i = 0; i < playlistIds.length; i++) {
         await txn.update(
           'playlists',
-          {'sort_order': i},
+          {'sort_order': i, 'updated_at': now},
           where: 'id = ?',
           whereArgs: [playlistIds[i]],
         );

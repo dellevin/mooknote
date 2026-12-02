@@ -21,198 +21,226 @@ class PersonDao {
 
   // 获取所有人物（未删除的）
   Future<List<Person>> getAllPeople() => _wrap('getAllPeople', () async {
-    final db = await _dbHelper.database;
-    final maps = await db.query(
-      'people',
-      where: 'is_deleted = ?',
-      whereArgs: [0],
-      orderBy: 'updated_at DESC',
-    );
-    return maps.map((m) => Person.fromJson(m)).toList();
-  });
+        final db = await _dbHelper.database;
+        final maps = await db.query(
+          'people',
+          where: 'is_deleted = ?',
+          whereArgs: [0],
+          orderBy: 'updated_at DESC',
+        );
+        return maps.map((m) => Person.fromJson(m)).toList();
+      });
 
   // 搜索人物（名称或别名）
-  Future<List<Person>> searchPeople(String keyword) => _wrap('searchPeople', () async {
-    final db = await _dbHelper.database;
-    final like = likePattern(keyword);
-    final maps = await db.query(
-      'people',
-      where: "(name LIKE ? ESCAPE '\\' OR alternate_names LIKE ? ESCAPE '\\') AND is_deleted = ?",
-      whereArgs: [like, like, 0],
-      orderBy: 'updated_at DESC',
-    );
-    return maps.map((m) => Person.fromJson(m)).toList();
-  });
+  Future<List<Person>> searchPeople(String keyword) =>
+      _wrap('searchPeople', () async {
+        final db = await _dbHelper.database;
+        final like = likePattern(keyword);
+        final maps = await db.query(
+          'people',
+          where:
+              "(name LIKE ? ESCAPE '\\' OR alternate_names LIKE ? ESCAPE '\\') AND is_deleted = ?",
+          whereArgs: [like, like, 0],
+          orderBy: 'updated_at DESC',
+        );
+        return maps.map((m) => Person.fromJson(m)).toList();
+      });
 
   // 按职业筛选
-  Future<List<Person>> getPeopleByOccupation(String occupation) => _wrap('getPeopleByOccupation', () async {
-    final db = await _dbHelper.database;
-    final maps = await db.query(
-      'people',
-      where: 'occupation LIKE ? AND is_deleted = ?',
-      whereArgs: ['%$occupation%', 0],
-      orderBy: 'updated_at DESC',
-    );
-    return maps.map((m) => Person.fromJson(m))
-        .where((p) => p.occupation.contains(occupation))
-        .toList();
-  });
+  Future<List<Person>> getPeopleByOccupation(String occupation) =>
+      _wrap('getPeopleByOccupation', () async {
+        final db = await _dbHelper.database;
+        final maps = await db.query(
+          'people',
+          where: 'occupation LIKE ? AND is_deleted = ?',
+          whereArgs: ['%$occupation%', 0],
+          orderBy: 'updated_at DESC',
+        );
+        return maps
+            .map((m) => Person.fromJson(m))
+            .where((p) => p.occupation.contains(occupation))
+            .toList();
+      });
 
   // 根据名称精确查找人物（未删除）
-  Future<Person?> getPersonByName(String name) => _wrap('getPersonByName', () async {
-    final db = await _dbHelper.database;
-    final maps = await db.query(
-      'people',
-      where: 'name = ? AND is_deleted = ?',
-      whereArgs: [name, 0],
-      limit: 1,
-    );
-    if (maps.isEmpty) return null;
-    return Person.fromJson(maps.first);
-  });
+  Future<Person?> getPersonByName(String name) =>
+      _wrap('getPersonByName', () async {
+        final db = await _dbHelper.database;
+        final maps = await db.query(
+          'people',
+          where: 'name = ? AND is_deleted = ?',
+          whereArgs: [name, 0],
+          limit: 1,
+        );
+        if (maps.isEmpty) return null;
+        return Person.fromJson(maps.first);
+      });
 
   // 根据ID获取人物
   Future<Person?> getPersonById(String id) => _wrap('getPersonById', () async {
-    final db = await _dbHelper.database;
-    final maps = await db.query(
-      'people',
-      where: 'id = ? AND is_deleted = ?',
-      whereArgs: [id, 0],
-    );
-    if (maps.isEmpty) return null;
-    return Person.fromJson(maps.first);
-  });
+        final db = await _dbHelper.database;
+        final maps = await db.query(
+          'people',
+          where: 'id = ? AND is_deleted = ?',
+          whereArgs: [id, 0],
+        );
+        if (maps.isEmpty) return null;
+        return Person.fromJson(maps.first);
+      });
 
   // 添加人物
   Future<int> insertPerson(Person person) => _wrap('insertPerson', () async {
-    final db = await _dbHelper.database;
-    return await db.insert('people', person.toJson());
-  });
+        final db = await _dbHelper.database;
+        return await db.insert('people', person.toJson());
+      });
 
   // 更新人物
   Future<int> updatePerson(Person person) => _wrap('updatePerson', () async {
-    final db = await _dbHelper.database;
-    return await db.update(
-      'people',
-      person.toJson(),
-      where: 'id = ?',
-      whereArgs: [person.id],
-    );
-  });
+        final db = await _dbHelper.database;
+        return await db.update(
+          'people',
+          person.toJson(),
+          where: 'id = ?',
+          whereArgs: [person.id],
+        );
+      });
 
   // 仅更新封面偏移量
-  Future<void> updateCoverOffset(String personId, double offset) => _wrap('updateCoverOffset', () async {
-    final db = await _dbHelper.database;
-    await db.update('people', {'cover_offset': offset}, where: 'id = ?', whereArgs: [personId]);
-  });
+  Future<void> updateCoverOffset(String personId, double offset) =>
+      _wrap('updateCoverOffset', () async {
+        final db = await _dbHelper.database;
+        await db.update(
+            'people',
+            {
+              'cover_offset': offset,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            },
+            where: 'id = ?',
+            whereArgs: [personId]);
+      });
 
   // 软删除人物
   Future<int> deletePerson(String id) => _wrap('deletePerson', () async {
-    final db = await _dbHelper.database;
-    return await db.update(
-      'people',
-      {'is_deleted': 1, 'updated_at': DateTime.now().toUtc().toIso8601String()},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  });
+        final db = await _dbHelper.database;
+        return await db.update(
+          'people',
+          {
+            'is_deleted': 1,
+            'updated_at': DateTime.now().toUtc().toIso8601String()
+          },
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      });
 
   // 恢复已删除的人物
   Future<int> restorePerson(String id) => _wrap('restorePerson', () async {
-    final db = await _dbHelper.database;
-    return await db.update(
-      'people',
-      {'is_deleted': 0, 'updated_at': DateTime.now().toUtc().toIso8601String()},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  });
+        final db = await _dbHelper.database;
+        return await db.update(
+          'people',
+          {
+            'is_deleted': 0,
+            'updated_at': DateTime.now().toUtc().toIso8601String()
+          },
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      });
 
   // 获取已删除的人物
-  Future<List<Person>> getDeletedPeople() => _wrap('getDeletedPeople', () async {
-    final db = await _dbHelper.database;
-    final maps = await db.query(
-      'people',
-      where: 'is_deleted = ?',
-      whereArgs: [1],
-      orderBy: 'updated_at DESC',
-    );
-    return maps.map((m) => Person.fromJson(m)).toList();
-  });
+  Future<List<Person>> getDeletedPeople() =>
+      _wrap('getDeletedPeople', () async {
+        final db = await _dbHelper.database;
+        final maps = await db.query(
+          'people',
+          where: 'is_deleted = ?',
+          whereArgs: [1],
+          orderBy: 'updated_at DESC',
+        );
+        return maps.map((m) => Person.fromJson(m)).toList();
+      });
 
   // 彻底删除人物。txn 可传入外部事务复用（禁止在外层事务内再开事务，会死锁）
   Future<int> permanentDeletePerson(String id, {DatabaseExecutor? txn}) =>
       _wrap('permanentDeletePerson', () async {
-    Future<int> run(DatabaseExecutor db) async {
-      await db.delete('movie_people', where: 'person_id = ?', whereArgs: [id]);
-      await db.delete('book_people', where: 'person_id = ?', whereArgs: [id]);
-      await db.delete('game_people', where: 'person_id = ?', whereArgs: [id]);
-      return await db.delete('people', where: 'id = ?', whereArgs: [id]);
-    }
-    if (txn != null) return run(txn);
-    final db = await _dbHelper.database;
-    // 事务内清理关联记录
-    return await db.transaction(run);
-  });
+        Future<int> run(DatabaseExecutor db) async {
+          await db
+              .delete('movie_people', where: 'person_id = ?', whereArgs: [id]);
+          await db
+              .delete('book_people', where: 'person_id = ?', whereArgs: [id]);
+          await db
+              .delete('game_people', where: 'person_id = ?', whereArgs: [id]);
+          return await db.delete('people', where: 'id = ?', whereArgs: [id]);
+        }
+
+        if (txn != null) return run(txn);
+        final db = await _dbHelper.database;
+        // 事务内清理关联记录
+        return await db.transaction(run);
+      });
 
   /// 合并同名人物：每个名字组保留信息最全的一条，迁移关联并去重，删除冗余。
   /// 返回被删除的冗余人物数量。
   Future<int> mergeDuplicatePeople() => _wrap('mergeDuplicatePeople', () async {
-    final db = await _dbHelper.database;
-    // 取所有人物（含已删除），按 name 分组
-    final maps = await db.query('people', orderBy: 'updated_at DESC');
-    final byName = <String, List<Map<String, Object?>>>{};
-    for (final m in maps) {
-      final name = (m['name'] as String?)?.trim() ?? '';
-      if (name.isEmpty) continue;
-      byName.putIfAbsent(name, () => []).add(m);
-    }
+        final db = await _dbHelper.database;
+        // 取所有人物（含已删除），按 name 分组
+        final maps = await db.query('people', orderBy: 'updated_at DESC');
+        final byName = <String, List<Map<String, Object?>>>{};
+        for (final m in maps) {
+          final name = (m['name'] as String?)?.trim() ?? '';
+          if (name.isEmpty) continue;
+          byName.putIfAbsent(name, () => []).add(m);
+        }
 
-    int removed = 0;
-    final now = DateTime.now().toUtc().toIso8601String();
+        int removed = 0;
+        final now = DateTime.now().toUtc().toIso8601String();
 
-    // 全部写操作包在一个事务里：异常中断时回滚，避免留下半合并状态
-    await db.transaction((txn) async {
-      for (final entry in byName.entries) {
-        final group = entry.value;
-        if (group.length < 2) continue;
+        // 全部写操作包在一个事务里：异常中断时回滚，避免留下半合并状态
+        await db.transaction((txn) async {
+          for (final entry in byName.entries) {
+            final group = entry.value;
+            if (group.length < 2) continue;
 
-        // 选保留者：优先未删除的、updated_at 最新的；信息更全的优先
-        group.sort((a, b) {
-          final aDel = (a['is_deleted'] as int?) == 1;
-          final bDel = (b['is_deleted'] as int?) == 1;
-          if (aDel != bDel) return aDel ? 1 : -1; // 未删除的排前
-          final aScore = _infoScore(a);
-          final bScore = _infoScore(b);
-          if (aScore != bScore) return bScore - aScore; // 信息多的排前
-          return 0;
+            // 选保留者：优先未删除的、updated_at 最新的；信息更全的优先
+            group.sort((a, b) {
+              final aDel = (a['is_deleted'] as int?) == 1;
+              final bDel = (b['is_deleted'] as int?) == 1;
+              if (aDel != bDel) return aDel ? 1 : -1; // 未删除的排前
+              final aScore = _infoScore(a);
+              final bScore = _infoScore(b);
+              if (aScore != bScore) return bScore - aScore; // 信息多的排前
+              return 0;
+            });
+            final keeperRow = group.first;
+            final keeperId = keeperRow['id'] as String;
+            final dupes = group.skip(1).toList();
+
+            // 合并字段到 keeper
+            final merged = Map<String, Object?>.from(keeperRow);
+            for (final dupe in dupes) {
+              _mergeFieldsInto(merged, dupe);
+            }
+            merged['updated_at'] = now;
+            await txn.update('people', merged,
+                where: 'id = ?', whereArgs: [keeperId]);
+
+            // 迁移关联并去重
+            for (final dupe in dupes) {
+              final dupeId = dupe['id'] as String;
+              await _migrateRelations(
+                  txn, dupeId, keeperId, 'movie_people', 'movie_id');
+              await _migrateRelations(
+                  txn, dupeId, keeperId, 'book_people', 'book_id');
+              await _migrateRelations(
+                  txn, dupeId, keeperId, 'game_people', 'game_id');
+              // 删除冗余人物
+              await txn.delete('people', where: 'id = ?', whereArgs: [dupeId]);
+              removed++;
+            }
+          }
         });
-        final keeperRow = group.first;
-        final keeperId = keeperRow['id'] as String;
-        final dupes = group.skip(1).toList();
-
-        // 合并字段到 keeper
-        final merged = Map<String, Object?>.from(keeperRow);
-        for (final dupe in dupes) {
-          _mergeFieldsInto(merged, dupe);
-        }
-        merged['updated_at'] = now;
-        await txn.update('people', merged, where: 'id = ?', whereArgs: [keeperId]);
-
-        // 迁移关联并去重
-        for (final dupe in dupes) {
-          final dupeId = dupe['id'] as String;
-          await _migrateRelations(txn, dupeId, keeperId, 'movie_people', 'movie_id');
-          await _migrateRelations(txn, dupeId, keeperId, 'book_people', 'book_id');
-          await _migrateRelations(txn, dupeId, keeperId, 'game_people', 'game_id');
-          // 删除冗余人物
-          await txn.delete('people', where: 'id = ?', whereArgs: [dupeId]);
-          removed++;
-        }
-      }
-    });
-    return removed;
-  });
+        return removed;
+      });
 
   // 信息完整度评分（非空字段越多分越高）
   int _infoScore(Map<String, Object?> row) {
@@ -230,7 +258,8 @@ class PersonDao {
   }
 
   // 把 dupe 的非空字段并进 merged（merged 已有的非空值不覆盖）
-  void _mergeFieldsInto(Map<String, Object?> merged, Map<String, Object?> dupe) {
+  void _mergeFieldsInto(
+      Map<String, Object?> merged, Map<String, Object?> dupe) {
     void mergeField(String key) {
       final cur = merged[key];
       final curEmpty = cur == null || (cur is String && cur.isEmpty);
@@ -238,6 +267,7 @@ class PersonDao {
       final dupEmpty = dup == null || (dup is String && dup.isEmpty);
       if (curEmpty && !dupEmpty) merged[key] = dup;
     }
+
     mergeField('photo_path');
     mergeField('summary');
     mergeField('gender');
@@ -245,8 +275,12 @@ class PersonDao {
     mergeField('birth_place');
 
     // 列表字段取并集
-    merged['alternate_names'] = _unionListJson(merged['alternate_names'], dupe['alternate_names']);
-    merged['occupation'] = _unionListJson(merged['occupation'], dupe['occupation']);
+    merged['alternate_names'] =
+        _unionListJson(merged['alternate_names'], dupe['alternate_names']);
+    merged['occupation'] =
+        _unionListJson(merged['occupation'], dupe['occupation']);
+    merged['photo_paths'] =
+        _unionListJson(merged['photo_paths'], dupe['photo_paths']);
   }
 
   String _unionListJson(Object? a, Object? b) {
@@ -310,13 +344,14 @@ class PersonDao {
   }
 
   // 获取所有人物名称（去重，供选择器使用）
-  Future<List<String>> getAllPersonNames() => _wrap('getAllPersonNames', () async {
-    final people = await getAllPeople();
-    final names = <String>{};
-    for (final p in people) {
-      names.add(p.name);
-      names.addAll(p.alternateNames);
-    }
-    return names.toList()..sort();
-  });
+  Future<List<String>> getAllPersonNames() =>
+      _wrap('getAllPersonNames', () async {
+        final people = await getAllPeople();
+        final names = <String>{};
+        for (final p in people) {
+          names.add(p.name);
+          names.addAll(p.alternateNames);
+        }
+        return names.toList()..sort();
+      });
 }

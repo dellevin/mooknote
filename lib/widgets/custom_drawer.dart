@@ -75,6 +75,21 @@ class CustomDrawer extends StatefulWidget {
 class _CustomDrawerState extends State<CustomDrawer> {
   String _version = '0.1.5';
 
+  /// 个人卡片背景图：仅当文件确实存在时保留该路径。
+  /// 路径可能因换机恢复/外部清理失效，直接交给 FileImage 会抛 PathNotFoundException
+  String? _validBgPath;
+
+  /// 校验背景图文件是否存在；失效则清掉 prefs 中的残留路径并回退默认背景
+  Future<void> _validateBgPath() async {
+    final bgPath = UserPrefs().profileBgImagePath;
+    final exists =
+        bgPath != null && bgPath.isNotEmpty && await File(bgPath).exists();
+    if (!exists && bgPath != null && bgPath.isNotEmpty) {
+      await UserPrefs().clearProfileBgImagePath();
+    }
+    if (mounted) setState(() => _validBgPath = exists ? bgPath : null);
+  }
+
   // 热力图缓存
   int _cachedMoviesHash = 0;
   int _cachedBooksHash = 0;
@@ -114,6 +129,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
   void initState() {
     super.initState();
     _loadVersionInfo();
+    _validateBgPath();
     // 抽屉可能以已打开状态被重建，此时也延迟构建重内容；
     // embedded（平板常驻侧边栏）始终可见，同样需要调度
     if (widget.isOpen || widget.embedded) _scheduleDefer();
@@ -281,7 +297,10 @@ class _CustomDrawerState extends State<CustomDrawer> {
         final gameCount =
             provider.cloudGameTotal ?? provider.games.where((g) => !g.isDeleted).length;
 
-        final bgImagePath = userPrefs.profileBgImagePath;
+        // 仅采用已校验存在的路径；prefs 路径变化（换图/清除）后重新校验前先回退默认背景
+        final storedBgPath = userPrefs.profileBgImagePath;
+        final bgImagePath =
+            storedBgPath != null && storedBgPath == _validBgPath ? storedBgPath : null;
         final bgColorIdx = userPrefs.profileBgGradient;
         final hasBgImage = bgImagePath != null && bgImagePath.isNotEmpty;
         final hasBgColor = !hasBgImage &&
@@ -600,6 +619,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
       final oldPath = UserPrefs().profileBgImagePath;
       await UserPrefs().setProfileBgImagePath(savedPath);
       await ImagePathHelper.deleteOwnedImage(oldPath, 'profile_bg');
+      _validBgPath = savedPath;
       provider.notifyUserInfoChanged();
       if (mounted) setState(() {});
     } catch (e) {

@@ -53,9 +53,7 @@ class _LanSyncPageState extends State<LanSyncPage> {
             const SizedBox(height: 8),
             _buildLocalDevice(colors),
             const SizedBox(height: 24),
-            _buildSectionTitle(colors, '局域网设备'.tr),
-            const SizedBox(height: 8),
-            _buildManualAddButton(colors),
+            _buildDeviceSectionHeader(colors),
             const SizedBox(height: 8),
             if (_service.peers.isEmpty)
               _buildEmptyState(colors)
@@ -157,6 +155,37 @@ class _LanSyncPageState extends State<LanSyncPage> {
     );
   }
 
+  Widget _buildDeviceSectionHeader(ColorScheme colors) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '局域网设备'.tr,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface.withValues(alpha: 0.5),
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: _service.running ? _showManualAddDialog : null,
+            icon: const Icon(Icons.add_link_outlined, size: 16),
+            label: Text('手动添加设备'.tr),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              foregroundColor: colors.onSurface.withValues(alpha: 0.62),
+              textStyle: const TextStyle(fontSize: 11.5),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildLocalDevice(ColorScheme colors) {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -191,31 +220,38 @@ class _LanSyncPageState extends State<LanSyncPage> {
               ],
             ),
           ),
-          Text(
-            '多设备同步已开启'.tr,
-            style: TextStyle(
-              fontSize: 11.5,
-              color: colors.onSurface.withValues(alpha: 0.5),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: _service.running
+                        ? colors.primary
+                        : colors.onSurface.withValues(alpha: 0.3),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _service.running ? '可被发现'.tr : '未运行'.tr,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: colors.onSurface.withValues(alpha: 0.58),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildManualAddButton(ColorScheme colors) {
-    return OutlinedButton.icon(
-      onPressed: _service.running ? _showManualAddDialog : null,
-      icon: const Icon(Icons.add_link_outlined, size: 18),
-      label: Text('手动添加设备'.tr),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(44),
-        foregroundColor: colors.onSurface.withValues(alpha: 0.72),
-        side: BorderSide(
-          color: colors.outlineVariant.withValues(alpha: 0.55),
-          width: 0.5,
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }

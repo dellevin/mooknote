@@ -89,6 +89,17 @@ class LanSyncService extends ChangeNotifier {
   static const _enabledKey = 'lan_sync_enabled';
   static const _tokensKey = 'lan_sync_peer_tokens';
   static const _baselinesKey = 'lan_sync_baselines';
+  static const _deviceNameKey = 'lan_sync_device_name';
+  static const _deviceNamePrefixes = [
+    '青岚',
+    '星河',
+    '松风',
+    '云雀',
+    '月白',
+    '海盐',
+    '暖橙',
+    '雨燕',
+  ];
 
   final Map<String, LanPeer> _peers = {};
   final Map<String, String> _peerTokens = {};
@@ -149,9 +160,14 @@ class LanSyncService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _enabled = prefs.getBool(_enabledKey) ?? false;
     _deviceId = await SyncIdentity.clientId();
-    _deviceName = Platform.localHostname.trim().isEmpty
-        ? '${Platform.operatingSystem} 设备'
-        : Platform.localHostname.trim();
+    _deviceName = prefs.getString(_deviceNameKey) ?? '';
+    if (_deviceName.isEmpty) {
+      final random = Random.secure();
+      final prefix =
+          _deviceNamePrefixes[random.nextInt(_deviceNamePrefixes.length)];
+      _deviceName = '$prefix ${1000 + random.nextInt(9000)}';
+      await prefs.setString(_deviceNameKey, _deviceName);
+    }
     _peerTokens
       ..clear()
       ..addAll(_decodeStringMap(prefs.getString(_tokensKey)));

@@ -9,6 +9,7 @@ import '../../providers/app_provider.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_overlay.dart';
+import '../../widgets/edit_sheets.dart';
 import '../../widgets/image_grid_editor.dart';
 import '../../widgets/app_back_button.dart';
 import '../book/book_detail_page.dart';
@@ -66,6 +67,7 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
 
   bool _isSearching = false;
   String _keyword = '';
+  DateTimeRange? _dateRange;
   final TextEditingController _searchCtrl = TextEditingController();
 
   @override
@@ -75,17 +77,20 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
   }
 
   List<_ReviewItem> get _filteredItems {
-    if (_keyword.isEmpty) return _items;
     final kw = _keyword.toLowerCase();
-    return _items
-        .where((it) =>
-            it.workTitle.toLowerCase().contains(kw) ||
-            it.content.toLowerCase().contains(kw) ||
-            it.reviewer.toLowerCase().contains(kw) ||
-            it.source.toLowerCase().contains(kw) ||
-            it.chapter.toLowerCase().contains(kw) ||
-            it.comment.toLowerCase().contains(kw))
-        .toList();
+    return _items.where((it) {
+      final matchesKeyword = kw.isEmpty ||
+          it.workTitle.toLowerCase().contains(kw) ||
+          it.content.toLowerCase().contains(kw) ||
+          it.reviewer.toLowerCase().contains(kw) ||
+          it.source.toLowerCase().contains(kw) ||
+          it.chapter.toLowerCase().contains(kw) ||
+          it.comment.toLowerCase().contains(kw);
+      if (!matchesKeyword || _dateRange == null) return matchesKeyword;
+
+      final date = DateTime(it.date.year, it.date.month, it.date.day);
+      return !date.isBefore(_dateRange!.start) && !date.isAfter(_dateRange!.end);
+    }).toList();
   }
 
   String get _title => switch (widget.kind) {
@@ -201,6 +206,152 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
         _loadError = true;
       });
     }
+  }
+
+  Future<void> _pickDateRange() async {
+    var start = _dateRange?.start;
+    var end = _dateRange?.end;
+    final colors = Theme.of(context).colorScheme;
+    final result = await appModalBottomSheet<Map<String, DateTime>>(
+      context: context,
+      backgroundColor: colors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          Widget dateRow(String label, DateTime? date, VoidCallback onTap, VoidCallback onClear) {
+            return ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+              title: Text(label,
+                  style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6))),
+              subtitle: Text(
+                date == null ? '点击选择'.tr : _formatDate(date),
+                style: TextStyle(
+                  fontSize: 15,
+                  color: date == null ? colors.onSurface.withValues(alpha: 0.3) : colors.onSurface,
+                ),
+              ),
+              trailing: date == null
+                  ? Icon(Icons.chevron_right, color: colors.onSurface.withValues(alpha: 0.3))
+                  : IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      color: colors.onSurface.withValues(alpha: 0.4),
+                      tooltip: '清除'.tr,
+                      onPressed: onClear,
+                    ),
+              onTap: onTap,
+            );
+          }
+
+          return SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 12, bottom: 4),
+                    decoration: BoxDecoration(
+                      color: colors.onSurface.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 8, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text('筛选日期'.tr,
+                            style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface)),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          if (start == null || end == null) {
+                            ToastUtil.show(sheetContext, '请选择开始和结束日期'.tr);
+                            return;
+                          }
+                          Navigator.pop(sheetContext, {'start': start!, 'end': end!});
+                        },
+                        child: Text('确定'.tr,
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: colors.primary)),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      dateRow('开始日期'.tr, start, () async {
+                        final picked = await showDatePickerSheet(
+                          context: sheetContext,
+                          title: '开始日期'.tr,
+                          initial: start,
+                          firstDate: DateTime(1900),
+                          lastDate: end ?? DateTime(2100, 12, 31),
+                        );
+                        if (picked != null) setSheetState(() => start = picked);
+                      }, () => setSheetState(() => start = null)),
+                      Divider(
+                        height: 0.5,
+                        thickness: 0.5,
+                        indent: 20,
+                        color: colors.outlineVariant.withValues(alpha: 0.3),
+                      ),
+                      dateRow('结束日期'.tr, end, () async {
+                        final picked = await showDatePickerSheet(
+                          context: sheetContext,
+                          title: '结束日期'.tr,
+                          initial: end,
+                          firstDate: start ?? DateTime(1900),
+                          lastDate: DateTime(2100, 12, 31),
+                        );
+                        if (picked != null) setSheetState(() => end = picked);
+                      }, () => setSheetState(() => end = null)),
+                    ],
+                  ),
+                ),
+                if (start != null || end != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                        label: Text('清除筛选'.tr),
+                        onPressed: () => Navigator.pop(sheetContext, <String, DateTime>{}),
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox(height: 12),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _dateRange = result.isEmpty
+          ? null
+          : DateTimeRange(start: result['start']!, end: result['end']!);
+    });
   }
 
   Future<void> _showLayoutSheet() async {
@@ -413,7 +564,14 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
                     onPressed: () => setState(() => _isSearching = true),
                   ),
           ),
-          // 搜索展开时隐藏布局按钮，避免窄屏溢出
+          // 搜索展开时隐藏筛选和布局按钮，避免窄屏溢出
+          if (!_isSearching && widget.kind != ReviewBrowseKind.bookExcerpt)
+            IconButton(
+              icon: Icon(_dateRange == null ? Icons.date_range_outlined : Icons.date_range),
+              color: _dateRange == null ? null : colors.primary,
+              tooltip: '筛选日期'.tr,
+              onPressed: _pickDateRange,
+            ),
           if (!_isSearching)
             IconButton(
               icon: const Icon(Icons.more_vert),
@@ -481,7 +639,7 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
           ),
           const SizedBox(height: 20),
           Text(
-            _keyword.isNotEmpty ? '未找到匹配的内容'.tr : _emptyText,
+            _keyword.isNotEmpty || _dateRange != null ? '未找到匹配的内容'.tr : _emptyText,
             style: TextStyle(fontSize: 16, color: colors.onSurface.withValues(alpha: 0.4)),
           ),
         ],

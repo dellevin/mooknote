@@ -210,4 +210,10 @@ const Map<String, String> enBook = {
   // 离开确认
   '未保存': 'Unsaved',
   '当前内容未保存，确定要离开吗？': 'Content unsaved. Leave anyway?',
+
+  // 同名检测
+  '检测到同名书籍': 'Duplicate book name',
+  '已存在同名书籍「{title}」，仍要新增吗？':
+      'A book named "{title}" already exists. Add it anyway?',
+  '继续新增': 'Add anyway',
 };

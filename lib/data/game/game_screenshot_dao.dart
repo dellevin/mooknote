@@ -51,6 +51,7 @@ class GameScreenshotDao {
       return await txn.insert('game_screenshots', {
         ...screenshot.toJson(),
         'sort_order': next,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
     });
   });
@@ -58,11 +59,12 @@ class GameScreenshotDao {
   /// 按给定 id 顺序重排（列表索引即新的 sort_order）
   Future<void> reorderScreenshots(List<String> orderedIds) => _wrap('reorderScreenshots', () async {
     final db = await _dbHelper.database;
+    final now = DateTime.now().toUtc().toIso8601String();
     await db.transaction((txn) async {
       for (var i = 0; i < orderedIds.length; i++) {
         await txn.update(
           'game_screenshots',
-          {'sort_order': i},
+          {'sort_order': i, 'updated_at': now},
           where: 'id = ?',
           whereArgs: [orderedIds[i]],
         );

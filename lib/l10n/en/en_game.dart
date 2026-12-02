@@ -185,6 +185,12 @@ const Map<String, String> enGame = {
   '未保存': 'Unsaved',
   '当前内容未保存，确定要离开吗？': 'You have unsaved changes. Leave anyway?',
 
+  // ─── 同名检测 ───
+  '检测到同名游戏': 'Duplicate game name',
+  '已存在同名游戏「{title}」，仍要新增吗？':
+      'A game named "{title}" already exists. Add it anyway?',
+  '继续新增': 'Add anyway',
+
   // ─── 分享海报 ───
   '分享海报': 'Share Poster',
   '海报': 'Poster',

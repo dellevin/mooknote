@@ -37,6 +37,7 @@ class _PersonFormPageState extends State<PersonFormPage> {
   final _summaryCtrl = TextEditingController();
   final _birthPlaceCtrl = TextEditingController();
   final ImagePicker _picker = ImagePicker();
+  late final String _personId;
 
   String? _gender;
   DateTime? _birthDate;
@@ -44,6 +45,7 @@ class _PersonFormPageState extends State<PersonFormPage> {
   List<String> _alternateNames = [];
   List<String> _occupation = [];
   String? _photoPath;
+  List<String> _photoPaths = [];
   bool _isDownloading = false;
 
   static const _genderOptions = [
@@ -53,13 +55,22 @@ class _PersonFormPageState extends State<PersonFormPage> {
   ];
 
   static const _occupationOptions = [
-    '导演', '编剧', '演员', '制片人', '摄影师',
-    '作者', '译者', '开发者', '配音', '其他',
+    '导演',
+    '编剧',
+    '演员',
+    '制片人',
+    '摄影师',
+    '作者',
+    '译者',
+    '开发者',
+    '配音',
+    '其他',
   ];
 
   @override
   void initState() {
     super.initState();
+    _personId = widget.person?.id ?? const Uuid().v4();
     if (widget.person != null) {
       final p = widget.person!;
       _nameCtrl.text = p.name;
@@ -71,6 +82,7 @@ class _PersonFormPageState extends State<PersonFormPage> {
       _alternateNames = List.from(p.alternateNames);
       _occupation = List.from(p.occupation);
       _photoPath = p.photoPath;
+      _photoPaths = List.from(p.photoPaths);
     }
   }
 
@@ -107,7 +119,8 @@ class _PersonFormPageState extends State<PersonFormPage> {
               onPressed: _save,
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
               ),
               child: Text('保存'.tr),
             ),
@@ -124,9 +137,13 @@ class _PersonFormPageState extends State<PersonFormPage> {
                 children: [
                   _buildPhotoPicker(colors),
                   const SizedBox(width: 16),
-                  Expanded(child: _buildField('名称', _nameCtrl, hint: '人物名称', required: true)),
+                  Expanded(
+                      child: _buildField('名称', _nameCtrl,
+                          hint: '人物名称', required: true)),
                 ],
               ),
+              const SizedBox(height: 12),
+              _buildPhotoGallery(colors),
               const SizedBox(height: 16),
 
               // 性别 + 出生日期（一行两列）
@@ -135,7 +152,10 @@ class _PersonFormPageState extends State<PersonFormPage> {
                 children: [
                   Expanded(child: _buildGenderField(colors)),
                   const SizedBox(width: 12),
-                  Expanded(child: _buildDateField('出生日期', _birthDate, (d) => setState(() => _birthDate = d), colors, clearable: true)),
+                  Expanded(
+                      child: _buildDateField('出生日期', _birthDate,
+                          (d) => setState(() => _birthDate = d), colors,
+                          clearable: true)),
                 ],
               ),
               const SizedBox(height: 16),
@@ -144,10 +164,15 @@ class _PersonFormPageState extends State<PersonFormPage> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: _buildField('出生地', _birthPlaceCtrl, hint: '如：北京',
-                    onChanged: (v) => _birthPlace = v.isEmpty ? null : v)),
+                  Expanded(
+                      child: _buildField('出生地', _birthPlaceCtrl,
+                          hint: '如：北京',
+                          onChanged: (v) =>
+                              _birthPlace = v.isEmpty ? null : v)),
                   const SizedBox(width: 12),
-                  Expanded(child: _buildChipField('职业', _occupation, colors, onTap: () async {
+                  Expanded(
+                      child: _buildChipField('职业', _occupation, colors,
+                          onTap: () async {
                     final result = await GenreSelectorPage.show(
                       context: context,
                       title: '选择职业'.tr,
@@ -180,13 +205,18 @@ class _PersonFormPageState extends State<PersonFormPage> {
                 controller: _summaryCtrl,
                 minLines: 5,
                 maxLines: null,
-                style: TextStyle(fontSize: 14, color: colors.onSurface, height: 1.6),
+                style: TextStyle(
+                    fontSize: 14, color: colors.onSurface, height: 1.6),
                 decoration: InputDecoration(
                   hintText: '写下人物简介...'.tr,
-                  hintStyle: TextStyle(color: colors.onSurface.withValues(alpha: 0.25)),
+                  hintStyle: TextStyle(
+                      color: colors.onSurface.withValues(alpha: 0.25)),
                   filled: true,
-                  fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.5),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                  fillColor:
+                      colors.surfaceContainerHighest.withValues(alpha: 0.5),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide.none),
                   contentPadding: const EdgeInsets.all(12),
                 ),
               ),
@@ -218,16 +248,91 @@ class _PersonFormPageState extends State<PersonFormPage> {
             if (hasPhoto)
               FadeInLocalImage(path: _photoPath, fit: BoxFit.cover)
             else
-              Icon(Icons.person_add_outlined, size: 26, color: colors.onSurface.withValues(alpha: 0.25)),
+              Icon(Icons.person_add_outlined,
+                  size: 26, color: colors.onSurface.withValues(alpha: 0.25)),
             if (_isDownloading)
               Container(
                 color: Colors.black.withValues(alpha: 0.4),
-                child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                child: const CircularProgressIndicator(
+                    strokeWidth: 2, color: Colors.white),
               ),
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildPhotoGallery(ColorScheme colors) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            _buildSectionLabel('人物海报', colors),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: _showPosterOptions,
+              icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
+              label: Text('添加海报'.tr),
+            ),
+          ],
+        ),
+        if (_photoPaths.isEmpty)
+          Text('海报保留原图，不进行头像裁剪'.tr,
+              style: TextStyle(
+                  fontSize: 12,
+                  color: colors.onSurface.withValues(alpha: 0.35)))
+        else
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: _photoPaths.map((path) {
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: colors.outline.withValues(alpha: 0.35)),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: FadeInLocalImage(path: path, fit: BoxFit.cover),
+                  ),
+                  Positioned(
+                    right: -6,
+                    top: -6,
+                    child: GestureDetector(
+                      onTap: () => _removePoster(path),
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                            color: colors.error, shape: BoxShape.circle),
+                        child:
+                            Icon(Icons.close, size: 13, color: colors.onError),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }).toList(),
+          ),
+      ],
+    );
+  }
+
+  void _addPoster(String path) {
+    setState(() {
+      _photoPaths.remove(path);
+      _photoPaths.add(path);
+    });
+  }
+
+  void _removePoster(String path) {
+    setState(() => _photoPaths.remove(path));
   }
 
   /// 性别选择（紧凑 chips，供一行两列布局使用）
@@ -244,9 +349,12 @@ class _PersonFormPageState extends State<PersonFormPage> {
             return GestureDetector(
               onTap: () => setState(() => _gender = selected ? null : opt.$2),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: selected ? colors.primary : colors.surfaceContainerHighest,
+                  color: selected
+                      ? colors.primary
+                      : colors.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -254,7 +362,9 @@ class _PersonFormPageState extends State<PersonFormPage> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: selected ? FontWeight.w500 : FontWeight.normal,
-                    color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.5),
+                    color: selected
+                        ? colors.onPrimary
+                        : colors.onSurface.withValues(alpha: 0.5),
                   ),
                 ),
               ),
@@ -270,42 +380,130 @@ class _PersonFormPageState extends State<PersonFormPage> {
     appModalBottomSheet(
       context: context,
       backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: colors.outline, borderRadius: BorderRadius.circular(2))),
+              Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                      color: colors.outline,
+                      borderRadius: BorderRadius.circular(2))),
               const SizedBox(height: 20),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Align(alignment: Alignment.centerLeft,
-                  child: Text('添加图片'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface))),
+                child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('添加图片'.tr,
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface))),
               ),
               const SizedBox(height: 16),
               ListTile(
-                leading: Icon(Icons.photo_library_outlined, color: colors.onSurface.withValues(alpha: 0.6)),
-                title: Text('从相册选择'.tr, style: TextStyle(color: colors.onSurface)),
-                onTap: () { Navigator.pop(ctx); _pickPhoto(); },
+                leading: Icon(Icons.photo_library_outlined,
+                    color: colors.onSurface.withValues(alpha: 0.6)),
+                title:
+                    Text('从相册选择'.tr, style: TextStyle(color: colors.onSurface)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickPhoto();
+                },
               ),
               ListTile(
-                leading: Icon(Icons.link_outlined, color: colors.onSurface.withValues(alpha: 0.6)),
-                title: Text('网络链接'.tr, style: TextStyle(color: colors.onSurface)),
-                onTap: () { Navigator.pop(ctx); _pickPhotoFromUrl(); },
+                leading: Icon(Icons.link_outlined,
+                    color: colors.onSurface.withValues(alpha: 0.6)),
+                title:
+                    Text('网络链接'.tr, style: TextStyle(color: colors.onSurface)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickPhotoFromUrl();
+                },
               ),
               if (_photoPath != null && _photoPath!.isNotEmpty)
                 ListTile(
                   leading: Icon(Icons.delete_outline, color: colors.error),
                   title: Text('移除图片'.tr, style: TextStyle(color: colors.error)),
-                  onTap: () { Navigator.pop(ctx); setState(() => _photoPath = null); },
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() => _photoPath = null);
+                  },
                 ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  void _showPosterOptions() {
+    final colors = Theme.of(context).colorScheme;
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            ListTile(
+              title: Text('添加人物海报'.tr),
+              subtitle: Text('保留原图，不进行头像裁剪'.tr),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text('从相册选择'.tr),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickPoster();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.link_outlined),
+              title: Text('网络链接'.tr),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickPhotoFromUrl(asPoster: true);
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickPoster() async {
+    try {
+      final picked = await _picker.pickImage(source: ImageSource.gallery);
+      if (picked == null) return;
+      final source = File(picked.path);
+      final ext = p.extension(picked.path).toLowerCase();
+      final fileName =
+          'poster_${DateTime.now().millisecondsSinceEpoch}${ext.isEmpty ? '.jpg' : ext}';
+      if (UserPrefs().cloudMovieMode) {
+        final url = await CloudImageUpload.persist(
+            logicalPath: 'people/$_personId/$fileName',
+            localAbsPath: source.path);
+        if (mounted) _addPoster(url);
+        return;
+      }
+      final targetPath = await ImagePathHelper.instance
+          .getPersonPhotoPath(_personId, fileName);
+      await ImagePathHelper.instance.ensureDirExists(p.dirname(targetPath));
+      await source.copy(targetPath);
+      if (mounted) _addPoster(targetPath);
+    } catch (e) {
+      if (mounted) ToastUtil.show(context, '选择图片失败: {e}'.trf({'e': e}));
+    }
   }
 
   Future<void> _pickPhoto() async {
@@ -327,18 +525,18 @@ class _PersonFormPageState extends State<PersonFormPage> {
       );
       if (cropped == null) return;
       final fileName = 'photo_${DateTime.now().millisecondsSinceEpoch}.png';
-      final personId = widget.person?.id ?? const Uuid().v4();
       if (UserPrefs().cloudMovieMode) {
         // 云模式：裁剪结果先落临时文件，再传 OSS，行里只存网络 URL
         final tempFile = File('${Directory.systemTemp.path}/$fileName');
         await tempFile.writeAsBytes(cropped);
         final url = await CloudImageUpload.persist(
-            logicalPath: 'people/$personId/$fileName', localAbsPath: tempFile.path);
+            logicalPath: 'people/$_personId/$fileName',
+            localAbsPath: tempFile.path);
         if (mounted) setState(() => _photoPath = url);
         return;
       }
-      final targetPath =
-          await ImagePathHelper.instance.getPersonPhotoPath(personId, fileName);
+      final targetPath = await ImagePathHelper.instance
+          .getPersonPhotoPath(_personId, fileName);
       await ImagePathHelper.instance.ensureDirExists(p.dirname(targetPath));
       await File(targetPath).writeAsBytes(cropped);
       if (mounted) setState(() => _photoPath = targetPath);
@@ -347,85 +545,131 @@ class _PersonFormPageState extends State<PersonFormPage> {
     }
   }
 
-  Future<void> _pickPhotoFromUrl() async {
+  Future<void> _pickPhotoFromUrl({bool asPoster = false}) async {
     String? url;
-    final confirmed = await appDialog<bool>(context: context, builder: (ctx) {
-      final urlCtrl = TextEditingController();
-      final colors = Theme.of(ctx).colorScheme;
-      return AlertDialog(
-        backgroundColor: colors.surface, elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('添加网络图片'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('请输入图片链接地址'.tr, style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6))),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlCtrl,
-              keyboardType: TextInputType.url,
-              style: TextStyle(fontSize: 14, color: colors.onSurface),
-              decoration: InputDecoration(
-                hintText: 'https://example.com/image.jpg',
-                hintStyle: TextStyle(color: colors.onSurface.withValues(alpha: 0.25)),
-                filled: true, fillColor: colors.surfaceContainerHigh,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-              ),
+    final confirmed = await appDialog<bool>(
+        context: context,
+        builder: (ctx) {
+          final urlCtrl = TextEditingController();
+          final colors = Theme.of(ctx).colorScheme;
+          return AlertDialog(
+            backgroundColor: colors.surface,
+            elevation: 0,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            title: Text('添加网络图片'.tr,
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('请输入图片链接地址'.tr,
+                    style: TextStyle(
+                        fontSize: 14,
+                        color: colors.onSurface.withValues(alpha: 0.6))),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: urlCtrl,
+                  keyboardType: TextInputType.url,
+                  style: TextStyle(fontSize: 14, color: colors.onSurface),
+                  decoration: InputDecoration(
+                    hintText: 'https://example.com/image.jpg',
+                    hintStyle: TextStyle(
+                        color: colors.onSurface.withValues(alpha: 0.25)),
+                    filled: true,
+                    fillColor: colors.surfaceContainerHigh,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6)))),
-          ElevatedButton(
-            onPressed: () { url = urlCtrl.text.trim(); Navigator.pop(ctx, true); },
-            style: ElevatedButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
-            child: Text('确定'.tr),
-          ),
-        ],
-      );
-    });
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text('取消'.tr,
+                      style: TextStyle(
+                          color: colors.onSurface.withValues(alpha: 0.6)))),
+              ElevatedButton(
+                onPressed: () {
+                  url = urlCtrl.text.trim();
+                  Navigator.pop(ctx, true);
+                },
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 8)),
+                child: Text('确定'.tr),
+              ),
+            ],
+          );
+        });
     if (confirmed != true || url == null || url!.isEmpty) return;
-    await _downloadPhotoFromUrl(url!);
+    await _downloadPhotoFromUrl(url!, asPoster: asPoster);
   }
 
-  Future<void> _downloadPhotoFromUrl(String url) async {
+  Future<void> _downloadPhotoFromUrl(String url,
+      {bool asPoster = false}) async {
     setState(() => _isDownloading = true);
     try {
       final response = await http.get(
         Uri.parse(url),
         headers: {
-          'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+          'User-Agent':
+              'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+          'Accept':
+              'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
           'Referer': Uri.parse(url).replace(path: '/').toString(),
         },
       ).timeout(const Duration(seconds: 15));
 
-      if (response.statusCode != 200) throw Exception('下载失败: HTTP {code}'.trf({'code': response.statusCode}));
+      if (response.statusCode != 200) {
+        throw Exception('下载失败: HTTP {code}'.trf({'code': response.statusCode}));
+      }
 
       final contentType = response.headers['content-type'];
-      if (contentType != null && !contentType.startsWith('image/')) throw Exception('链接返回的不是图片');
+      if (contentType != null && !contentType.startsWith('image/')) {
+        throw Exception('链接返回的不是图片');
+      }
       if (response.bodyBytes.length > 10 * 1024 * 1024) throw Exception('图片太大');
 
-      final fileName = 'photo_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final personId = widget.person?.id ?? const Uuid().v4();
+      final fileName =
+          '${asPoster ? 'poster' : 'photo'}_${DateTime.now().millisecondsSinceEpoch}.jpg';
       if (UserPrefs().cloudMovieMode) {
         final tempFile = File('${Directory.systemTemp.path}/$fileName');
         await tempFile.writeAsBytes(response.bodyBytes);
         final url = await CloudImageUpload.persist(
-            logicalPath: 'people/$personId/$fileName', localAbsPath: tempFile.path);
+            logicalPath: 'people/$_personId/$fileName',
+            localAbsPath: tempFile.path);
         if (!mounted) return;
-        setState(() => _photoPath = url);
+        if (asPoster) {
+          _addPoster(url);
+        } else {
+          setState(() => _photoPath = url);
+        }
         return;
       }
-      final targetPath = await ImagePathHelper.instance.getPersonPhotoPath(personId, fileName);
+      final targetPath = await ImagePathHelper.instance
+          .getPersonPhotoPath(_personId, fileName);
       await ImagePathHelper.instance.ensureDirExists(p.dirname(targetPath));
       await File(targetPath).writeAsBytes(response.bodyBytes);
 
       if (!mounted) return;
-      setState(() => _photoPath = targetPath);
+      if (asPoster) {
+        _addPoster(targetPath);
+      } else {
+        setState(() => _photoPath = targetPath);
+      }
     } catch (e) {
       debugPrint('头像下载失败: $e');
       if (mounted) ToastUtil.show(context, '下载失败: {e}'.trf({'e': e}));
@@ -435,26 +679,43 @@ class _PersonFormPageState extends State<PersonFormPage> {
   }
 
   Widget _buildSectionLabel(String label, ColorScheme colors) {
-    return Text(label.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4)));
+    return Text(label.tr,
+        style: TextStyle(
+            fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4)));
   }
 
-  Widget _buildField(String label, TextEditingController ctrl, {String hint = '', bool required = false, ValueChanged<String>? onChanged}) {
+  Widget _buildField(String label, TextEditingController ctrl,
+      {String hint = '',
+      bool required = false,
+      ValueChanged<String>? onChanged}) {
     final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(required ? '${label.tr} *' : label.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
+        Text(required ? '${label.tr} *' : label.tr,
+            style: TextStyle(
+                fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
         const SizedBox(height: 6),
         TextFormField(
           controller: ctrl,
           style: TextStyle(fontSize: 14, color: colors.onSurface),
-          validator: required ? (v) => (v == null || v.trim().isEmpty) ? '请输入{label}'.trf({'label': label.tr}) : null : null,
+          validator: required
+              ? (v) => (v == null || v.trim().isEmpty)
+                  ? '请输入{label}'.trf({'label': label.tr})
+                  : null
+              : null,
           onChanged: onChanged,
           decoration: InputDecoration(
-            hintText: hint.tr, hintStyle: TextStyle(color: colors.onSurface.withValues(alpha: 0.25)),
-            filled: true, fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.5),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            hintText: hint.tr,
+            hintStyle:
+                TextStyle(color: colors.onSurface.withValues(alpha: 0.25)),
+            filled: true,
+            fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.5),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide.none),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             isDense: true,
           ),
         ),
@@ -462,18 +723,24 @@ class _PersonFormPageState extends State<PersonFormPage> {
     );
   }
 
-  Widget _buildDateField(String label, DateTime? date, ValueChanged<DateTime?> onChanged, ColorScheme colors, {bool clearable = false}) {
+  Widget _buildDateField(String label, DateTime? date,
+      ValueChanged<DateTime?> onChanged, ColorScheme colors,
+      {bool clearable = false}) {
     final hasDate = date != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
+        Text(label.tr,
+            style: TextStyle(
+                fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
         const SizedBox(height: 6),
         GestureDetector(
           onTap: () async {
             final picked = await showDatePicker(
-              context: context, initialDate: date ?? DateTime.now(),
-              firstDate: DateTime(1800), lastDate: DateTime.now(),
+              context: context,
+              initialDate: date ?? DateTime.now(),
+              firstDate: DateTime(1800),
+              lastDate: DateTime.now(),
             );
             if (picked != null) onChanged(picked);
           },
@@ -486,17 +753,26 @@ class _PersonFormPageState extends State<PersonFormPage> {
             ),
             child: Row(
               children: [
-                Icon(Icons.calendar_today_outlined, size: 14, color: colors.onSurface.withValues(alpha: 0.4)),
+                Icon(Icons.calendar_today_outlined,
+                    size: 14, color: colors.onSurface.withValues(alpha: 0.4)),
                 const SizedBox(width: 8),
                 Text(
-                  hasDate ? '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}' : '选择日期'.tr,
-                  style: TextStyle(fontSize: 14, color: hasDate ? colors.onSurface : colors.onSurface.withValues(alpha: 0.25)),
+                  hasDate
+                      ? '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}'
+                      : '选择日期'.tr,
+                  style: TextStyle(
+                      fontSize: 14,
+                      color: hasDate
+                          ? colors.onSurface
+                          : colors.onSurface.withValues(alpha: 0.25)),
                 ),
                 const Spacer(),
                 if (clearable && hasDate)
                   GestureDetector(
                     onTap: () => onChanged(null),
-                    child: Icon(Icons.close, size: 14, color: colors.onSurface.withValues(alpha: 0.3)),
+                    child: Icon(Icons.close,
+                        size: 14,
+                        color: colors.onSurface.withValues(alpha: 0.3)),
                   ),
               ],
             ),
@@ -506,11 +782,14 @@ class _PersonFormPageState extends State<PersonFormPage> {
     );
   }
 
-  Widget _buildChipField(String label, List<String> chips, ColorScheme colors, {required VoidCallback onTap}) {
+  Widget _buildChipField(String label, List<String> chips, ColorScheme colors,
+      {required VoidCallback onTap}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
+        Text(label.tr,
+            style: TextStyle(
+                fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
         const SizedBox(height: 6),
         GestureDetector(
           onTap: onTap,
@@ -523,15 +802,26 @@ class _PersonFormPageState extends State<PersonFormPage> {
             ),
             child: chips.isEmpty
                 ? Text('点击选择{label}'.trf({'label': label.tr}),
-                    style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.25)),
-                    maxLines: 1, overflow: TextOverflow.ellipsis)
+                    style: TextStyle(
+                        fontSize: 14,
+                        color: colors.onSurface.withValues(alpha: 0.25)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis)
                 : Wrap(
-                    spacing: 4, runSpacing: 4,
-                    children: chips.map((c) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(4)),
-                      child: Text(c.tr, style: TextStyle(fontSize: 12, color: colors.onSurface)),
-                    )).toList(),
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: chips
+                        .map((c) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                  color: colors.surface,
+                                  borderRadius: BorderRadius.circular(4)),
+                              child: Text(c.tr,
+                                  style: TextStyle(
+                                      fontSize: 12, color: colors.onSurface)),
+                            ))
+                        .toList(),
                   ),
           ),
         ),
@@ -544,7 +834,9 @@ class _PersonFormPageState extends State<PersonFormPage> {
     if (_nameCtrl.text.trim().isNotEmpty) return true;
     if (_summaryCtrl.text.trim().isNotEmpty) return true;
     if (_photoPath != null) return true;
-    if (_gender != null || _birthDate != null || _birthPlace != null) return true;
+    if (_gender != null || _birthDate != null || _birthPlace != null) {
+      return true;
+    }
     if (_alternateNames.isNotEmpty || _occupation.isNotEmpty) return true;
     return false;
   }
@@ -555,17 +847,35 @@ class _PersonFormPageState extends State<PersonFormPage> {
     final result = await appDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface, elevation: 0,
+        backgroundColor: colors.surface,
+        elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('未保存'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        title: Text('未保存'.tr,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
         content: Text('当前内容未保存，确定要离开吗？'.tr,
-          style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.5)),
+            style: TextStyle(
+                fontSize: 14,
+                color: colors.onSurface.withValues(alpha: 0.6),
+                height: 1.5)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6)))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('取消'.tr,
+                  style: TextStyle(
+                      color: colors.onSurface.withValues(alpha: 0.6)))),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: colors.error, foregroundColor: colors.onError, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
             child: Text('离开'.tr),
           ),
         ],
@@ -583,22 +893,19 @@ class _PersonFormPageState extends State<PersonFormPage> {
 
       if (widget.person == null) {
         // 新建
-        final newId = const Uuid().v4();
-        String? finalPhotoPath;
-        if (_photoPath != null && _photoPath!.isNotEmpty) {
-          finalPhotoPath = await _movePhotoToNewId(_photoPath!, newId);
-        }
-
         final person = Person(
-          id: newId,
+          id: _personId,
           name: _nameCtrl.text.trim(),
           gender: _gender,
           birthDate: _birthDate,
           birthPlace: _birthPlace,
           alternateNames: _alternateNames,
           occupation: _occupation,
-          summary: _summaryCtrl.text.trim().isEmpty ? null : _summaryCtrl.text.trim(),
-          photoPath: finalPhotoPath,
+          summary: _summaryCtrl.text.trim().isEmpty
+              ? null
+              : _summaryCtrl.text.trim(),
+          photoPath: _photoPath,
+          photoPaths: _photoPaths,
           createdAt: now,
           updatedAt: now,
         );
@@ -612,8 +919,11 @@ class _PersonFormPageState extends State<PersonFormPage> {
           birthPlace: _birthPlace,
           alternateNames: _alternateNames,
           occupation: _occupation,
-          summary: _summaryCtrl.text.trim().isEmpty ? null : _summaryCtrl.text.trim(),
+          summary: _summaryCtrl.text.trim().isEmpty
+              ? null
+              : _summaryCtrl.text.trim(),
           photoPath: _photoPath,
+          photoPaths: _photoPaths,
           updatedAt: now,
         );
         await provider.updatePerson(updated);
@@ -626,28 +936,5 @@ class _PersonFormPageState extends State<PersonFormPage> {
       if (!mounted) return;
       ToastUtil.show(context, '保存失败: {e}'.trf({'e': e}));
     }
-  }
-
-  Future<String?> _movePhotoToNewId(String currentPath, String newPersonId) async {
-    // 云模式头像是 OSS 网络 URL，无需随实体 id 改名
-    if (CloudImageUpload.isRemoteUrl(currentPath)) return currentPath;
-    final normalizedPath = currentPath.replaceAll('\\', '/');
-    if (normalizedPath.contains('/people/$newPersonId/')) return currentPath;
-
-    final fileName = p.basename(currentPath);
-    final newPath = await ImagePathHelper.instance.getPersonPhotoPath(newPersonId, fileName);
-    await ImagePathHelper.instance.ensureDirExists(p.dirname(newPath));
-
-    final currentFile = File(currentPath);
-    if (await currentFile.exists()) {
-      await currentFile.rename(newPath);
-      // 清理临时目录
-      final tempDir = Directory(p.dirname(currentPath));
-      if (await tempDir.exists()) {
-        try { await tempDir.delete(recursive: true); } catch (_) {}
-      }
-      return newPath;
-    }
-    return null;
   }
 }

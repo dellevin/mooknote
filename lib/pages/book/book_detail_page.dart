@@ -1140,8 +1140,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
                   final imgH =
                       _coverImageHeight > 0 ? _coverImageHeight : containerH;
                   final minOffset =
-                      -(imgH - containerH).clamp(0, double.infinity);
-                  _coverOffset.value = (raw.clamp(minOffset, 0.0) as double);
+                      -(imgH - containerH).clamp(0.0, double.infinity);
+                  _coverOffset.value = raw.clamp(minOffset, 0.0);
                 }
               : null,
           onLongPressEnd: hasCover

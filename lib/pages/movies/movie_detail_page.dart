@@ -1235,8 +1235,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   final imgH =
                       _posterImageHeight > 0 ? _posterImageHeight : containerH;
                   final minOffset = -(imgH - containerH)
-                      .clamp(0, double.infinity); // 图片底部不能高于容器底部
-                  _posterOffset.value = (raw.clamp(minOffset, 0.0) as double);
+                      .clamp(0.0, double.infinity); // 图片底部不能高于容器底部
+                  _posterOffset.value = raw.clamp(minOffset, 0.0);
                 }
               : null,
           onLongPressEnd: hasPoster
