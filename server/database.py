@@ -1,4 +1,5 @@
 """数据库初始化与管理"""
+import json
 import sqlite3
 from datetime import datetime, timezone
 from config import DB_PATH
@@ -62,11 +63,68 @@ def init_db():
                 updated_at TEXT NOT NULL
             )
         """)
-        existing_kv = conn.execute("SELECT COUNT(*) FROM kv_settings WHERE key=?", ("enhance_video_value",)).fetchone()[0]
-        if existing_kv == 0:
+        default_settings = {
+            "enhance_video_value": "",
+            "quick_add_rules_v1": json.dumps({
+                "schema_version": 4,
+                "rules_version": "",
+                "rules": [],
+            }, ensure_ascii=False),
+        }
+        now = datetime.now(timezone.utc).isoformat()
+        for key, value in default_settings.items():
             conn.execute(
-                "INSERT INTO kv_settings (key, value, updated_at) VALUES (?, ?, ?)",
-                ("enhance_video_value", "", datetime.now(timezone.utc).isoformat()),
+                "INSERT OR IGNORE INTO kv_settings (key, value, updated_at) VALUES (?, ?, ?)",
+                (key, value, now),
+            )
+
+        # 将早期规则迁移为 v4：云端规则与客户端 UA/页面模式完全解耦。
+        row = conn.execute(
+            "SELECT value FROM kv_settings WHERE key=?", ("quick_add_rules_v1",)
+        ).fetchone()
+        try:
+            old_bundle = json.loads(row["value"]) if row else None
+        except (TypeError, ValueError):
+            old_bundle = None
+        if isinstance(old_bundle, dict) and old_bundle.get("schema_version") in (1, 2, 3):
+            if old_bundle.get("schema_version") == 1:
+                patterns = {
+                    "douban.movie": ("豆瓣影视", r"https?://(?:m\.douban\.com/movie|movie\.douban\.com)/subject/\d+"),
+                    "douban.book": ("豆瓣书籍", r"https?://(?:m\.douban\.com/book|book\.douban\.com)/subject/\d+"),
+                    "douban.game": ("豆瓣游戏", r"https?://(?:m\.douban\.com/game/subject|www\.douban\.com/game)/\d+"),
+                    "fanqie.book": ("番茄阅读", r"https?://(?:www\.)?fanqienovel\.com/"),
+                    "steam.game": ("Steam 游戏", r"https?://store\.steampowered\.com/app/\d+"),
+                }
+                migrated_rules = []
+                for rule_key, rule in (old_bundle.get("rules") or {}).items():
+                    meta = patterns.get(rule_key)
+                    script = rule.get("script") if isinstance(rule, dict) else None
+                    if meta and isinstance(script, str) and script.strip():
+                        migrated_rules.append({
+                            "name": meta[0],
+                            "url_pattern": meta[1],
+                            "script": script,
+                        })
+            else:
+                migrated_rules = []
+                for rule in old_bundle.get("rules") or []:
+                    if not isinstance(rule, dict):
+                        continue
+                    script = rule.get("script")
+                    if isinstance(script, str) and script.strip():
+                        migrated_rules.append({
+                            "name": rule.get("name", ""),
+                            "url_pattern": rule.get("url_pattern", ""),
+                            "script": script,
+                        })
+            migrated = {
+                "schema_version": 4,
+                "rules_version": old_bundle.get("rules_version", ""),
+                "rules": migrated_rules,
+            }
+            conn.execute(
+                "UPDATE kv_settings SET value=?, updated_at=? WHERE key=?",
+                (json.dumps(migrated, ensure_ascii=False), now, "quick_add_rules_v1"),
             )
 
         # 带图 Excel 导出任务表：记录谁请求的、状态、结果（文件定期清理，记录保留数天）

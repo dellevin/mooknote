@@ -135,9 +135,12 @@ const Map<String, String> enMovie = {
 
   // 删除对话框 / 提示
   '确认删除': 'Confirm Deletion',
-  '确定要删除《{title}》吗？删除后可在回收站恢复。': 'Delete "{title}"? You can restore it from the recycle bin later.',
-  '确定要删除这张海报吗？删除后可在回收站恢复。': 'Delete this poster? You can restore it from the recycle bin later.',
-  '确定要删除这条影评吗？删除后可在回收站恢复。': 'Delete this review? You can restore it from the recycle bin later.',
+  '确定要删除《{title}》吗？删除后可在回收站恢复。':
+      'Delete "{title}"? You can restore it from the recycle bin later.',
+  '确定要删除这张海报吗？删除后可在回收站恢复。':
+      'Delete this poster? You can restore it from the recycle bin later.',
+  '确定要删除这条影评吗？删除后可在回收站恢复。':
+      'Delete this review? You can restore it from the recycle bin later.',
   '已删除': 'Deleted',
   '添加成功': 'Added successfully',
   '更新成功': 'Updated successfully',
@@ -147,7 +150,8 @@ const Map<String, String> enMovie = {
   '下载失败: {e}': 'Download failed: {e}',
   '下载图片失败: {e}': 'Failed to download image: {e}',
   '保存失败: {e}': 'Save failed: {e}',
-  '链接返回的不是图片，可能是网页或需要登录': "The link does not return an image; it may be a web page or require login",
+  '链接返回的不是图片，可能是网页或需要登录':
+      "The link does not return an image; it may be a web page or require login",
   '图片太大，请使用小于 10MB 的图片': 'Image too large; please use an image under 10MB',
 
   // 影评
@@ -210,6 +214,17 @@ const Map<String, String> enMovie = {
   '豆瓣书籍': 'Douban Books',
   '豆瓣游戏': 'Douban Games',
   '提取信息': 'Extract Info',
+  '解析': 'Parse',
+  '解析设置': 'Parsing Settings',
+  '网页显示': 'Web View',
+  '手机端': 'Mobile',
+  '电脑端': 'Desktop',
+  '云端解析规则': 'Cloud Parsing Rule',
+  '刷新云端规则': 'Refresh Cloud Rules',
+  '本地内置规则': 'Built-in Local Rule',
+  '使用 App 内置解析规则': 'Use the parsing rule built into the app',
+  '没有匹配的云端规则': 'No matching cloud rules',
+  '当前解析规则未提取到信息': 'The selected rule extracted no information',
   '提取的信息': 'Extracted Info',
   '未提取到': 'Not extracted',
   '使用此信息': 'Use This Info',

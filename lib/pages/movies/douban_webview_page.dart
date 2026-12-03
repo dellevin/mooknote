@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../widgets/app_overlay.dart';
 import '../../utils/douban_parser.dart';
 import '../../utils/steam_parser.dart';
+import '../../services/quick_add_rule_service.dart';
 import '../../l10n/app_strings.dart';
 
 /// 豆瓣WebView页面 - 用于抓取 影视/书籍/游戏 信息
@@ -17,11 +18,15 @@ class DoubanWebViewPage extends StatefulWidget {
   /// 来源：douban / fanqie（番茄小说）
   final String source;
 
+  /// 云端规则指定的页面模式：mobile / desktop。
+  final String? openMode;
+
   const DoubanWebViewPage({
     super.key,
     required this.url,
     this.category = 'movie',
     this.source = 'douban',
+    this.openMode,
   });
 
   @override
@@ -32,6 +37,28 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
   InAppWebViewController? _controller;
   bool _isLoading = true;
   bool _isExtracting = false; // 防止重复提取
+  late String _openMode;
+  List<QuickAddCloudRule> _matchingRules = const [];
+  QuickAddCloudRule? _selectedRule;
+  bool _rulesLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _openMode = widget.openMode ?? _defaultOpenMode;
+    _loadMatchingRules();
+  }
+
+  Future<void> _loadMatchingRules() async {
+    final rules =
+        await QuickAddRuleService.instance.refreshMatchingRules(widget.url);
+    if (mounted) {
+      setState(() {
+        _matchingRules = rules;
+        _rulesLoaded = true;
+      });
+    }
+  }
 
   String _titleFor() {
     if (widget.source == 'fanqie') return '番茄阅读'.tr;
@@ -48,28 +75,49 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
       widget.source == 'douban' &&
       (widget.category == 'book' || widget.category == 'game');
 
-  bool get _isDoubanSubject =>
-      widget.source == 'douban' &&
-      (widget.category == 'book' ||
-          widget.category == 'movie' ||
-          widget.category == 'game');
+  String get _defaultOpenMode =>
+      widget.source == 'fanqie' ? 'mobile' : 'desktop';
 
-  /// 手机版链接转网页版：m.douban.com/book|movie|game/subject/xxx → 对应网页版
-  ///（网页版元信息块结构规整，解析更稳）
+  String get _resolvedOpenMode => _openMode;
+
+  String? get _doubanSubjectId {
+    final pattern = switch (widget.category) {
+      'book' =>
+        RegExp(r'(?:m\.douban\.com/book|book\.douban\.com)/subject/(\d+)'),
+      'game' =>
+        RegExp(r'(?:m\.douban\.com/game/subject|www\.douban\.com/game)/(\d+)'),
+      _ => RegExp(r'(?:m\.douban\.com/movie|movie\.douban\.com)/subject/(\d+)'),
+    };
+    return pattern.firstMatch(widget.url)?[1];
+  }
+
+  /// 根据云端规则选择手机版或电脑版 URL；没有云端规则时保持原有默认行为。
   String get _effectiveUrl {
     if (widget.source != 'douban') return widget.url;
+
+    final subjectId = _doubanSubjectId;
+    if (_resolvedOpenMode == 'mobile' && subjectId != null) {
+      return 'https://m.douban.com/${widget.category}/subject/$subjectId/';
+    }
     if (widget.category == 'book') {
       return DoubanBookParser.normalizeSubjectUrl(widget.url) ?? widget.url;
     }
     if (widget.category == 'game') {
       return DoubanGameParser.normalizeSubjectUrl(widget.url) ?? widget.url;
     }
-    if (widget.category == 'movie') {
-      final m = RegExp(r'm\.douban\.com/movie/subject/(\d+)').firstMatch(widget.url);
-      if (m != null) return 'https://movie.douban.com/subject/${m[1]}/';
+    if (widget.category == 'movie' && subjectId != null) {
+      return 'https://movie.douban.com/subject/$subjectId/';
     }
     return widget.url;
   }
+
+  String get _userAgent => _resolvedOpenMode == 'desktop'
+      ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+          'AppleWebKit/537.36 (KHTML, like Gecko) '
+          'Chrome/120.0.0.0 Safari/537.36'
+      : 'Mozilla/5.0 (Linux; Android 14; Mobile) '
+          'AppleWebKit/537.36 (KHTML, like Gecko) '
+          'Chrome/120.0.0.0 Mobile Safari/537.36';
 
   @override
   Widget build(BuildContext context) {
@@ -80,12 +128,16 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
         title: Text(_titleFor()),
         leading: _buildBackButton(),
         actions: [
-          // 提取按钮 - 始终显示
+          // 解析（提取信息）— 主操作胶囊按钮
+          _buildParseButton(colors),
+          // 解析显示模式与规则
           _buildActionButton(
             colors: colors,
-            icon: Icons.auto_fix_high_outlined,
-            onPressed: _showExtractedInfo,
-            tooltip: '提取信息'.tr,
+            icon: _resolvedOpenMode == 'mobile'
+                ? Icons.smartphone_outlined
+                : Icons.desktop_windows_outlined,
+            onPressed: _showParseSettings,
+            tooltip: '解析设置'.tr,
           ),
           // 刷新按钮
           _buildActionButton(
@@ -103,10 +155,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
             initialUrlRequest: URLRequest(url: WebUri(_effectiveUrl)),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
-              // 书籍/电影抓网页版需桌面 UA，否则豆瓣检测到移动端 UA 会重定向回 m.douban.com
-              userAgent: _isDoubanSubject
-                  ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-                  : '',
+              userAgent: _userAgent,
             ),
             onWebViewCreated: (controller) {
               _controller = controller;
@@ -127,21 +176,251 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
             },
           ),
           // 加载指示器
-          if (_isLoading) const Center(
-            child: CircularProgressIndicator(),
-          ),
+          if (_isLoading)
+            const Center(
+              child: CircularProgressIndicator(),
+            ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _setOpenMode(String mode) async {
+    if (mode == _openMode) return;
+    setState(() => _openMode = mode);
+
+    final controller = _controller;
+    if (controller == null) return;
+    await controller.setSettings(
+      settings: InAppWebViewSettings(
+        javaScriptEnabled: true,
+        userAgent: _userAgent,
+      ),
+    );
+    await controller.loadUrl(
+      urlRequest: URLRequest(url: WebUri(_effectiveUrl)),
+    );
+  }
+
+  Future<void> _showParseSettings() async {
+    await appModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final colors = Theme.of(context).colorScheme;
+          final rules = _matchingRules;
+
+          Widget ruleTile({
+            required String title,
+            required String subtitle,
+            required bool selected,
+            required VoidCallback onTap,
+          }) {
+            return Material(
+              color: selected
+                  ? colors.primaryContainer.withValues(alpha: 0.7)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: colors.onSurface,
+                                )),
+                            const SizedBox(height: 2),
+                            Text(subtitle,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.onSurfaceVariant,
+                                )),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Icon(
+                        selected
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        size: 20,
+                        color: selected ? colors.primary : colors.outline,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('解析设置'.tr,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: colors.onSurface,
+                            )),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close),
+                        tooltip: '关闭'.tr,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text('网页显示'.tr,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurfaceVariant,
+                      )),
+                  const SizedBox(height: 8),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment(
+                        value: 'mobile',
+                        icon: const Icon(Icons.smartphone_outlined, size: 18),
+                        label: Text('手机端'.tr),
+                      ),
+                      ButtonSegment(
+                        value: 'desktop',
+                        icon: const Icon(Icons.desktop_windows_outlined,
+                            size: 18),
+                        label: Text('电脑端'.tr),
+                      ),
+                    ],
+                    selected: {_resolvedOpenMode},
+                    onSelectionChanged: (selection) async {
+                      await _setOpenMode(selection.first);
+                      if (sheetContext.mounted) setSheetState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('云端解析规则'.tr,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: colors.onSurfaceVariant,
+                            )),
+                      ),
+                      IconButton(
+                        onPressed: !_rulesLoaded
+                            ? null
+                            : () async {
+                                setState(() {
+                                  _rulesLoaded = false;
+                                  _selectedRule = null;
+                                });
+                                setSheetState(() {});
+                                await _loadMatchingRules();
+                                if (sheetContext.mounted) {
+                                  setSheetState(() {});
+                                }
+                              },
+                        icon: const Icon(Icons.refresh, size: 20),
+                        tooltip: '刷新云端规则'.tr,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (!_rulesLoaded)
+                    const SizedBox(
+                      height: 220,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else
+                    SizedBox(
+                      height: 280,
+                      child: ListView(
+                        padding: EdgeInsets.zero,
+                        children: [
+                          ruleTile(
+                            title: '本地内置规则'.tr,
+                            subtitle: '使用 App 内置解析规则'.tr,
+                            selected: _selectedRule == null,
+                            onTap: () {
+                              setState(() => _selectedRule = null);
+                              setSheetState(() {});
+                            },
+                          ),
+                          if (rules.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+                              child: Text(
+                                '没有匹配的云端规则'.tr,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            )
+                          else
+                            for (final rule in rules)
+                              ruleTile(
+                                title: rule.name,
+                                subtitle: '云端解析规则'.tr,
+                                selected: identical(_selectedRule, rule),
+                                onTap: () {
+                                  setState(() => _selectedRule = rule);
+                                  setSheetState(() {});
+                                },
+                              ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
   /// 构建返回按钮
   Widget _buildBackButton() {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(8),
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Material(
         color: Colors.transparent,
@@ -152,16 +431,45 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                 urlRequest: URLRequest(url: WebUri('about:blank')));
             Navigator.pop(context);
           },
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           child: Container(
             padding: const EdgeInsets.all(8),
             child: SvgPicture.asset(
               'assets/svg/fan_hui.svg',
               width: 18,
               height: 18,
-              colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+              colorFilter: ColorFilter.mode(colors.onSurface, BlendMode.srcIn),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// 解析（提取信息）主操作按钮 — 填充胶囊，提取中显示 loading
+  Widget _buildParseButton(ColorScheme colors) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      child: FilledButton.icon(
+        onPressed: _isExtracting ? null : _showExtractedInfo,
+        icon: _isExtracting
+            ? SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: colors.onPrimary,
+                ),
+              )
+            : const Icon(Icons.auto_fix_high_outlined, size: 18),
+        label: Text(_isExtracting ? '解析中...'.tr : '解析'.tr),
+        style: FilledButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          minimumSize: const Size(0, 40),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -177,14 +485,14 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(8),
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           child: Container(
             padding: const EdgeInsets.all(8),
             child: Icon(icon, color: colors.onSurface, size: 22),
@@ -263,7 +571,8 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
           }
           return AlertDialog(
             backgroundColor: colors.surface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             title: Text(
               '提取的信息'.tr,
               style: TextStyle(
@@ -284,7 +593,8 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                 onPressed: () => Navigator.pop(ctx),
                 child: Text(
                   '取消'.tr,
-                  style: TextStyle(color: colors.onSurface.withValues(alpha: 0.4)),
+                  style:
+                      TextStyle(color: colors.onSurface.withValues(alpha: 0.4)),
                 ),
               ),
               TextButton(
@@ -336,15 +646,12 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
     );
   }
 
-  /// 提取信息（按分类选择抓取脚本）
+  /// 按用户当前选择执行本地规则或指定的单条云端规则。
   Future<Map<String, dynamic>?> _extractInfo() async {
-    // 检查是否已提取过，避免重复点击
     if (_isExtracting || _controller == null) return null;
 
     try {
-      _isExtracting = true;
-
-      // 显示加载提示
+      if (mounted) setState(() => _isExtracting = true);
       appDialog(
         context: context,
         barrierDismissible: false,
@@ -353,48 +660,24 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
         ),
       );
 
-      // 豆瓣书籍/游戏：优先直接 GET 网页版 HTML 解析（字段规整）；
-      // 电影域名有反爬质询（sec.douban.com），裸请求拿不到，只能走页面内 JS 提取
-      Map<String, dynamic>? movieInfo;
-      if (widget.source == 'steam') {
-        // 用 WebView 当前地址（用户可能在页面里跳转到了别的游戏）
-        final currentUrl = (await _controller!.getUrl())?.toString() ?? widget.url;
-        movieInfo = await SteamGameParser.fetch(currentUrl);
-      } else if (_isDoubanDirectFetch) {
-        // 用 WebView 当前地址（用户可能在页面里跳转到了别的条目）
-        final currentUrl = (await _controller!.getUrl())?.toString() ?? widget.url;
-        movieInfo = widget.category == 'game'
-            ? await DoubanGameParser.fetch(currentUrl)
-            : await DoubanBookParser.fetch(currentUrl);
-      }
-      if (movieInfo == null) {
-        // 执行JavaScript代码提取页面信息
-        final result = await _controller!.evaluateJavascript(source: _scriptFor(widget.source));
-
-        // 解析提取的信息
-        // evaluateJavascript 返回 JS 值，JSON.stringify 的结果是字符串
-        final String jsonStr = result?.toString() ?? '';
-
-        // 关闭加载提示
-        if (mounted) Navigator.pop(context);
-
-        if (jsonStr.isEmpty) return null;
-
-        // result 是 JSON.stringify 的输出，可能带外层引号
-        final String cleanJson = jsonStr.startsWith('"') && jsonStr.endsWith('"')
-            ? jsonDecode(jsonStr) as String
-            : jsonStr;
-        return jsonDecode(cleanJson) as Map<String, dynamic>;
+      // 默认只执行 App 本地规则；用户手动选择云端规则后，只执行该规则。
+      Map<String, dynamic>? info;
+      if (_selectedRule == null) {
+        info = await _extractWithLocalRules();
+      } else {
+        info = await _evaluateScript(_selectedRule!.script);
+        if (!_isValidInfo(info)) info = null;
       }
 
-      // 关闭加载提示
       if (mounted) Navigator.pop(context);
-
-      return movieInfo;
+      if (mounted && info == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('当前解析规则未提取到信息'.tr)),
+        );
+      }
+      return info;
     } catch (e) {
-      // 关闭加载提示
       if (mounted) Navigator.pop(context);
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('提取信息失败: {e}'.trf({'e': e}))),
@@ -402,10 +685,49 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
       }
       return null;
     } finally {
-      _isExtracting = false;
+      if (mounted) setState(() => _isExtracting = false);
     }
   }
-/// 截断长文本用于信息预览
+
+  /// 保留原有 Dart 直抓解析；失败后执行随 App 发布的 JavaScript 规则。
+  Future<Map<String, dynamic>?> _extractWithLocalRules() async {
+    Map<String, dynamic>? info;
+    if (_resolvedOpenMode != 'mobile' && widget.source == 'steam') {
+      final currentUrl =
+          (await _controller!.getUrl())?.toString() ?? widget.url;
+      info = await SteamGameParser.fetch(currentUrl);
+    } else if (_resolvedOpenMode != 'mobile' && _isDoubanDirectFetch) {
+      final currentUrl =
+          (await _controller!.getUrl())?.toString() ?? widget.url;
+      info = widget.category == 'game'
+          ? await DoubanGameParser.fetch(currentUrl)
+          : await DoubanBookParser.fetch(currentUrl);
+    }
+    if (_isValidInfo(info)) return info;
+
+    final localInfo = await _evaluateScript(
+      _scriptFor(widget.source, widget.category),
+    );
+    return _isValidInfo(localInfo) ? localInfo : null;
+  }
+
+  Future<Map<String, dynamic>?> _evaluateScript(String script) async {
+    final result = await _controller!.evaluateJavascript(source: script);
+    if (result is Map) return Map<String, dynamic>.from(result);
+
+    final jsonStr = result?.toString() ?? '';
+    if (jsonStr.isEmpty || jsonStr == 'null') return null;
+    final cleanJson = jsonStr.startsWith('"') && jsonStr.endsWith('"')
+        ? jsonDecode(jsonStr) as String
+        : jsonStr;
+    final decoded = jsonDecode(cleanJson);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+  }
+
+  bool _isValidInfo(Map<String, dynamic>? info) =>
+      info != null && (info['title']?.toString().trim().isNotEmpty ?? false);
+
+  /// 截断长文本用于信息预览
   String _truncate(Object? v) {
     final s = v?.toString() ?? '';
     return s.length > 100 ? '${s.substring(0, 100)}...' : s;
@@ -413,10 +735,10 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
 }
 
 /// 按来源/分类返回对应的抓取脚本
-String _scriptFor(String source) {
-  return switch (source) {
-    'fanqie' => _fanqieScript,
-    'steam' => _steamScript,
+String _scriptFor(String source, String category) {
+  if (source == 'fanqie') return _fanqieScript;
+  if (source == 'steam') return _steamScript;
+  return switch (category) {
     'book' => _bookScript,
     'game' => _gameScript,
     _ => _movieScript,

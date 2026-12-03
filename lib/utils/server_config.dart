@@ -10,6 +10,11 @@ class ServerConfig {
 
   static const String apiBase = '$baseUrl/api';
 
+  /// 快捷添加解析规则。生产环境必须使用 HTTPS，规则会作为 JavaScript 执行。
+  static const String quickAddRulesUrl = kDebugMode
+      ? '$apiBase/quick-add/rules'
+      : 'https://api.mooknote.iletter.top/api/quick-add/rules';
+
   static const String vipBaseUrl = kDebugMode
       ? 'http://vipapi.mooknote.iletter.top'
       // ? 'http://192.168.31.48:8081'

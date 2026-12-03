@@ -120,8 +120,10 @@ class _BookDetailPageState extends State<BookDetailPage> {
       switch (m.id) {
         case 'credits':
           if (layout == 2) {
-            result.add(
-                _buildLayeredInfoRow('作者'.tr, book.authors.join('，'), colors));
+            if (book.authors.isNotEmpty) {
+              result.add(_buildLayeredInfoRow(
+                  '作者'.tr, book.authors.join('，'), colors));
+            }
             if (book.translators.isNotEmpty) {
               result.add(_buildLayeredInfoRow(
                   '译者'.tr, book.translators.join('，'), colors));
@@ -152,7 +154,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
                   '阅读时长'.tr, _formatReadDuration(book.readDuration), colors));
             }
           } else {
-            result.add(_buildAuthorsSection(book));
+            if (book.authors.isNotEmpty) result.add(_buildAuthorsSection(book));
             if (book.translators.isNotEmpty) {
               result.add(_buildTranslatorsSection(book));
             }
@@ -193,13 +195,11 @@ class _BookDetailPageState extends State<BookDetailPage> {
           result.add(WorkPeopleSection(
               workId: book.id, workType: 'book', isOverlay: layout == 1));
         case 'summary':
-          if (book.summary != null && book.summary!.isNotEmpty) {
-            if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
-            result.add(switch (layout) {
-              2 => _buildLayeredSummary(book),
-              _ => _buildSummarySection(book),
-            });
-          }
+          if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
+          result.add(switch (layout) {
+            2 => _buildLayeredSummary(book),
+            _ => _buildSummarySection(book),
+          });
         case 'reviews':
           if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
           result.add(ReviewPreviewSection(
@@ -853,10 +853,26 @@ class _BookDetailPageState extends State<BookDetailPage> {
                   color: colors.onSurface)),
         ]),
         const SizedBox(height: 12),
-        MarkdownLinkText(
-          data: book.summary!,
-          style: TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8),
-        ),
+        if (book.summary?.isNotEmpty ?? false)
+          MarkdownLinkText(
+            data: book.summary!,
+            style:
+                TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8),
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                '暂无{label}'.trf({'label': '简介'.tr}),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.6)),
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -1947,16 +1963,33 @@ class _BookDetailPageState extends State<BookDetailPage> {
                   color: Colors.white.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: MarkdownLinkText(
-                  data: book.summary!,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: isOverlay ? Colors.white : colors.onSurface,
-                    height: 1.8,
-                  ),
-                  linkColor:
-                      isOverlay ? Colors.lightBlueAccent : colors.primary,
-                ),
+                child: (book.summary?.isNotEmpty ?? false)
+                    ? MarkdownLinkText(
+                        data: book.summary!,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: isOverlay ? Colors.white : colors.onSurface,
+                          height: 1.8,
+                        ),
+                        linkColor:
+                            isOverlay ? Colors.lightBlueAccent : colors.primary,
+                      )
+                    : SizedBox(
+                        width: double.infinity,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(
+                            '暂无{label}'.trf({'label': '简介'.tr}),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: isOverlay
+                                  ? Colors.white.withValues(alpha: 0.6)
+                                  : colors.onSurface.withValues(alpha: 0.6),
+                            ),
+                          ),
+                        ),
+                      ),
               ),
             ),
           ),

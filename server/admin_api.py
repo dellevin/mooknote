@@ -155,6 +155,49 @@ def register_admin_routes(app):
             conn.commit()
         return jsonify({"status": "ok"})
 
+    # ─── 快捷添加解析规则管理 ──────────────────────────────────
+    @app.route("/api/admin/quick-add/rules", methods=["GET"])
+    @login_required
+    def get_quick_add_rules():
+        from quick_add_rules import empty_rule_bundle
+
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT value, updated_at FROM kv_settings WHERE key=?",
+                ("quick_add_rules_v1",),
+            ).fetchone()
+        try:
+            bundle = json.loads(row["value"]) if row else empty_rule_bundle()
+        except (TypeError, ValueError):
+            bundle = empty_rule_bundle()
+        return jsonify({
+            "bundle": bundle,
+            "updated_at": row["updated_at"] if row else None,
+        })
+
+    @app.route("/api/admin/quick-add/rules", methods=["PUT"])
+    @login_required
+    def update_quick_add_rules():
+        from quick_add_rules import MAX_BUNDLE_LENGTH, validate_rule_bundle
+
+        data = request.get_json(silent=True)
+        bundle, error = validate_rule_bundle(data)
+        if error:
+            return jsonify({"error": error}), 400
+        value = json.dumps(bundle, ensure_ascii=False)
+        if len(value.encode("utf-8")) > MAX_BUNDLE_LENGTH:
+            return jsonify({"error": "规则包不能超过 256KB"}), 400
+
+        now = datetime.now(timezone.utc).isoformat()
+        with get_db() as conn:
+            conn.execute(
+                "INSERT INTO kv_settings (key, value, updated_at) VALUES (?,?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                ("quick_add_rules_v1", value, now),
+            )
+            conn.commit()
+        return jsonify({"status": "ok", "updated_at": now})
+
     # ─── 公开更新日志 ──────────────────────────────────────────
     @app.route("/api/changelog", methods=["GET", "OPTIONS"])
     def public_changelog():

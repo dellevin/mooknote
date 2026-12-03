@@ -163,13 +163,11 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           result.add(WorkPeopleSection(
               workId: movie.id, workType: 'movie', isOverlay: layout == 1));
         case 'summary':
-          if (movie.summary != null && movie.summary!.isNotEmpty) {
-            if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
-            result.add(switch (layout) {
-              2 => _buildLayeredSummary(movie),
-              _ => _buildSummarySection(movie),
-            });
-          }
+          if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
+          result.add(switch (layout) {
+            2 => _buildLayeredSummary(movie),
+            _ => _buildSummarySection(movie),
+          });
         case 'reviews':
           if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
           result.add(ReviewPreviewSection(
@@ -875,10 +873,26 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   color: colors.onSurface)),
         ]),
         const SizedBox(height: 12),
-        MarkdownLinkText(
-          data: movie.summary!,
-          style: TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8),
-        ),
+        if (movie.summary?.isNotEmpty ?? false)
+          MarkdownLinkText(
+            data: movie.summary!,
+            style:
+                TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8),
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                '暂无{label}'.trf({'label': '简介'.tr}),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.6)),
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -1772,16 +1786,33 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   color: Colors.white.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: MarkdownLinkText(
-                  data: movie.summary!,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: isOverlay ? Colors.white : colors.onSurface,
-                    height: 1.8,
-                  ),
-                  linkColor:
-                      isOverlay ? Colors.lightBlueAccent : colors.primary,
-                ),
+                child: (movie.summary?.isNotEmpty ?? false)
+                    ? MarkdownLinkText(
+                        data: movie.summary!,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: isOverlay ? Colors.white : colors.onSurface,
+                          height: 1.8,
+                        ),
+                        linkColor:
+                            isOverlay ? Colors.lightBlueAccent : colors.primary,
+                      )
+                    : SizedBox(
+                        width: double.infinity,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(
+                            '暂无{label}'.trf({'label': '简介'.tr}),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: isOverlay
+                                  ? Colors.white.withValues(alpha: 0.6)
+                                  : colors.onSurface.withValues(alpha: 0.6),
+                            ),
+                          ),
+                        ),
+                      ),
               ),
             ),
           ),

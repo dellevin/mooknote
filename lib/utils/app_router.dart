@@ -19,12 +19,15 @@ class AppRouter {
       case '/movie-form':
         final args = settings.arguments;
         final Movie? movie = args is Movie ? args : null;
-        final String? initialStatus =
-            args is Map<String, dynamic> ? (args['initialStatus'] as String?) : null;
-        final Map<String, dynamic>? prefill =
-            args is Map<String, dynamic> ? (args['prefill'] as Map<String, dynamic>?) : null;
+        final String? initialStatus = args is Map<String, dynamic>
+            ? (args['initialStatus'] as String?)
+            : null;
+        final Map<String, dynamic>? prefill = args is Map<String, dynamic>
+            ? (args['prefill'] as Map<String, dynamic>?)
+            : null;
         return SlideUpPageRoute(
-          page: MovieFormPage(movie: movie, initialStatus: initialStatus, prefill: prefill),
+          page: MovieFormPage(
+              movie: movie, initialStatus: initialStatus, prefill: prefill),
           duration: const Duration(milliseconds: 600),
           reverseDuration: const Duration(milliseconds: 400),
           beginOffsetY: 1.0,
@@ -33,12 +36,15 @@ class AppRouter {
       case '/book-form':
         final args = settings.arguments;
         final Book? book = args is Book ? args : null;
-        final String? initialStatus =
-            args is Map<String, dynamic> ? (args['initialStatus'] as String?) : null;
-        final Map<String, dynamic>? prefill =
-            args is Map<String, dynamic> ? (args['prefill'] as Map<String, dynamic>?) : null;
+        final String? initialStatus = args is Map<String, dynamic>
+            ? (args['initialStatus'] as String?)
+            : null;
+        final Map<String, dynamic>? prefill = args is Map<String, dynamic>
+            ? (args['prefill'] as Map<String, dynamic>?)
+            : null;
         return SlideUpPageRoute(
-          page: BookFormPage(book: book, initialStatus: initialStatus, prefill: prefill),
+          page: BookFormPage(
+              book: book, initialStatus: initialStatus, prefill: prefill),
           duration: const Duration(milliseconds: 600),
           reverseDuration: const Duration(milliseconds: 400),
           beginOffsetY: 1.0,
@@ -55,7 +61,8 @@ class AppRouter {
         );
 
       case '/movie-detail':
-        final movie = settings.arguments is Movie ? settings.arguments as Movie : null;
+        final movie =
+            settings.arguments is Movie ? settings.arguments as Movie : null;
         if (movie == null) {
           return _buildUnknownRoute(settings.name);
         }
@@ -69,7 +76,8 @@ class AppRouter {
         );
 
       case '/book-detail':
-        final book = settings.arguments is Book ? settings.arguments as Book : null;
+        final book =
+            settings.arguments is Book ? settings.arguments as Book : null;
         if (book == null) {
           return _buildUnknownRoute(settings.name);
         }
@@ -82,7 +90,8 @@ class AppRouter {
         );
 
       case '/note-detail':
-        final note = settings.arguments is Note ? settings.arguments as Note : null;
+        final note =
+            settings.arguments is Note ? settings.arguments as Note : null;
         if (note == null) {
           return _buildUnknownRoute(settings.name);
         }
@@ -91,19 +100,23 @@ class AppRouter {
       case '/game-form':
         final args = settings.arguments;
         final Game? game = args is Game ? args : null;
-        final String? initialStatus =
-            args is Map<String, dynamic> ? (args['initialStatus'] as String?) : null;
-        final Map<String, dynamic>? prefill =
-            args is Map<String, dynamic> ? (args['prefill'] as Map<String, dynamic>?) : null;
+        final String? initialStatus = args is Map<String, dynamic>
+            ? (args['initialStatus'] as String?)
+            : null;
+        final Map<String, dynamic>? prefill = args is Map<String, dynamic>
+            ? (args['prefill'] as Map<String, dynamic>?)
+            : null;
         return SlideUpPageRoute(
-          page: GameFormPage(game: game, initialStatus: initialStatus, prefill: prefill),
+          page: GameFormPage(
+              game: game, initialStatus: initialStatus, prefill: prefill),
           duration: const Duration(milliseconds: 600),
           reverseDuration: const Duration(milliseconds: 400),
           beginOffsetY: 1.0,
         );
 
       case '/game-detail':
-        final game = settings.arguments is Game ? settings.arguments as Game : null;
+        final game =
+            settings.arguments is Game ? settings.arguments as Game : null;
         if (game == null) {
           return _buildUnknownRoute(settings.name);
         }
@@ -120,14 +133,17 @@ class AppRouter {
         final String url;
         final String category;
         final String source;
+        final String? openMode;
         if (args is String) {
           url = args;
           category = 'movie';
           source = 'douban';
+          openMode = null;
         } else if (args is Map<String, dynamic>) {
           url = (args['url'] as String?) ?? '';
           category = (args['category'] as String?) ?? 'movie';
           source = (args['source'] as String?) ?? 'douban';
+          openMode = args['openMode'] as String?;
         } else {
           return _buildUnknownRoute(settings.name);
         }
@@ -135,7 +151,12 @@ class AppRouter {
           return _buildUnknownRoute(settings.name);
         }
         return SlideUpPageRoute(
-            page: DoubanWebViewPage(url: url, category: category, source: source));
+            page: DoubanWebViewPage(
+          url: url,
+          category: category,
+          source: source,
+          openMode: openMode,
+        ));
 
       default:
         return _buildUnknownRoute(settings.name);

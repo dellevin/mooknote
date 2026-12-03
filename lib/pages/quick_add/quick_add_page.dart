@@ -423,7 +423,10 @@ class _QuickAddPageState extends State<QuickAddPage> {
     try {
       final result = await Navigator.of(context).pushNamed(
         '/douban-webview',
-        arguments: {'url': url, 'category': _category},
+        arguments: {
+          'url': url,
+          'category': _category,
+        },
       ) as Map<String, dynamic>?;
       if (!mounted || result == null) return;
       await _openForm(result);
@@ -454,7 +457,11 @@ class _QuickAddPageState extends State<QuickAddPage> {
     try {
       final result = await Navigator.of(context).pushNamed(
         '/douban-webview',
-        arguments: {'url': url, 'category': 'book', 'source': 'fanqie'},
+        arguments: {
+          'url': url,
+          'category': 'book',
+          'source': 'fanqie',
+        },
       ) as Map<String, dynamic>?;
       if (!mounted || result == null) return;
       await _openBookFromInfo(result);
@@ -478,7 +485,11 @@ class _QuickAddPageState extends State<QuickAddPage> {
     try {
       final result = await Navigator.of(context).pushNamed(
         '/douban-webview',
-        arguments: {'url': url, 'category': 'game', 'source': 'steam'},
+        arguments: {
+          'url': url,
+          'category': 'game',
+          'source': 'steam',
+        },
       ) as Map<String, dynamic>?;
       if (!mounted || result == null) return;
       await _openGameFromInfo(result);

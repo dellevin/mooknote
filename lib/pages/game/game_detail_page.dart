@@ -176,14 +176,11 @@ class _GameDetailPageState extends State<GameDetailPage> {
           result.add(WorkPeopleSection(
               workId: game.id, workType: 'game', isOverlay: layout == 1));
         case 'summary':
-          if (game.summary != null && game.summary!.isNotEmpty) {
-            if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
-            result.add(switch (layout) {
-              1 => _buildOverlaySummary(game),
-              2 => _buildLayeredSummary(game),
-              _ => _buildInfoSection('游戏简介', game.summary!, markdown: true),
-            });
-          }
+          if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
+          result.add(switch (layout) {
+            2 => _buildLayeredSummary(game),
+            _ => _buildSummarySection(game),
+          });
         case 'reviews':
           if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
           result.add(ReviewPreviewSection(
@@ -965,10 +962,26 @@ class _GameDetailPageState extends State<GameDetailPage> {
                   color: colors.onSurface)),
         ]),
         const SizedBox(height: 12),
-        MarkdownLinkText(
-          data: game.summary!,
-          style: TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8),
-        ),
+        if (game.summary?.isNotEmpty ?? false)
+          MarkdownLinkText(
+            data: game.summary!,
+            style:
+                TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8),
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                '暂无{label}'.trf({'label': '简介'.tr}),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.6)),
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -1187,23 +1200,76 @@ class _GameDetailPageState extends State<GameDetailPage> {
     );
   }
 
-  Widget _buildOverlaySummary(Game game) {
+  Widget _buildSummarySection(Game game) {
+    final isOverlay = _detailStyle == 1;
+    final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('游戏简介'.tr,
-            style: TextStyle(
-                fontSize: 13, color: Colors.white.withValues(alpha: 0.5))),
-        const SizedBox(height: 8),
-        MarkdownLinkText(
-          data: game.summary!,
-          style: TextStyle(
-              fontSize: 15,
-              color: Colors.white.withValues(alpha: 0.9),
-              height: 1.6),
-          linkColor: Colors.lightBlueAccent,
-        ),
-      ]),
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 4,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: isOverlay ? Colors.white : colors.onSurface,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '游戏简介'.tr,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: isOverlay ? Colors.white : colors.onSurface,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: (game.summary?.isNotEmpty ?? false)
+                    ? MarkdownLinkText(
+                        data: game.summary!,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: isOverlay ? Colors.white : colors.onSurface,
+                          height: 1.8,
+                        ),
+                        linkColor:
+                            isOverlay ? Colors.lightBlueAccent : colors.primary,
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          '暂无{label}'.trf({'label': '简介'.tr}),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isOverlay
+                                ? Colors.white.withValues(alpha: 0.6)
+                                : colors.onSurface.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

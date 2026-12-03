@@ -145,7 +145,10 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
     final parts = <String>[];
     final perfRoleTypes = ['actor', 'voiceActor'];
     // 非演员/配音角色：去重后按权重排序
-    final nonPerf = item.roleTypes.where((r) => !perfRoleTypes.contains(r)).toSet().toList()
+    final nonPerf = item.roleTypes
+        .where((r) => !perfRoleTypes.contains(r))
+        .toSet()
+        .toList()
       ..sort((a, b) => _roleWeight(a).compareTo(_roleWeight(b)));
     parts.addAll(nonPerf.map((r) => _roleLabel(r).tr));
 
@@ -170,11 +173,12 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
     if (_loading) {
       return const SizedBox.shrink();
     }
-    if (_items.isEmpty) return const SizedBox.shrink();
 
     final colors = Theme.of(context).colorScheme;
     final primaryColor = widget.isOverlay ? Colors.white : colors.onSurface;
-    final secondaryColor = widget.isOverlay ? Colors.white.withValues(alpha: 0.5) : colors.onSurface.withValues(alpha: 0.4);
+    final secondaryColor = widget.isOverlay
+        ? Colors.white.withValues(alpha: 0.5)
+        : colors.onSurface.withValues(alpha: 0.4);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -203,40 +207,52 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
             ],
           ),
           const SizedBox(height: 20),
-          ShaderMask(
-            shaderCallback: (Rect bounds) {
-              return const LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color(0x00FFFFFF),
-                  Color(0xFFFFFFFF),
-                  Color(0xFFFFFFFF),
-                  Color(0x00FFFFFF),
-                ],
-                stops: [0.0, 0.04, 0.96, 1.0],
-              ).createShader(bounds);
-            },
-            blendMode: BlendMode.dstIn,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _items.map((item) {
-                  final idx = _items.indexOf(item);
-                  return Padding(
-                    padding: EdgeInsets.only(left: idx == 0 ? 0 : 16),
-                    child: _buildPersonChip(item, primaryColor, secondaryColor),
-                  );
-                }).toList(),
+          if (_items.isEmpty)
+            SizedBox(
+              width: double.infinity,
+              child: Text(
+                '暂无人物'.tr,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: secondaryColor),
+              ),
+            )
+          else
+            ShaderMask(
+              shaderCallback: (Rect bounds) {
+                return const LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0x00FFFFFF),
+                    Color(0xFFFFFFFF),
+                    Color(0xFFFFFFFF),
+                    Color(0x00FFFFFF),
+                  ],
+                  stops: [0.0, 0.04, 0.96, 1.0],
+                ).createShader(bounds);
+              },
+              blendMode: BlendMode.dstIn,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: _items.map((item) {
+                    final idx = _items.indexOf(item);
+                    return Padding(
+                      padding: EdgeInsets.only(left: idx == 0 ? 0 : 16),
+                      child:
+                          _buildPersonChip(item, primaryColor, secondaryColor),
+                    );
+                  }).toList(),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildPersonChip(_PersonRole item, Color primaryColor, Color secondaryColor) {
+  Widget _buildPersonChip(
+      _PersonRole item, Color primaryColor, Color secondaryColor) {
     final person = item.person;
     return GestureDetector(
       onTap: () => PersonInfoSheet.show(context, person),
@@ -253,7 +269,10 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
             const SizedBox(height: 8),
             Text(
               person.name,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: primaryColor),
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: primaryColor),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -280,7 +299,8 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
 class _PersonRole {
   final Person person;
   final List<String> roleTypes;
-  final Map<String, List<String>> characters; // roleType → 角色名列表（actor/voiceActor）
+  final Map<String, List<String>>
+      characters; // roleType → 角色名列表（actor/voiceActor）
 
   _PersonRole({
     required this.person,
