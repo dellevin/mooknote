@@ -9,22 +9,42 @@ import 'status_labels.dart';
 /// 数据导出为 Excel 文件
 class ExcelExporter {
   /// 导出影视数据，返回生成的文件；传入 reviews 时附带影评 sheet
-  static Future<File> exportMovies(List<Movie> movies, {List<MovieReview>? reviews, List<MovieEpisode>? episodes}) async {
+  static Future<File> exportMovies(List<Movie> movies,
+      {List<MovieReview>? reviews, List<MovieEpisode>? episodes}) async {
     final excel = Excel.createExcel();
     final sheet = excel['影视'.tr];
 
     sheet.appendRow(_row([
-      '名称'.tr, '类别'.tr, '状态'.tr, '评分'.tr, '导演'.tr, '编剧'.tr, '主演'.tr,
-      '类型'.tr, '别名'.tr, '上映时间'.tr, '观看日期'.tr, '观看次数'.tr, '时长(分钟)'.tr,
-      '简介'.tr, '创建时间'.tr, '更新时间'.tr,
+      '名称'.tr,
+      '类别'.tr,
+      '状态'.tr,
+      '评分'.tr,
+      '导演'.tr,
+      '编剧'.tr,
+      '主演'.tr,
+      '类型'.tr,
+      '别名'.tr,
+      '上映时间'.tr,
+      '观看日期'.tr,
+      '观看次数'.tr,
+      '时长(分钟)'.tr,
+      '简介'.tr,
+      '创建时间'.tr,
+      '更新时间'.tr,
     ]));
 
     final statusMap = {
-      for (final k in StatusLabels.orderedKeys('movie')) k: StatusLabels.label('movie', k),
+      for (final k in StatusLabels.orderedKeys('movie'))
+        k: StatusLabels.label('movie', k),
     };
     final categoryMap = {
-      'movie': '电影'.tr, 'tv': '电视剧'.tr, 'anime': '动漫'.tr,
-      'variety': '综艺'.tr, 'documentary': '纪录片'.tr, 'short': '短片'.tr, 'other': '其他'.tr,
+      'movie': '电影'.tr,
+      'tv': '电视剧'.tr,
+      'anime': '动漫'.tr,
+      'variety': '综艺'.tr,
+      'documentary': '纪录片'.tr,
+      'short': '短片'.tr,
+      'other': '其他'.tr,
     };
 
     for (final m in movies) {
@@ -98,18 +118,33 @@ class ExcelExporter {
   }
 
   /// 导出阅读数据；传入 reviews 时附带书评 sheet
-  static Future<File> exportBooks(List<Book> books, {List<BookReview>? reviews, List<BookChapter>? chapters}) async {
+  static Future<File> exportBooks(List<Book> books,
+      {List<BookReview>? reviews, List<BookChapter>? chapters}) async {
     final excel = Excel.createExcel();
     final sheet = excel['阅读'.tr];
 
     sheet.appendRow(_row([
-      '名称'.tr, '状态'.tr, '评分'.tr, '作者'.tr, '译者'.tr, '别名'.tr, '出版社'.tr,
-      '类型'.tr, 'ISBN', '出版时间'.tr, '开始阅读'.tr, '读完时间'.tr, '阅读次数'.tr,
-      '简介'.tr, '创建时间'.tr, '更新时间'.tr,
+      '名称'.tr,
+      '状态'.tr,
+      '评分'.tr,
+      '作者'.tr,
+      '译者'.tr,
+      '别名'.tr,
+      '出版社'.tr,
+      '类型'.tr,
+      'ISBN',
+      '出版时间'.tr,
+      '开始阅读'.tr,
+      '读完时间'.tr,
+      '阅读次数'.tr,
+      '简介'.tr,
+      '创建时间'.tr,
+      '更新时间'.tr,
     ]));
 
     final statusMap = {
-      for (final k in StatusLabels.orderedKeys('book')) k: StatusLabels.label('book', k),
+      for (final k in StatusLabels.orderedKeys('book'))
+        k: StatusLabels.label('book', k),
     };
 
     for (final b in books) {
@@ -183,21 +218,44 @@ class ExcelExporter {
   }
 
   /// 导出游戏数据；传入 reviews 时附带游戏评价 sheet，传入 completions 时附带通关时间
-  static Future<File> exportGames(List<Game> games, {List<GameReview>? reviews, Map<String, List<GameCompletion>>? completions, List<GameLevel>? levels}) async {
+  static Future<File> exportGames(List<Game> games,
+      {List<GameReview>? reviews,
+      Map<String, List<GameCompletion>>? completions,
+      List<GameLevel>? levels}) async {
     final excel = Excel.createExcel();
     final sheet = excel['游戏'.tr];
 
     sheet.appendRow(_row([
-      '名称'.tr, '状态'.tr, '评分'.tr, '分类'.tr, '平台'.tr, '版本'.tr, '类型'.tr,
-      '游玩时长(小时)'.tr, '游玩时长(分钟)'.tr, '游玩次数'.tr, '开发者'.tr,
-      '发售时间'.tr, '购买平台'.tr, '购买日期'.tr, '购买价格'.tr, '通关时间'.tr, '简介'.tr,
-      '创建时间'.tr, '更新时间'.tr,
+      '名称'.tr,
+      '状态'.tr,
+      '评分'.tr,
+      '分类'.tr,
+      '平台'.tr,
+      '版本'.tr,
+      '类型'.tr,
+      '游玩时长(小时)'.tr,
+      '游玩时长(分钟)'.tr,
+      '游玩次数'.tr,
+      '开发者'.tr,
+      '发售时间'.tr,
+      '购买平台'.tr,
+      '购买日期'.tr,
+      '购买价格'.tr,
+      '通关时间'.tr,
+      '简介'.tr,
+      '创建时间'.tr,
+      '更新时间'.tr,
     ]));
 
     final statusMap = {
-      for (final k in StatusLabels.orderedKeys('game')) k: StatusLabels.label('game', k),
+      for (final k in StatusLabels.orderedKeys('game'))
+        k: StatusLabels.label('game', k),
     };
-    final categoryMap = {'digital': '数字版'.tr, 'cartridge': '卡带'.tr, 'disc': '光盘'.tr};
+    final categoryMap = {
+      'digital': '数字版'.tr,
+      'cartridge': '卡带'.tr,
+      'disc': '光盘'.tr
+    };
 
     for (final g in games) {
       sheet.appendRow(_row([
@@ -217,7 +275,9 @@ class ExcelExporter {
         _fmtDate(g.purchaseDate),
         g.purchasePrice ?? '',
         (completions?[g.id] ?? const [])
-            .map((c) => c.note.isEmpty ? _fmtDate(c.completionDate) : '${_fmtDate(c.completionDate)} ${c.note}')
+            .map((c) => c.note.isEmpty
+                ? _fmtDate(c.completionDate)
+                : '${_fmtDate(c.completionDate)} ${c.note}')
             .join('；'),
         g.summary ?? '',
         _fmtDateTime(g.createdAt),
@@ -280,8 +340,14 @@ class ExcelExporter {
     final sheet = excel['笔记'.tr];
 
     sheet.appendRow(_row([
-      '标题'.tr, '内容'.tr, '内容类型'.tr, '标签'.tr, '图片数'.tr, '是否置顶'.tr,
-      '创建时间'.tr, '更新时间'.tr,
+      '标题'.tr,
+      '内容'.tr,
+      '内容类型'.tr,
+      '标签'.tr,
+      '图片数'.tr,
+      '是否置顶'.tr,
+      '创建时间'.tr,
+      '更新时间'.tr,
     ]));
 
     for (final n in notes) {
@@ -306,12 +372,23 @@ class ExcelExporter {
 
   /// 追加分集/章节/关卡进度 sheet
   static void _appendProgressSheet(
-      Excel excel, String sheetName, String entityHeader, String seqHeader,
-      String doneHeader, String dateHeader, List<List<String>> rows) {
+      Excel excel,
+      String sheetName,
+      String entityHeader,
+      String seqHeader,
+      String doneHeader,
+      String dateHeader,
+      List<List<String>> rows) {
     final sheet = excel[sheetName];
     sheet.appendRow(_row([
-      entityHeader, seqHeader, '名称'.tr, doneHeader, dateHeader,
-      '评分'.tr, '评价'.tr, '截图数'.tr,
+      entityHeader,
+      seqHeader,
+      '名称'.tr,
+      doneHeader,
+      dateHeader,
+      '评分'.tr,
+      '评价'.tr,
+      '截图数'.tr,
     ]));
     for (final r in rows) {
       sheet.appendRow(_row(r));
@@ -319,29 +396,26 @@ class ExcelExporter {
   }
 
   /// 追加评论 sheet（影评/书评/游戏评价共用）
-  static void _appendReviewSheet(
-      Excel excel, String sheetName, String entityHeader, List<List<String>> rows) {
+  static void _appendReviewSheet(Excel excel, String sheetName,
+      String entityHeader, List<List<String>> rows) {
     final sheet = excel[sheetName];
     sheet.appendRow(_row([
-      entityHeader, '类型'.tr, '内容'.tr, '评论者'.tr, '来源'.tr,
-      '评论日期'.tr, '创建时间'.tr, '更新时间'.tr,
+      entityHeader,
+      '类型'.tr,
+      '内容'.tr,
+      '评论者'.tr,
+      '来源'.tr,
+      '评论日期'.tr,
+      '创建时间'.tr,
+      '更新时间'.tr,
     ]));
     for (final r in rows) {
       sheet.appendRow(_row(r));
     }
   }
 
-  /// 导出文件存放目录（带图在线导出的下载结果也存这里）
-  static Future<Directory> exportDirectory() async {
-    if (Platform.isAndroid) {
-      final exportDir = Directory('/sdcard/Download/mooknote/export');
-      if (!await exportDir.exists()) {
-        await exportDir.create(recursive: true);
-      }
-      return exportDir;
-    }
-    return getTemporaryDirectory();
-  }
+  /// 导出文件先生成到临时目录，再由调用方通过系统保存器导出。
+  static Future<Directory> exportDirectory() => getTemporaryDirectory();
 
   static Future<File> _save(Excel excel, String name) async {
     if (excel.sheets.containsKey('Sheet1')) {

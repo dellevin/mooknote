@@ -9,11 +9,11 @@ import 'package:path/path.dart' as path;
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:permission_handler/permission_handler.dart';
 import '../../data/database_helper.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/image_path_helper.dart';
+import '../../utils/file_export_helper.dart';
 import 'incremental/inc_entities.dart';
 import 'incremental/sync_meta_store.dart';
 
@@ -28,41 +28,22 @@ class BackupService {
     return await ImagePathHelper.getAppDir();
   }
 
-  /// 仅检查存储权限状态，不触发任何系统弹窗/设置页跳转
-  Future<bool> hasStoragePermission() async {
-    if (!Platform.isAndroid) return true;
-    var status = await Permission.manageExternalStorage.status;
-    if (status.isGranted) return true;
-    status = await Permission.storage.status;
-    return status.isGranted;
-  }
-
-  /// 请求存储权限，返回是否已获取。
-  /// Android 11+ 会跳系统"所有文件访问"设置页，调用方须先向用户说明用途。
-  Future<bool> requestStoragePermission() async {
-    if (!Platform.isAndroid) return true;
-    var status = await Permission.manageExternalStorage.status;
-    if (status.isGranted) return true;
-    status = await Permission.manageExternalStorage.request();
-    if (status.isGranted) return true;
-    status = await Permission.storage.status;
-    if (status.isGranted) return true;
-    status = await Permission.storage.request();
-    return status.isGranted;
-  }
-
-  /// 获取 Android Download 目录下的 mooknote 备份路径
-  Future<String> _getDownloadBackupPath(String fileName) async {
-    if (Platform.isAndroid) {
-      final downloadDir = Directory('/sdcard/Download/mooknote');
-      if (!await downloadDir.exists()) {
-        await downloadDir.create(recursive: true);
-      }
-      return path.join(downloadDir.path, fileName);
+  /// App 专属的本地自动备份目录，不需要共享存储权限。
+  Future<Directory> _getAutoBackupDirectory() async {
+    final base = Platform.isAndroid
+        ? await getExternalStorageDirectory()
+        : await getApplicationDocumentsDirectory();
+    if (base == null) {
+      throw StateError('无法获取应用存储目录'.tr);
     }
-    // 非 Android 平台使用临时目录
-    final tempDir = await getTemporaryDirectory();
-    return path.join(tempDir.path, fileName);
+    final dir = Directory(path.join(base.path, 'autoBackUp'));
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  /// 获取本地自动备份目录的完整路径，供界面展示。
+  Future<String> getLocalAutoBackupDirectoryPath() async {
+    return (await _getAutoBackupDirectory()).path;
   }
 
   // ─── 共享导出逻辑 ─────────────────────────────────────
@@ -319,37 +300,19 @@ class BackupService {
   Future<ExportResult> exportDataWithImages(
       {bool includeSensitive = false}) async {
     try {
-      // Android: 先检查存储权限，没有则请求
-      if (Platform.isAndroid) {
-        final hasPermission = await requestStoragePermission();
-        if (!hasPermission) {
-          return ExportResult.error('需要存储权限才能导出备份文件，请在设置中授予"所有文件访问权限"'.tr);
-        }
-      }
-
       final data = await _buildExportData(includeSensitive: includeSensitive);
       final zipFile = File(data.zipPath!);
       final fileName = 'mooknote_backup_${_formatDateTime(DateTime.now())}.zip';
 
-      String? finalPath;
-      try {
-        final outputPath = await FilePicker.platform.saveFile(
-          dialogTitle: '保存备份文件'.tr,
-          fileName: fileName,
-          type: FileType.custom,
-          allowedExtensions: ['zip'],
-        );
-        if (outputPath == null) {
-          await zipFile.delete();
-          return ExportResult.cancelled();
-        }
-        await zipFile.copy(outputPath);
-        finalPath = outputPath;
-      } catch (e) {
-        // FilePicker 不可用时，复制到 /sdcard/Download/mooknote/
-        final downloadPath = await _getDownloadBackupPath(fileName);
-        await zipFile.copy(downloadPath);
-        finalPath = downloadPath;
+      final finalPath = await FileExportHelper.saveFile(
+        source: zipFile,
+        fileName: fileName,
+        dialogTitle: '保存备份文件'.tr,
+        allowedExtensions: const ['zip'],
+      );
+      if (finalPath == null) {
+        await zipFile.delete();
+        return ExportResult.cancelled();
       }
 
       // 清理原始临时 zip
@@ -429,27 +392,16 @@ class BackupService {
     }
   }
 
-  /// 执行本地自动备份：导出到 /sdcard/Download/mooknote/autoBackUp/，保留最新 maxKeep 个
+  /// 执行本地自动备份：写入 App 专属目录，保留最新 maxKeep 个。
   Future<AutoBackupExportResult> performLocalAutoBackup(
       {int maxKeep = 5}) async {
     try {
-      // 自动备份只检查权限、不主动跳设置页；说明弹窗与授权由调用方负责
-      if (Platform.isAndroid) {
-        final hasPermission = await hasStoragePermission();
-        if (!hasPermission) {
-          return AutoBackupExportResult.error('需要存储权限才能自动备份'.tr);
-        }
-      }
-
       final data = await _buildExportData();
       final zipFile = File(data.zipPath!);
       final fileName = 'mooknote_backup_${_formatDateTime(DateTime.now())}.zip';
 
       // 目标目录
-      final backupDir = Directory('/sdcard/Download/mooknote/autoBackUp');
-      if (!await backupDir.exists()) {
-        await backupDir.create(recursive: true);
-      }
+      final backupDir = await _getAutoBackupDirectory();
 
       // 复制到目标路径（同秒重名时追加序号，避免并发备份互相覆盖）
       var destPath = path.join(backupDir.path, fileName);
@@ -508,8 +460,7 @@ class BackupService {
 
   /// 获取本地自动备份目录下的备份文件列表（按时间倒序）
   Future<List<FileSystemEntity>> listLocalAutoBackups() async {
-    final backupDir = Directory('/sdcard/Download/mooknote/autoBackUp');
-    if (!await backupDir.exists()) return [];
+    final backupDir = await _getAutoBackupDirectory();
     final files = <FileSystemEntity>[];
     await for (final entity in backupDir.list()) {
       if (entity is File && entity.path.endsWith('.zip')) {

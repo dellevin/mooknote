@@ -17,6 +17,7 @@ import '../../widgets/animated_star_rating.dart';
 import '../../widgets/shimmer_skeleton.dart';
 import '../../widgets/top_fade_scrim.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/entrance_slide_up.dart';
 import 'package:mooknote/l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
 import '../../widgets/app_overlay.dart';
@@ -257,6 +258,12 @@ class _BookTabViewState extends State<_BookTabView>
   int _prevBookCount = -1;
   int _prevSortMode = -1;
 
+  /// 入场动画：仅首屏批次播放，_entranceSeen 保证滚动回收重建不重播
+  int _entranceBatchCount = 0;
+  final Set<int> _entranceSeen = {};
+  int _entranceGeneration = 0;
+  bool? _wasTabActive;
+
   String? get _status =>
       widget.mode == 0 ? StatusLabels.orderedKeys('book')[widget.index] : null;
   String? get _category =>
@@ -278,6 +285,8 @@ class _BookTabViewState extends State<_BookTabView>
       _prevBookCount = p.books.length;
       _prevSortMode = UserPrefs().effectiveBookSortMode;
       p.addListener(_onDataChanged);
+      _wasTabActive = p.mainTabIndex == 1;
+      p.addListener(_onTabActiveChanged);
       _loadFirst();
     });
   }
@@ -285,6 +294,7 @@ class _BookTabViewState extends State<_BookTabView>
   @override
   void dispose() {
     _provider?.removeListener(_onDataChanged);
+    _provider?.removeListener(_onTabActiveChanged);
     _scrollController.dispose();
     super.dispose();
   }
@@ -388,6 +398,9 @@ class _BookTabViewState extends State<_BookTabView>
         _hasMore = list.length >= AppProvider.firstPageSize;
         _isLoading = false;
         _loadError = false;
+        _entranceGeneration++;
+        _entranceBatchCount = list.length;
+        _entranceSeen.clear();
       });
       _scheduleChainLoad();
     } catch (e) {
@@ -443,6 +456,32 @@ class _BookTabViewState extends State<_BookTabView>
     } else {
       Navigator.pushNamed(context, '/book-detail', arguments: book);
     }
+  }
+
+  /// 首屏条目包装上飞入场动画；分页加载与滚动回收的条目不重播
+  Widget _entranceWrap(int index, Widget child) => EntranceSlideUp(
+        index: index,
+        generation: _entranceGeneration,
+        animate:
+            index < _entranceBatchCount && _entranceSeen.add(index),
+        child: child,
+      );
+
+  void _onTabActiveChanged() {
+    if (!mounted) return;
+    final active = context.read<AppProvider>().mainTabIndex == 1;
+    if (active && _wasTabActive == false) _replayEntrance();
+    _wasTabActive = active;
+  }
+
+  /// 切回阅读 Tab：当前条目重播一次上飞入场动画
+  void _replayEntrance() {
+    if (_items.isEmpty) return;
+    setState(() {
+      _entranceGeneration++;
+      _entranceBatchCount = _items.length;
+      _entranceSeen.clear();
+    });
   }
 
   @override
@@ -518,9 +557,12 @@ class _BookTabViewState extends State<_BookTabView>
           itemBuilder: (context, index) {
             if (index >= _items.length) return _buildLoadMore();
             final item = _items[index];
-            return BookListItem(
-              book: item,
-              onTap: () => _onBookTap(item),
+            return _entranceWrap(
+              index,
+              BookListItem(
+                book: item,
+                onTap: () => _onBookTap(item),
+              ),
             );
           },
         );
@@ -536,7 +578,7 @@ class _BookTabViewState extends State<_BookTabView>
       itemCount: _items.length + (_hasMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) return _buildLoadMore();
-        return _buildListCard(_items[index]);
+        return _entranceWrap(index, _buildListCard(_items[index]));
       },
     );
   }
@@ -556,9 +598,12 @@ class _BookTabViewState extends State<_BookTabView>
       fixedCrossAxisCount: fixedCount > 0 ? fixedCount : null,
       hasMore: _hasMore,
       loadMoreIndicator: _buildLoadMore(),
-      itemBuilder: (b) => BookListItem(
-        book: b,
-        onTap: () => _onBookTap(b),
+      itemBuilder: (b) => _entranceWrap(
+        _items.indexOf(b),
+        BookListItem(
+          book: b,
+          onTap: () => _onBookTap(b),
+        ),
       ),
     );
   }
@@ -686,7 +731,7 @@ class _BookTabViewState extends State<_BookTabView>
       itemCount: _items.length + (_hasMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) return _buildLoadMore();
-        return _buildCoverCard(_items[index]);
+        return _entranceWrap(index, _buildCoverCard(_items[index]));
       },
     );
   }

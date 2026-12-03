@@ -143,23 +143,7 @@ const Map<String, String> enProfile = {
   '下滑时自动隐藏底部导航栏': 'Auto-hide the bottom nav bar when scrolling down',
   '清除缓存数据': 'Clear Cache Data',
   '清理未在数据库中引用的文件': 'Clean up files not referenced in the database',
-  '获取系统权限': 'System Permissions',
-  '前往系统设置开启存储权限': 'Go to system settings to enable storage permission',
-  '存储权限申请': 'Storage Permission',
-  '为了将数据备份/导出到手机的 Download 文件夹、以及把图片保存到相册，MookNote 需要获取「所有文件访问」权限。该权限仅用于备份文件的读写，不会读取或上传你的个人文件。不开启不影响日常记录，需要时也可在「设置 - 获取系统权限」中手动开启。':
-      'To back up/export data to the Download folder and save images to your gallery, MookNote needs the "All files access" permission. It is used only for reading and writing backup files and will never read or upload your personal files. Daily tracking works without it, and you can grant it later under Settings - System Permissions.',
   '查看《隐私政策》': 'View the Privacy Policy',
-  '扫描系统媒体库': 'Scan Media Library',
-  '图片存在但相册/图片选择器里看不到时，触发系统重新索引':
-      'Re-index when images exist but are missing from the gallery or image picker',
-  '正在查找图片...': 'Looking for images...',
-  '已扫描 {done}/{total}': 'Scanned {done}/{total}',
-  '后台运行': 'Run in background',
-  '扫描完成，共 {n} 个文件，稍后可在系统相册查看':
-      'Scan complete: {n} files; check the gallery shortly',
-  '未在公共图片目录发现图片，请检查存储权限':
-      'No images found in public picture directories; check storage permission',
-  '扫描失败': 'Scan failed',
   '查看官网': 'Official Website',
   '在浏览器中打开官方网站': 'Open the official website in the browser',
   '项目源码': 'Source Code',
@@ -252,13 +236,9 @@ const Map<String, String> enProfile = {
   '浏览器打开': 'Open in Browser',
 
   // ─── 字体选择页 ───────────────────────────────────────
-  '需要存储权限': 'Storage Permission Required',
-  "Android 11+ 需要在系统设置中授予\"所有文件访问权限\"才能扫描字体文件。\n\n是否前往设置？":
-      'Android 11+ requires the "All files access" permission in system settings to scan font files.\n\nGo to settings?',
-  '前往设置': 'Go to Settings',
-  '扫描失败: {e}': 'Scan failed: {e}',
-  '请先选择字体目录': 'Please select a font directory first',
-  '选择目录失败: {e}': 'Failed to select directory: {e}',
+  '选择字体文件': 'Select Font Files',
+  '选择字体失败: {e}': 'Failed to select fonts: {e}',
+  '已选择 {n} 个字体文件': '{n} font files selected',
   '已应用: {name}': 'Applied: {name}',
   '字体加载失败': 'Failed to load font',
   '加载失败: {e}': 'Failed to load: {e}',
@@ -270,8 +250,8 @@ const Map<String, String> enProfile = {
       'Leave blank to use the default name. Up to 8 characters each.',
   '拖动右侧手柄可调整状态显示顺序': 'Drag the handle on the right to reorder statuses.',
   '自定义名称（可选）': 'Custom name (optional)',
-  '字体目录': 'Font Directory',
-  '点击选择字体目录': 'Tap to select a font directory',
+  '字体文件': 'Font Files',
+  '点击选择字体文件': 'Tap to select font files',
   '支持 .ttf / .otf / .ttc 格式': 'Supports .ttf / .otf / .ttc formats',
 
   // ─── 布局设置页 ───────────────────────────────────────
@@ -493,6 +473,8 @@ const Map<String, String> enProfile = {
   '默认图标': 'Default Icon',
   '风格二': 'Style 2',
   '风格三': 'Style 3',
+  '风格四': 'Style 4',
+  '风格五': 'Style 5',
 
   // ─── 详情页设置 ───────────────────────────────────────
   '详情页设置': 'Detail Page Settings',

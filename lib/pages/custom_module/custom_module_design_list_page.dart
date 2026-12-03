@@ -3,13 +3,13 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../../models/data_models.dart';
 import '../../providers/app_provider.dart';
 import '../../data/custom_module/custom_module_design_dao.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/file_export_helper.dart';
 import '../../widgets/app_overlay.dart';
 import '../../l10n/app_strings.dart';
 import 'custom_module_design_page.dart';
@@ -22,10 +22,12 @@ class CustomModuleDesignListPage extends StatefulWidget {
   const CustomModuleDesignListPage({super.key, required this.moduleId});
 
   @override
-  State<CustomModuleDesignListPage> createState() => _CustomModuleDesignListPageState();
+  State<CustomModuleDesignListPage> createState() =>
+      _CustomModuleDesignListPageState();
 }
 
-class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage> {
+class _CustomModuleDesignListPageState
+    extends State<CustomModuleDesignListPage> {
   final CustomModuleDesignDao _designDao = CustomModuleDesignDao();
   List<CustomModuleDesign> _designs = [];
   bool _loading = true;
@@ -45,21 +47,28 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
 
   /// 进入某个设计的编辑页，返回后刷新（字段数可能变化）
   Future<void> _openEditor(CustomModuleDesign design) async {
-    await Navigator.push(context, MaterialPageRoute(
-      builder: (_) => CustomModuleDesignPage(moduleId: widget.moduleId, designId: design.id),
-    ));
+    await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CustomModuleDesignPage(
+              moduleId: widget.moduleId, designId: design.id),
+        ));
     _load();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final module = context.watch<AppProvider>().getCustomModuleById(widget.moduleId);
+    final module =
+        context.watch<AppProvider>().getCustomModuleById(widget.moduleId);
     return Scaffold(
       backgroundColor: colors.surfaceContainerLowest,
       appBar: AppBar(
         leading: const AppBackButton(),
-        title: Text(module != null ? '{name} · 表单设计'.trf({'name': module.name}) : '表单设计'.tr,
+        title: Text(
+            module != null
+                ? '{name} · 表单设计'.trf({'name': module.name})
+                : '表单设计'.tr,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         backgroundColor: colors.surface,
         actions: [
@@ -78,7 +87,8 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                   itemCount: _designs.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (context, i) => _buildDesignCard(_designs[i], colors),
+                  itemBuilder: (context, i) =>
+                      _buildDesignCard(_designs[i], colors),
                 ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showNewDesignDialog,
@@ -96,11 +106,18 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.dashboard_outlined, size: 56, color: colors.onSurface.withValues(alpha: 0.2)),
+          Icon(Icons.dashboard_outlined,
+              size: 56, color: colors.onSurface.withValues(alpha: 0.2)),
           const SizedBox(height: 16),
-          Text('还没有表单设计'.tr, style: TextStyle(fontSize: 15, color: colors.onSurface.withValues(alpha: 0.5))),
+          Text('还没有表单设计'.tr,
+              style: TextStyle(
+                  fontSize: 15,
+                  color: colors.onSurface.withValues(alpha: 0.5))),
           const SizedBox(height: 6),
-          Text('点击右下角新建一个表单设计'.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.35))),
+          Text('点击右下角新建一个表单设计'.tr,
+              style: TextStyle(
+                  fontSize: 12,
+                  color: colors.onSurface.withValues(alpha: 0.35))),
         ],
       ),
     );
@@ -117,7 +134,8 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: design.isActive
-                ? Border.all(color: colors.primary.withValues(alpha: 0.4), width: 1)
+                ? Border.all(
+                    color: colors.primary.withValues(alpha: 0.4), width: 1)
                 : null,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -130,7 +148,8 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
                     color: colors.primary.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(10)),
                 alignment: Alignment.center,
-                child: Icon(Icons.article_outlined, size: 18, color: colors.primary),
+                child: Icon(Icons.article_outlined,
+                    size: 18, color: colors.primary),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -141,7 +160,9 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface)),
                     const SizedBox(height: 5),
                     Row(
                       children: [
@@ -153,7 +174,8 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
                         if (design.isActive) ...[
                           const SizedBox(width: 6),
                           _buildMiniPill('使用中'.tr,
-                              bg: colors.primary.withValues(alpha: 0.12), fg: colors.primary),
+                              bg: colors.primary.withValues(alpha: 0.12),
+                              fg: colors.primary),
                         ],
                       ],
                     ),
@@ -177,7 +199,8 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
   Widget _buildMiniPill(String text, {required Color bg, required Color fg}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(7)),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(7)),
       child: Text(text, style: TextStyle(fontSize: 10, color: fg)),
     );
   }
@@ -188,7 +211,8 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
     showModalBottomSheet(
       context: context,
       backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -201,7 +225,10 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
                     child: Text(design.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: colors.onSurface)),
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: colors.onSurface)),
                   ),
                   if (design.isActive)
                     Text('使用中'.tr,
@@ -261,7 +288,8 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
     required VoidCallback onTap,
     bool danger = false,
   }) {
-    final color = danger ? colors.error : colors.onSurface.withValues(alpha: 0.75);
+    final color =
+        danger ? colors.error : colors.onSurface.withValues(alpha: 0.75);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -270,7 +298,12 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
           children: [
             Icon(icon, size: 19, color: color),
             const SizedBox(width: 12),
-            Expanded(child: Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: color))),
+            Expanded(
+                child: Text(label,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: color))),
           ],
         ),
       ),
@@ -294,48 +327,60 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
       builder: (ctx) => OwnedTextController(
         initialText: '设计 ${_designs.length + 1}',
         builder: (ctx, controller) => AlertDialog(
-        backgroundColor: colors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('新建设计'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        content: TextField(
-          controller: controller, autofocus: true, maxLength: 10,
-          style: TextStyle(fontSize: 15, color: colors.onSurface),
-          decoration: InputDecoration(
-            hintText: '设计名称'.tr,
-            hintStyle: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.35)),
+          backgroundColor: colors.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('新建设计'.tr,
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 10,
+            style: TextStyle(fontSize: 15, color: colors.onSurface),
+            decoration: InputDecoration(
+              hintText: '设计名称'.tr,
+              hintStyle: TextStyle(
+                  fontSize: 14,
+                  color: colors.onSurface.withValues(alpha: 0.35)),
+            ),
           ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr)),
+            FilledButton(
+              onPressed: () async {
+                final name = controller.text.trim();
+                if (name.isEmpty) return;
+                final now = DateTime.now();
+                final design = CustomModuleDesign(
+                  id: const Uuid().v4(),
+                  moduleId: widget.moduleId,
+                  name: name,
+                  createdAt: now,
+                  updatedAt: now,
+                );
+                await _designDao.insertDesign(design);
+                // 模块当前没有启用中的设计时，新设计自动设为使用中
+                if (!_designs.any((d) => d.isActive)) {
+                  await _designDao.setActiveDesign(widget.moduleId, design.id);
+                  if (mounted)
+                    await context.read<AppProvider>().loadCustomModules();
+                  if (mounted)
+                    context.read<AppProvider>().bumpCustomModuleItemsVersion();
+                }
+                if (!mounted) return;
+                if (ctx.mounted) Navigator.pop(ctx);
+                // 新建后直接进入编辑页添加字段
+                _openEditor(design);
+              },
+              child: Text('创建'.tr),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr)),
-          FilledButton(
-            onPressed: () async {
-              final name = controller.text.trim();
-              if (name.isEmpty) return;
-              final now = DateTime.now();
-              final design = CustomModuleDesign(
-                id: const Uuid().v4(),
-                moduleId: widget.moduleId,
-                name: name,
-                createdAt: now,
-                updatedAt: now,
-              );
-              await _designDao.insertDesign(design);
-              // 模块当前没有启用中的设计时，新设计自动设为使用中
-              if (!_designs.any((d) => d.isActive)) {
-                await _designDao.setActiveDesign(widget.moduleId, design.id);
-                if (mounted) await context.read<AppProvider>().loadCustomModules();
-                if (mounted) context.read<AppProvider>().bumpCustomModuleItemsVersion();
-              }
-              if (!mounted) return;
-              if (ctx.mounted) Navigator.pop(ctx);
-              // 新建后直接进入编辑页添加字段
-              _openEditor(design);
-            },
-            child: Text('创建'.tr),
-          ),
-        ],
       ),
-        ),
     );
   }
 
@@ -346,28 +391,37 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
       builder: (ctx) => OwnedTextController(
         initialText: design.name,
         builder: (ctx, controller) => AlertDialog(
-        backgroundColor: colors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('重命名设计'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        content: TextField(
-          controller: controller, autofocus: true, maxLength: 10,
-          style: TextStyle(fontSize: 15, color: colors.onSurface),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr)),
-          FilledButton(
-            onPressed: () async {
-              final name = controller.text.trim();
-              if (name.isEmpty) return;
-              await _designDao.updateDesign(design.copyWith(name: name, updatedAt: DateTime.now()));
-              await _load();
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: Text('保存'.tr),
+          backgroundColor: colors.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('重命名设计'.tr,
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 10,
+            style: TextStyle(fontSize: 15, color: colors.onSurface),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr)),
+            FilledButton(
+              onPressed: () async {
+                final name = controller.text.trim();
+                if (name.isEmpty) return;
+                await _designDao.updateDesign(
+                    design.copyWith(name: name, updatedAt: DateTime.now()));
+                await _load();
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: Text('保存'.tr),
+            ),
+          ],
         ),
+      ),
     );
   }
 
@@ -378,10 +432,15 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
       builder: (ctx) => AlertDialog(
         backgroundColor: colors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('删除设计'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        title: Text('删除设计'.tr,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
         content: Text(
           '删除「{name}」？已录入条目的数据会保留，但不再按此表单显示。'.trf({'name': design.name}),
-          style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.7)),
+          style: TextStyle(
+              fontSize: 14, color: colors.onSurface.withValues(alpha: 0.7)),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr)),
@@ -406,7 +465,7 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
 
   // ─── 导入 / 导出设计 ────────────────────────────────────────────────────
 
-  /// 导出设计为 JSON 文件：Android 写入 Download/mooknote/design/，桌面端存到指定位置
+  /// 导出设计为 JSON 文件：通过系统保存器选择位置，无需存储权限。
   Future<void> _exportDesign(CustomModuleDesign design) async {
     try {
       final payload = {
@@ -417,26 +476,14 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
       };
       final content = const JsonEncoder.withIndent('  ').convert(payload);
       final fileName = '表单设计_${design.name}.json';
-      // 直接写入 /sdcard/Download/mooknote/design/
-      {
-        var status = await Permission.manageExternalStorage.status;
-        if (!status.isGranted) {
-          status = await Permission.manageExternalStorage.request();
-        }
-        if (!status.isGranted) {
-          status = await Permission.storage.request();
-        }
-        if (!status.isGranted) {
-          if (mounted) ToastUtil.show(context, '需要存储权限才能导出'.tr);
-          return;
-        }
-        final dir = Directory('/sdcard/Download/mooknote/design');
-        await dir.create(recursive: true);
-        final file = File('${dir.path}/$fileName');
-        await file.writeAsString(content);
-        if (mounted) {
-          ToastUtil.show(context, '已导出到 {path}'.trf({'path': file.path}));
-        }
+      final path = await FileExportHelper.saveText(
+        content: content,
+        fileName: fileName,
+        dialogTitle: '导出表单设计'.tr,
+        allowedExtensions: const ['json'],
+      );
+      if (path != null && mounted) {
+        ToastUtil.show(context, '已导出到 {path}'.trf({'path': path}));
       }
     } catch (e) {
       if (mounted) ToastUtil.show(context, '导出失败: $e'.tr);
@@ -474,7 +521,8 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
       final fields = <CustomFieldDef>[];
       for (final e in decoded['fields'] as List) {
         try {
-          fields.add(CustomFieldDef.fromJson(Map<String, dynamic>.from(e as Map)));
+          fields.add(
+              CustomFieldDef.fromJson(Map<String, dynamic>.from(e as Map)));
         } catch (_) {}
       }
       if (fields.isEmpty) {
@@ -501,8 +549,10 @@ class _CustomModuleDesignListPageState extends State<CustomModuleDesignListPage>
         if (mounted) context.read<AppProvider>().bumpCustomModuleItemsVersion();
       }
       if (!mounted) return;
-      ToastUtil.show(context, '已导入「{name}」（{n} 个字段）'
-          .trf({'name': design.name, 'n': fields.length}));
+      ToastUtil.show(
+          context,
+          '已导入「{name}」（{n} 个字段）'
+              .trf({'name': design.name, 'n': fields.length}));
       _load();
     } catch (e) {
       if (mounted) ToastUtil.show(context, '导入失败: $e'.tr);

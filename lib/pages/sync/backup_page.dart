@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_provider.dart';
 import '../../services/sync/backup_service.dart';
@@ -7,7 +8,6 @@ import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/export_options_dialog.dart';
-import '../../widgets/storage_permission_dialog.dart';
 import '../../l10n/app_strings.dart';
 import '../../widgets/app_back_button.dart';
 
@@ -24,6 +24,7 @@ class _BackupPageState extends State<BackupPage> {
   bool _isImporting = false;
   bool _isRunningAutoBackup = false;
   List<FileSystemEntity> _autoBackupFiles = [];
+  String? _autoBackupPath;
 
   @override
   void initState() {
@@ -33,10 +34,22 @@ class _BackupPageState extends State<BackupPage> {
 
   Future<void> _loadAutoBackupFiles() async {
     if (!Platform.isAndroid) return;
-    final files = await BackupService.instance.listLocalAutoBackups();
+    final service = BackupService.instance;
+    final files = await service.listLocalAutoBackups();
+    final backupPath = await service.getLocalAutoBackupDirectoryPath();
     if (mounted) {
-      setState(() => _autoBackupFiles = files);
+      setState(() {
+        _autoBackupFiles = files;
+        _autoBackupPath = backupPath;
+      });
     }
+  }
+
+  Future<void> _copyAutoBackupPath() async {
+    final backupPath = _autoBackupPath;
+    if (backupPath == null) return;
+    await Clipboard.setData(ClipboardData(text: backupPath));
+    if (mounted) ToastUtil.show(context, '备份路径已复制'.tr);
   }
 
   @override
@@ -150,7 +163,9 @@ class _BackupPageState extends State<BackupPage> {
                 child: Icon(
                   icon,
                   size: 18,
-                  color: isDestructive ? Colors.red : colors.onSurface.withValues(alpha: 0.6),
+                  color: isDestructive
+                      ? Colors.red
+                      : colors.onSurface.withValues(alpha: 0.6),
                 ),
               ),
               const SizedBox(width: 10),
@@ -187,7 +202,9 @@ class _BackupPageState extends State<BackupPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
-                color: isLoading ? colors.onSurface.withValues(alpha: 0.25) : colors.primary,
+                color: isLoading
+                    ? colors.onSurface.withValues(alpha: 0.25)
+                    : colors.primary,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Center(
@@ -285,7 +302,63 @@ class _BackupPageState extends State<BackupPage> {
             ],
           ),
 
+          if (_autoBackupPath != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '自动备份目录'.tr,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: colors.onSurface.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        SelectableText(
+                          _autoBackupPath!,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            height: 1.35,
+                            color: colors.onSurface.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _copyAutoBackupPath,
+                    tooltip: '复制备份路径'.tr,
+                    icon: const Icon(Icons.copy_outlined, size: 17),
+                    color: colors.onSurface.withValues(alpha: 0.5),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           if (isEnabled) ...[
+            const SizedBox(height: 8),
+            Text(
+              '自动备份保存在应用专属目录，卸载应用时会一并删除；重要备份请手动导出或同步到 WebDAV'.tr,
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.4,
+                color: colors.onSurface.withValues(alpha: 0.35),
+              ),
+            ),
             const SizedBox(height: 12),
             // 间隔选择
             _buildIntervalSelector(colors, intervalHours),
@@ -309,7 +382,8 @@ class _BackupPageState extends State<BackupPage> {
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation(colors.onPrimary),
+                            valueColor:
+                                AlwaysStoppedAnimation(colors.onPrimary),
                           ),
                         )
                       : Text(
@@ -361,9 +435,8 @@ class _BackupPageState extends State<BackupPage> {
               margin: const EdgeInsets.symmetric(horizontal: 3),
               padding: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(
-                color: selected
-                    ? colors.primary
-                    : colors.surfaceContainerHighest,
+                color:
+                    selected ? colors.primary : colors.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Center(
@@ -372,7 +445,9 @@ class _BackupPageState extends State<BackupPage> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                    color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.5),
+                    color: selected
+                        ? colors.onPrimary
+                        : colors.onSurface.withValues(alpha: 0.5),
                   ),
                 ),
               ),
@@ -513,10 +588,13 @@ class _BackupPageState extends State<BackupPage> {
         return AlertDialog(
           backgroundColor: colors.surface,
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           title: Text(title,
               style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
           titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -527,7 +605,9 @@ class _BackupPageState extends State<BackupPage> {
               Text(
                 content,
                 style: TextStyle(
-                    fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.6),
+                    fontSize: 14,
+                    color: colors.onSurface.withValues(alpha: 0.6),
+                    height: 1.6),
                 textAlign: TextAlign.center,
               ),
               if (detail != null && detail.isNotEmpty) ...[
@@ -541,8 +621,9 @@ class _BackupPageState extends State<BackupPage> {
                   ),
                   child: Text(
                     detail,
-                    style:
-                        TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.4)),
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurface.withValues(alpha: 0.4)),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -560,8 +641,10 @@ class _BackupPageState extends State<BackupPage> {
                 foregroundColor: colors.onPrimary,
                 elevation: 0,
                 minimumSize: const Size(120, 40),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               ),
               child: Text('确定'.tr, style: const TextStyle(fontSize: 14)),
             ),
@@ -576,13 +659,6 @@ class _BackupPageState extends State<BackupPage> {
     final includeSensitive = await ExportOptionsDialog.show(context);
     if (includeSensitive == null) return;
 
-    // 未授权时先说明用途，用户确认后才跳系统设置页
-    if (!await BackupService.instance.hasStoragePermission()) {
-      if (!mounted) return;
-      final confirmed = await StoragePermissionDialog.show(context);
-      if (confirmed != true) return;
-    }
-
     setState(() => _isExporting = true);
 
     try {
@@ -596,8 +672,9 @@ class _BackupPageState extends State<BackupPage> {
       } else if (result.success) {
         _showSuccessDialog(
           title: '导出成功'.tr,
-          content: '备份文件已保存，包含:\n影视 {movies} · 书籍 {books} · 笔记 {notes} · 图片 {images}'
-              .trf({
+          content:
+              '备份文件已保存，包含:\n影视 {movies} · 书籍 {books} · 笔记 {notes} · 图片 {images}'
+                  .trf({
             'movies': result.movieCount,
             'books': result.bookCount,
             'notes': result.noteCount,
@@ -629,7 +706,8 @@ class _BackupPageState extends State<BackupPage> {
         return AlertDialog(
           backgroundColor: colors.surface,
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           title: Row(
             children: [
               Container(
@@ -639,12 +717,15 @@ class _BackupPageState extends State<BackupPage> {
                   color: Colors.red.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 22),
+                child: const Icon(Icons.warning_amber_rounded,
+                    color: Colors.red, size: 22),
               ),
               const SizedBox(width: 12),
               Text('确认导入'.tr,
                   style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface)),
             ],
           ),
           titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
@@ -653,7 +734,9 @@ class _BackupPageState extends State<BackupPage> {
             child: Text(
               '导入数据将覆盖当前所有数据，此操作不可恢复。'.tr,
               style: TextStyle(
-                  fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.6),
+                  fontSize: 14,
+                  color: colors.onSurface.withValues(alpha: 0.6),
+                  height: 1.6),
             ),
           ),
           contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
@@ -663,8 +746,10 @@ class _BackupPageState extends State<BackupPage> {
               onPressed: () => Navigator.pop(ctx, false),
               style: TextButton.styleFrom(
                 foregroundColor: colors.onSurface.withValues(alpha: 0.6),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
               ),
               child: Text('取消'.tr, style: const TextStyle(fontSize: 14)),
             ),
@@ -674,10 +759,14 @@ class _BackupPageState extends State<BackupPage> {
                 backgroundColor: colors.error,
                 foregroundColor: colors.onError,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
               ),
-              child: Text('确认导入'.tr, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              child: Text('确认导入'.tr,
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w600)),
             ),
           ],
         );

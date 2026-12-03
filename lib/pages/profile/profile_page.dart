@@ -15,7 +15,7 @@ import '../../utils/toast_util.dart';
 import '../../utils/image_path_helper.dart';
 import '../../utils/avatar_helper.dart';
 import '../../utils/excel_exporter.dart';
-import '../../services/sync/backup_service.dart';
+import '../../utils/file_export_helper.dart';
 import '../../services/server_export_service.dart';
 import '../../services/cloud/cloud_auth_service.dart';
 import '../settings/recycle_bin_page.dart';
@@ -100,7 +100,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                   ? _userPrefs.cloudUsername
                   : _userPrefs.nickname);
           _motto = _userPrefs.cloudMotto;
-          _cloudAvatarUrl = _userPrefs.cloudAvatar.isEmpty ? null : _userPrefs.cloudAvatar;
+          _cloudAvatarUrl =
+              _userPrefs.cloudAvatar.isEmpty ? null : _userPrefs.cloudAvatar;
         } else {
           _nickname = _userPrefs.nickname;
           _motto = _userPrefs.motto;
@@ -171,7 +172,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
 
   // ─── Hero 区域 ──────────────────────────────────────────────────────
 
-  Widget _buildHero(List<Movie> movies, List<Book> books, List<Note> notes, List<Game> games) {
+  Widget _buildHero(List<Movie> movies, List<Book> books, List<Note> notes,
+      List<Game> games) {
     final colors = Theme.of(context).colorScheme;
     // 仅在缓存为空时重新生成（进入页面 / 从其他页面返回），避免每次 build 都 shuffle 换图
     if (_heroCoverPaths.isEmpty) {
@@ -186,8 +188,9 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
     }
     final coverPaths = _heroCoverPaths;
 
-    final customBg =
-        _heroBgPath != null && _heroBgPath!.isNotEmpty && File(_heroBgPath!).existsSync();
+    final customBg = _heroBgPath != null &&
+        _heroBgPath!.isNotEmpty &&
+        File(_heroBgPath!).existsSync();
     final hasData = customBg || coverPaths.length >= 4;
 
     return Container(
@@ -204,7 +207,10 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                   errorWidget: Container(
                       decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [colors.primary, colors.primary.withValues(alpha: 0.6)],
+                      colors: [
+                        colors.primary,
+                        colors.primary.withValues(alpha: 0.6)
+                      ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -235,7 +241,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                 Row(
                   children: [
                     GestureDetector(
-                      onTap: () => AvatarHelper.showActionSheet(context, onChanged: _onAvatarChanged),
+                      onTap: () => AvatarHelper.showActionSheet(context,
+                          onChanged: _onAvatarChanged),
                       child: Container(
                         width: 56,
                         height: 56,
@@ -249,8 +256,7 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: _cloudAvatarUrl != null
-                            ? Image.network(
-                                _cloudAvatarUrl!,
+                            ? Image.network(_cloudAvatarUrl!,
                                 fit: BoxFit.cover,
                                 gaplessPlayback: true,
                                 errorBuilder: (_, __, ___) => Container(
@@ -260,8 +266,10 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                                     child: Icon(Icons.person_outline,
                                         size: 28,
                                         color: hasData
-                                            ? Colors.white.withValues(alpha: 0.5)
-                                            : colors.onSurface.withValues(alpha: 0.3))))
+                                            ? Colors.white
+                                                .withValues(alpha: 0.5)
+                                            : colors.onSurface
+                                                .withValues(alpha: 0.3))))
                             : (_avatarPath != null && _avatarPath!.isNotEmpty
                                 ? FadeInLocalImage(
                                     path: _avatarPath,
@@ -269,19 +277,11 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                                     errorWidget: Icon(Icons.person_outline,
                                         size: 28,
                                         color: hasData
-                                            ? Colors.white.withValues(alpha: 0.5)
+                                            ? Colors.white
+                                                .withValues(alpha: 0.5)
                                             : colors.onSurface
                                                 .withValues(alpha: 0.3)))
-                                : Container(
-                                    color: hasData
-                                        ? Colors.white.withValues(alpha: 0.1)
-                                        : colors.surfaceContainerHighest,
-                                    child: Icon(Icons.person_outline,
-                                        size: 28,
-                                        color: hasData
-                                            ? Colors.white.withValues(alpha: 0.5)
-                                            : colors.onSurface
-                                                .withValues(alpha: 0.3)))),
+                                : Container(color: hasData ? Colors.white.withValues(alpha: 0.1) : colors.surfaceContainerHighest, child: Icon(Icons.person_outline, size: 28, color: hasData ? Colors.white.withValues(alpha: 0.5) : colors.onSurface.withValues(alpha: 0.3)))),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -319,10 +319,24 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                   final p = context.read<AppProvider>();
                   return Row(
                     children: [
-                      if (_userPrefs.showMovieTab) _buildHeroStat(_formatCount(p.cloudMovieTotal ?? movies.length), '观影'.tr, hasData),
-                      if (_userPrefs.showBookTab) _buildHeroStat(_formatCount(p.cloudBookTotal ?? books.length), '阅读'.tr, hasData),
-                      if (_userPrefs.showGameTab) _buildHeroStat(_formatCount(p.cloudGameTotal ?? games.length), '游戏'.tr, hasData),
-                      if (_userPrefs.showNoteTab) _buildHeroStat(_formatCount(notes.length), '笔记'.tr, hasData),
+                      if (_userPrefs.showMovieTab)
+                        _buildHeroStat(
+                            _formatCount(p.cloudMovieTotal ?? movies.length),
+                            '观影'.tr,
+                            hasData),
+                      if (_userPrefs.showBookTab)
+                        _buildHeroStat(
+                            _formatCount(p.cloudBookTotal ?? books.length),
+                            '阅读'.tr,
+                            hasData),
+                      if (_userPrefs.showGameTab)
+                        _buildHeroStat(
+                            _formatCount(p.cloudGameTotal ?? games.length),
+                            '游戏'.tr,
+                            hasData),
+                      if (_userPrefs.showNoteTab)
+                        _buildHeroStat(
+                            _formatCount(notes.length), '笔记'.tr, hasData),
                     ],
                   );
                 }),
@@ -342,8 +356,7 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                 child: Padding(
                   padding: const EdgeInsets.all(7),
                   child: Icon(Icons.image_outlined,
-                      size: 17,
-                      color: Colors.white.withValues(alpha: 0.85)),
+                      size: 17, color: Colors.white.withValues(alpha: 0.85)),
                 ),
               ),
             ),
@@ -417,12 +430,14 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
   }
 
   // 我的模块分发
-  Widget _buildMyModule(List<Movie> movies, List<Book> books, List<Note> notes, List<Game> games) {
+  Widget _buildMyModule(List<Movie> movies, List<Book> books, List<Note> notes,
+      List<Game> games) {
     final modules = _visibleModules;
     if (modules.isEmpty) return const SizedBox.shrink();
     // _myModuleIndex 是 _moduleDefs 下标（跨界面持久化），映射到当前可见下标；
     // 所选模块的标签被隐藏时回退到第一个可见模块
-    var index = modules.indexOf(_moduleDefs[_myModuleIndex.clamp(0, _moduleDefs.length - 1)]);
+    var index = modules
+        .indexOf(_moduleDefs[_myModuleIndex.clamp(0, _moduleDefs.length - 1)]);
     if (index < 0) index = 0;
     final (title, _) = modules[index];
 
@@ -463,14 +478,16 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                     if (i != 0) const SizedBox(width: 6),
                     GestureDetector(
                       onTap: () {
-                        setState(() => _myModuleIndex = _moduleDefs.indexOf(modules[i]));
+                        setState(() =>
+                            _myModuleIndex = _moduleDefs.indexOf(modules[i]));
                         _userPrefs.setProfileModuleIndex(_myModuleIndex);
                       },
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 150),
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: i == index ? colors.primary : Colors.transparent,
+                          color:
+                              i == index ? colors.primary : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Icon(modules[i].$2,
@@ -508,15 +525,21 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: context.read<AppProvider>().isCloudGameMode
-              ? _buildCloudStatusTags('games',
-                  const ['completed', 'playing', 'want_to_play'], 'game', colors)
+              ? _buildCloudStatusTags(
+                  'games',
+                  const ['completed', 'playing', 'want_to_play'],
+                  'game',
+                  colors)
               : Row(children: [
-            _buildStatusTag(StatusLabels.label('game', 'completed'), completed, true, colors),
-            const SizedBox(width: 10),
-            _buildStatusTag(StatusLabels.label('game', 'playing'), playing, false, colors),
-            const SizedBox(width: 10),
-            _buildStatusTag(StatusLabels.label('game', 'want_to_play'), wantTo, false, colors),
-          ]),
+                  _buildStatusTag(StatusLabels.label('game', 'completed'),
+                      completed, true, colors),
+                  const SizedBox(width: 10),
+                  _buildStatusTag(StatusLabels.label('game', 'playing'),
+                      playing, false, colors),
+                  const SizedBox(width: 10),
+                  _buildStatusTag(StatusLabels.label('game', 'want_to_play'),
+                      wantTo, false, colors),
+                ]),
         ),
         const SizedBox(height: 10),
         if (recent.isNotEmpty)
@@ -557,15 +580,21 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: context.read<AppProvider>().isCloudMovieMode
-              ? _buildCloudStatusTags('movies',
-                  const ['watched', 'watching', 'want_to_watch'], 'movie', colors)
+              ? _buildCloudStatusTags(
+                  'movies',
+                  const ['watched', 'watching', 'want_to_watch'],
+                  'movie',
+                  colors)
               : Row(children: [
-            _buildStatusTag(StatusLabels.label('movie', 'watched'), watched, true, colors),
-            const SizedBox(width: 10),
-            _buildStatusTag(StatusLabels.label('movie', 'watching'), watching, false, colors),
-            const SizedBox(width: 10),
-            _buildStatusTag(StatusLabels.label('movie', 'want_to_watch'), wantTo, false, colors),
-          ]),
+                  _buildStatusTag(StatusLabels.label('movie', 'watched'),
+                      watched, true, colors),
+                  const SizedBox(width: 10),
+                  _buildStatusTag(StatusLabels.label('movie', 'watching'),
+                      watching, false, colors),
+                  const SizedBox(width: 10),
+                  _buildStatusTag(StatusLabels.label('movie', 'want_to_watch'),
+                      wantTo, false, colors),
+                ]),
         ),
         const SizedBox(height: 10),
         if (recent.isNotEmpty)
@@ -609,12 +638,15 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
               ? _buildCloudStatusTags('books',
                   const ['read', 'reading', 'want_to_read'], 'book', colors)
               : Row(children: [
-            _buildStatusTag(StatusLabels.label('book', 'read'), read, true, colors),
-            const SizedBox(width: 10),
-            _buildStatusTag(StatusLabels.label('book', 'reading'), reading, false, colors),
-            const SizedBox(width: 10),
-            _buildStatusTag(StatusLabels.label('book', 'want_to_read'), wantTo, false, colors),
-          ]),
+                  _buildStatusTag(
+                      StatusLabels.label('book', 'read'), read, true, colors),
+                  const SizedBox(width: 10),
+                  _buildStatusTag(StatusLabels.label('book', 'reading'),
+                      reading, false, colors),
+                  const SizedBox(width: 10),
+                  _buildStatusTag(StatusLabels.label('book', 'want_to_read'),
+                      wantTo, false, colors),
+                ]),
         ),
         const SizedBox(height: 10),
         if (recent.isNotEmpty)
@@ -714,10 +746,11 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
   }
 
   /// 云端模式状态分布：三个状态各走一次 page(status, limit:1).total（provider 内有缓存）
-  Widget _buildCloudStatusTags(String domain, List<String> statuses,
-      String type, ColorScheme colors) {
+  Widget _buildCloudStatusTags(
+      String domain, List<String> statuses, String type, ColorScheme colors) {
     return FutureBuilder<Map<String, int>>(
-      future: context.read<AppProvider>().fetchCloudStatusCounts(domain, statuses),
+      future:
+          context.read<AppProvider>().fetchCloudStatusCounts(domain, statuses),
       builder: (context, snap) {
         final counts = snap.data;
         return Row(children: [
@@ -925,19 +958,27 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
         (
           'assets/svg/tong_ji.svg',
           '数据统计'.tr,
-          () => Navigator.push(
-              context, MaterialPageRoute(builder: (_) => const StatisticsPage()))
+          () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => const StatisticsPage()))
         ),
       if (_userPrefs.showProfileToolBackup)
-        ('assets/svg/bei_fen.svg', '数据备份'.tr, () => _showBackupOptions(context)),
+        (
+          'assets/svg/bei_fen.svg',
+          '数据备份'.tr,
+          () => _showBackupOptions(context)
+        ),
       if (_userPrefs.showProfileToolExport)
-        ('assets/svg/excel_export.svg', 'EXCEL导出'.tr, () => _showExportOptions(context)),
+        (
+          'assets/svg/excel_export.svg',
+          'EXCEL导出'.tr,
+          () => _showExportOptions(context)
+        ),
       if (_userPrefs.showProfileToolRecycleBin)
         (
           'assets/svg/hui_shou.svg',
           '回收站'.tr,
-          () => Navigator.push(
-              context, MaterialPageRoute(builder: (_) => const RecycleBinPage()))
+          () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => const RecycleBinPage()))
         ),
       if (_userPrefs.showProfileToolSettings)
         (
@@ -1123,8 +1164,7 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
 
   Future<void> _pickHeroBgFromFile() async {
     try {
-      final pickedFile =
-          await _picker.pickImage(source: ImageSource.gallery);
+      final pickedFile = await _picker.pickImage(source: ImageSource.gallery);
       if (pickedFile == null) return;
       final appDirPath = await ImagePathHelper.getAppDir();
       final bgDir = Directory(path.join(appDirPath, 'hero_bg'));
@@ -1223,8 +1263,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                         _push(context, options[i].$4);
                       },
                       child: Padding(
-                        padding:
-                            const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 13),
                         child: Row(
                           children: [
                             Container(
@@ -1235,8 +1275,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                                 color: colors.primary.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child:
-                                  Icon(options[i].$1, size: 17, color: colors.primary),
+                              child: Icon(options[i].$1,
+                                  size: 17, color: colors.primary),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -1259,7 +1299,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                             ),
                             Icon(Icons.chevron_right,
                                 size: 18,
-                                color: colors.onSurface.withValues(alpha: 0.25)),
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.25)),
                           ],
                         ),
                       ),
@@ -1281,18 +1322,34 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
 
     final options = <(String, IconData, int)>[];
     if (userPrefs.showMovieTab) {
-      options.add(('影视', Icons.movie_outlined,
-          provider.cloudMovieTotal ?? provider.movies.where((m) => !m.isDeleted).length));
+      options.add((
+        '影视',
+        Icons.movie_outlined,
+        provider.cloudMovieTotal ??
+            provider.movies.where((m) => !m.isDeleted).length
+      ));
     }
     if (userPrefs.showBookTab) {
-      options.add(('阅读', Icons.menu_book_outlined,
-          provider.cloudBookTotal ?? provider.books.where((b) => !b.isDeleted).length));
+      options.add((
+        '阅读',
+        Icons.menu_book_outlined,
+        provider.cloudBookTotal ??
+            provider.books.where((b) => !b.isDeleted).length
+      ));
     }
     if (userPrefs.showGameTab) {
-      options.add(('游戏', Icons.sports_esports_outlined,
-          provider.cloudGameTotal ?? provider.games.where((g) => !g.isDeleted).length));
+      options.add((
+        '游戏',
+        Icons.sports_esports_outlined,
+        provider.cloudGameTotal ??
+            provider.games.where((g) => !g.isDeleted).length
+      ));
     }
-    options.add(('笔记', Icons.sticky_note_2_outlined, provider.notes.where((n) => !n.isDeleted).length));
+    options.add((
+      '笔记',
+      Icons.sticky_note_2_outlined,
+      provider.notes.where((n) => !n.isDeleted).length
+    ));
 
     bool withImages = userPrefs.exportWithImages;
     appModalBottomSheet(
@@ -1302,114 +1359,110 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
           borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                    color: colors.onSurface.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(2))),
-            const SizedBox(height: 20),
-            Align(
-                alignment: Alignment.centerLeft,
-                child: Text('选择导出类型'.tr,
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: colors.onSurface))),
-            const SizedBox(height: 4),
-            Align(
-                alignment: Alignment.centerLeft,
-                child: Text('导出为 Excel (.xlsx) 格式'.tr,
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: colors.onSurface.withValues(alpha: 0.4)))),
-            const SizedBox(height: 12),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: withImages,
-              onChanged: (v) async {
-                if (v) {
-                  final ok = await _confirmEnableOnlineExport(ctx);
-                  if (!ok) return;
-                }
-                setSheetState(() => withImages = v);
-                UserPrefs().setExportWithImages(v);
-              },
-              title: Text('附带封面图片（在线生成）'.tr,
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: colors.onSurface)),
-              subtitle: Text('需要增强搜索 Token，上传数据后由服务器生成'.tr,
-                  style: TextStyle(
-                      fontSize: 11,
-                      color: colors.onSurface.withValues(alpha: 0.4))),
-            ),
-            Divider(height: 0.5, color: colors.outlineVariant),
-            for (final (label, icon, count) in options) ...[
-              ListTile(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                      color: colors.onSurface.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 20),
+              Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('选择导出类型'.tr,
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface))),
+              const SizedBox(height: 4),
+              Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('导出为 Excel (.xlsx) 格式'.tr,
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: colors.onSurface.withValues(alpha: 0.4)))),
+              const SizedBox(height: 12),
+              SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                        color: colors.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(10)),
-                    child: Icon(icon,
-                        size: 18,
-                        color: colors.onSurface.withValues(alpha: 0.6))),
-                title: Text(label.tr,
+                dense: true,
+                value: withImages,
+                onChanged: (v) async {
+                  if (v) {
+                    final ok = await _confirmEnableOnlineExport(ctx);
+                    if (!ok) return;
+                  }
+                  setSheetState(() => withImages = v);
+                  UserPrefs().setExportWithImages(v);
+                },
+                title: Text('附带封面图片（在线生成）'.tr,
                     style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                         color: colors.onSurface)),
-                subtitle: Text('{n} 条记录'.trf({'n': count}),
+                subtitle: Text('需要增强搜索 Token，上传数据后由服务器生成'.tr,
                     style: TextStyle(
                         fontSize: 11,
                         color: colors.onSurface.withValues(alpha: 0.4))),
-                trailing: Icon(Icons.chevron_right,
-                    color: colors.onSurface.withValues(alpha: 0.25)),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  const reviewLabels = {'影视': '影评', '阅读': '书评', '游戏': '游戏评价'};
-                  final reviewLabel = reviewLabels[label];
-                  var withReviews = false;
-                  if (reviewLabel != null) {
-                    final entityLabel = label == '阅读' ? '书籍' : label;
-                    final r = await _askExportWithReviews(context, entityLabel, reviewLabel);
-                    if (r == null) return; // 取消导出
-                    withReviews = r;
-                  }
-                  if (!context.mounted) return;
-                  _doExport(context, label, withImages: withImages, withReviews: withReviews);
-                },
               ),
-              if (label != options.last.$1)
-                Divider(height: 0.5, color: colors.outlineVariant),
+              Divider(height: 0.5, color: colors.outlineVariant),
+              for (final (label, icon, count) in options) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                          color: colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(10)),
+                      child: Icon(icon,
+                          size: 18,
+                          color: colors.onSurface.withValues(alpha: 0.6))),
+                  title: Text(label.tr,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: colors.onSurface)),
+                  subtitle: Text('{n} 条记录'.trf({'n': count}),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: colors.onSurface.withValues(alpha: 0.4))),
+                  trailing: Icon(Icons.chevron_right,
+                      color: colors.onSurface.withValues(alpha: 0.25)),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    const reviewLabels = {'影视': '影评', '阅读': '书评', '游戏': '游戏评价'};
+                    final reviewLabel = reviewLabels[label];
+                    var withReviews = false;
+                    if (reviewLabel != null) {
+                      final entityLabel = label == '阅读' ? '书籍' : label;
+                      final r = await _askExportWithReviews(
+                          context, entityLabel, reviewLabel);
+                      if (r == null) return; // 取消导出
+                      withReviews = r;
+                    }
+                    if (!context.mounted) return;
+                    _doExport(context, label,
+                        withImages: withImages, withReviews: withReviews);
+                  },
+                ),
+                if (label != options.last.$1)
+                  Divider(height: 0.5, color: colors.outlineVariant),
+              ],
+              const SizedBox(height: 20),
             ],
-            const SizedBox(height: 20),
-          ],
-        ),
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _doExport(BuildContext context, String type, {bool withImages = false, bool withReviews = false}) async {
+  Future<void> _doExport(BuildContext context, String type,
+      {bool withImages = false, bool withReviews = false}) async {
     if (withImages) {
       return _doOnlineExport(context, type, withReviews: withReviews);
-    }
-    // 导出到公共 Download 目录，动作发生时才请求存储权限
-    final hasPermission = await BackupService.instance.requestStoragePermission();
-    if (!hasPermission) {
-      if (!context.mounted) return;
-      _showExportResult(context, false, '存储权限被拒绝'.tr);
-      return;
     }
     if (!context.mounted) return;
     final provider = context.read<AppProvider>();
@@ -1429,8 +1482,9 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                     ? await provider.cloudAllMovieReviews()
                     : await provider.getAllMovieReviews())
                 : null,
-            episodes:
-                cloudMode ? await provider.cloudAllMovieEpisodes() : await provider.getAllMovieEpisodes(),
+            episodes: cloudMode
+                ? await provider.cloudAllMovieEpisodes()
+                : await provider.getAllMovieEpisodes(),
           );
           break;
         case '阅读':
@@ -1456,13 +1510,22 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
           );
           break;
         default:
-          file = await ExcelExporter.exportNotes(
-              UserPrefs().cloudNoteMode
-                  ? await provider.cloudAllNotes()
-                  : provider.notes.where((n) => !n.isDeleted).toList());
+          file = await ExcelExporter.exportNotes(UserPrefs().cloudNoteMode
+              ? await provider.cloudAllNotes()
+              : provider.notes.where((n) => !n.isDeleted).toList());
       }
       if (!context.mounted) return;
-      _showExportResult(context, true, '已导出到 {path}'.trf({'path': file.path}));
+      final savedPath = await FileExportHelper.saveFile(
+        source: file,
+        fileName: path.basename(file.path),
+        dialogTitle: '保存导出文件'.tr,
+        allowedExtensions: const ['xlsx'],
+      );
+      try {
+        await file.delete();
+      } catch (_) {}
+      if (!context.mounted || savedPath == null) return;
+      _showExportResult(context, true, '已导出到 {path}'.trf({'path': savedPath}));
     } catch (e) {
       if (!context.mounted) return;
       _showExportResult(context, false, '导出失败：{e}'.trf({'e': e}));
@@ -1470,7 +1533,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
   }
 
   /// 导出前询问是否连同评论一起导出（影视/阅读/游戏）；返回 null 表示取消
-  Future<bool?> _askExportWithReviews(BuildContext context, String entityLabel, String reviewLabel) async {
+  Future<bool?> _askExportWithReviews(
+      BuildContext context, String entityLabel, String reviewLabel) async {
     final colors = Theme.of(context).colorScheme;
     final options = <(IconData, String, String, bool)>[
       (
@@ -1515,8 +1579,10 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                 child: Text(
                   '是否连同{reviewLabel}一起导出？'.trf({'reviewLabel': reviewLabel.tr}),
-                  style:
-                      TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface),
                 ),
               ),
               Container(
@@ -1539,7 +1605,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                       InkWell(
                         onTap: () => Navigator.pop(sheetContext, options[i].$4),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 13),
                           child: Row(
                             children: [
                               Container(
@@ -1550,7 +1617,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                                   color: colors.primary.withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: Icon(options[i].$1, size: 17, color: colors.primary),
+                                child: Icon(options[i].$1,
+                                    size: 17, color: colors.primary),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -1570,14 +1638,17 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                                       options[i].$3,
                                       style: TextStyle(
                                         fontSize: 11.5,
-                                        color: colors.onSurface.withValues(alpha: 0.4),
+                                        color: colors.onSurface
+                                            .withValues(alpha: 0.4),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                               Icon(Icons.chevron_right,
-                                  size: 18, color: colors.onSurface.withValues(alpha: 0.25)),
+                                  size: 18,
+                                  color:
+                                      colors.onSurface.withValues(alpha: 0.25)),
                             ],
                           ),
                         ),
@@ -1625,8 +1696,10 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                 child: Text(
                   '在线带图导出'.tr,
-                  style:
-                      TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface),
                 ),
               ),
               Container(
@@ -1707,8 +1780,14 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
   }
 
   /// 在线带图导出：进度弹窗 → 打包/上传/排队/生成/下载 → 复用结果弹窗
-  Future<void> _doOnlineExport(BuildContext context, String label, {bool withReviews = false}) async {
-    const typeMap = {'影视': 'movies', '阅读': 'books', '游戏': 'games', '笔记': 'notes'};
+  Future<void> _doOnlineExport(BuildContext context, String label,
+      {bool withReviews = false}) async {
+    const typeMap = {
+      '影视': 'movies',
+      '阅读': 'books',
+      '游戏': 'games',
+      '笔记': 'notes'
+    };
     final type = typeMap[label] ?? 'movies';
 
     String statusText = '正在打包数据...'.tr;
@@ -1773,7 +1852,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
             return AlertDialog(
               backgroundColor: colors.surface,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
               title: Text('带图导出'.tr,
                   style: TextStyle(
                       fontSize: 16,
@@ -1805,9 +1885,21 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
 
     if (!context.mounted) return;
     if (resultFile != null) {
-      _showExportResult(context, true, '已导出到 {path}'.trf({'path': resultFile!.path}));
+      final source = resultFile!;
+      final savedPath = await FileExportHelper.saveFile(
+        source: source,
+        fileName: path.basename(source.path),
+        dialogTitle: '保存导出文件'.tr,
+        allowedExtensions: const ['xlsx'],
+      );
+      try {
+        await source.delete();
+      } catch (_) {}
+      if (!context.mounted || savedPath == null) return;
+      _showExportResult(context, true, '已导出到 {path}'.trf({'path': savedPath}));
     } else {
-      _showExportResult(context, false, '导出失败：{e}'.trf({'e': exportError ?? ''}));
+      _showExportResult(
+          context, false, '导出失败：{e}'.trf({'e': exportError ?? ''}));
     }
   }
 
@@ -1821,7 +1913,8 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
           backgroundColor: colors.surface,
           elevation: 0,
           insetPadding: const EdgeInsets.symmetric(horizontal: 40),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 320),
             child: Padding(
@@ -1837,7 +1930,9 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Icon(
-                      success ? Icons.check_circle_outline : Icons.error_outline,
+                      success
+                          ? Icons.check_circle_outline
+                          : Icons.error_outline,
                       color: accent,
                       size: 28,
                     ),

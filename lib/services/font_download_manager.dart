@@ -99,14 +99,16 @@ class FontDownloadManager {
       final invalidReason = _invalidFontReason(bytes);
       if (invalidReason != null) {
         lastError = invalidReason;
-        debugPrint('[FontDownload] 字体加载失败: $familyName, $invalidReason (${bytes.length} 字节, 来源: $filePath)');
+        debugPrint(
+            '[FontDownload] 字体加载失败: $familyName, $invalidReason (${bytes.length} 字节, 来源: $filePath)');
         return null;
       }
       final loader = FontLoader(familyName);
       loader.addFont(Future.value(ByteData.sublistView(bytes)));
       await loader.load();
       _loadedFonts.add(familyName);
-      debugPrint('[FontDownload] 字体加载成功: $familyName (${bytes.length} 字节, 来源: $filePath)');
+      debugPrint(
+          '[FontDownload] 字体加载成功: $familyName (${bytes.length} 字节, 来源: $filePath)');
       // 复制到缓存目录，否则重启后 preloadCachedFont 找不到文件
       await _persistFontFile(file, familyName);
       return familyName;
@@ -124,8 +126,10 @@ class FontDownloadManager {
     if (sig == 'wOFF' || sig == 'wOF2') {
       return '这是 WOFF 网页字体，不是真正的 TTF/OTF，请更换字体文件';
     }
-    final isTtf =
-        bytes[0] == 0x00 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00;
+    final isTtf = bytes[0] == 0x00 &&
+        bytes[1] == 0x01 &&
+        bytes[2] == 0x00 &&
+        bytes[3] == 0x00;
     if (isTtf || sig == 'OTTO' || sig == 'ttcf' || sig == 'true') return null;
     return '无法识别的字体格式（文件头不是 TTF/OTF/TTC）';
   }
@@ -137,8 +141,7 @@ class FontDownloadManager {
       final ext = path.extension(source.path).toLowerCase();
       final dest = File(path.join(fontDir.path, '$familyName$ext'));
       if (source.path == dest.path) return;
-      // /sdcard 与 /storage/emulated/0 是同一目录的不同写法，字符串比较拦不住，
-      // 必须用 identical 判同一文件，否则"自己复制自己"会把字体文件截断
+      // 必须用 identical 判同一文件，否则“自己复制自己”会把字体文件截断
       if (await dest.exists() &&
           await FileSystemEntity.identical(source.path, dest.path)) {
         return;
@@ -174,16 +177,8 @@ class FontDownloadManager {
     return false;
   }
 
-  /// 获取字体缓存目录
+  /// 获取 App 私有字体缓存目录，不需要共享存储权限。
   Future<Directory> _getFontDir() async {
-    if (Platform.isAndroid) {
-      final fontDir = Directory('/sdcard/Documents/mooknote/fonts');
-      if (!await fontDir.exists()) {
-        await fontDir.create(recursive: true);
-      }
-      return fontDir;
-    }
-    // iOS / 桌面端 fallback
     final appDirPath = await ImagePathHelper.getAppDir();
     final fontDir = Directory(path.join(appDirPath, 'fonts'));
     if (!await fontDir.exists()) {

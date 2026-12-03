@@ -10,6 +10,7 @@ import '../../utils/toast_util.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/animated_star_rating.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/entrance_slide_up.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/empty_state.dart';
 import '../../l10n/app_strings.dart';
@@ -35,6 +36,12 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
   int _itemsVersion = 0;
   late final AppProvider _appProvider;
 
+  /// 入场动画：每次重载后播放，_entranceSeen 保证滚动回收重建不重播
+  int _entranceBatchCount = 0;
+  final Set<int> _entranceSeen = {};
+  int _entranceGeneration = 0;
+  late bool _wasTabActive;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -47,7 +54,33 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
     // 缓存 provider 引用：dispose 阶段不可再用 context.read（element 已卸载）
     _appProvider = context.read<AppProvider>();
     _itemsVersion = _appProvider.customModuleItemsVersion;
+    _wasTabActive = _isTabActive();
     _appProvider.addListener(_onItemsVersionChanged);
+    _appProvider.addListener(_onTabActiveChanged);
+  }
+
+  bool _isTabActive() {
+    final idx = _appProvider.enabledCustomModules
+        .indexWhere((m) => m.id == widget.module.id);
+    return idx >= 0 &&
+        _appProvider.mainTabIndex == AppProvider.customModuleTabBase + idx;
+  }
+
+  void _onTabActiveChanged() {
+    if (!mounted) return;
+    final active = _isTabActive();
+    if (active && !_wasTabActive) _replayEntrance();
+    _wasTabActive = active;
+  }
+
+  /// 切回该自定义模块 Tab：当前条目重播一次上飞入场动画
+  void _replayEntrance() {
+    if (_items.isEmpty) return;
+    setState(() {
+      _entranceGeneration++;
+      _entranceBatchCount = _items.length;
+      _entranceSeen.clear();
+    });
   }
 
   void _onItemsVersionChanged() {
@@ -61,6 +94,7 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
   @override
   void dispose() {
     _appProvider.removeListener(_onItemsVersionChanged);
+    _appProvider.removeListener(_onTabActiveChanged);
     super.dispose();
   }
 
@@ -73,6 +107,9 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
         _hasActiveDesign = design != null;
         _items = items;
         _loading = false;
+        _entranceGeneration++;
+        _entranceBatchCount = items.length;
+        _entranceSeen.clear();
       });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
@@ -173,11 +210,19 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
             mainAxisSpacing: 16,
           ),
           itemCount: _items.length,
-          itemBuilder: (context, i) => _buildItemCard(_items[i], colors),
+          itemBuilder: (context, i) => _entranceWrap(i, _buildItemCard(_items[i], colors)),
         );
       },
     );
   }
+
+  /// 条目包装上飞入场动画；滚动回收重建的条目不重播
+  Widget _entranceWrap(int index, Widget child) => EntranceSlideUp(
+        index: index,
+        generation: _entranceGeneration,
+        animate: index < _entranceBatchCount && _entranceSeen.add(index),
+        child: child,
+      );
 
   /// 长按卡片弹出删除确认（与影视 tab 一致：软删除，回收站可恢复）
   void _showDeleteDialog(CustomModuleItem item) {

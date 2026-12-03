@@ -21,7 +21,11 @@ class _AppIconPickerPageState extends State<AppIconPickerPage> {
     {'name': 'app_icon', 'label': '默认图标'},
     {'name': 'app_icon2', 'label': '风格二'},
     {'name': 'app_icon_m', 'label': '风格三'},
+    {'name': 'app_icon_mm1', 'label': '风格四'},
+    {'name': 'app_icon_mm2', 'label': '风格五'},
   ];
+
+  static const _pngIcons = {'app_icon_m', 'app_icon_mm1', 'app_icon_mm2'};
 
   @override
   void initState() {
@@ -94,7 +98,7 @@ class _AppIconPickerPageState extends State<AppIconPickerPage> {
     String label,
     bool isSelected,
   ) {
-    final extension = iconName == 'app_icon_m' ? '.png' : '.webp';
+    final extension = _pngIcons.contains(iconName) ? '.png' : '.webp';
     return Semantics(
       selected: isSelected,
       button: true,

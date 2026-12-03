@@ -1,15 +1,11 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as path;
-import 'package:permission_handler/permission_handler.dart';
 import '../../l10n/app_strings.dart';
 import '../../services/font_download_manager.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_back_button.dart';
-import '../../widgets/app_overlay.dart';
 
 /// 字体选择页面
 ///
@@ -39,114 +35,49 @@ class _FontPickerPageState extends State<FontPickerPage> {
         (widget.initialFamily != null && widget.initialFamily!.isNotEmpty)
             ? widget.initialFamily
             : UserPrefs().fontFamily;
-    // 恢复上次选择的目录
-    final savedDir = UserPrefs().lastFontDir;
-    if (savedDir != null && savedDir.isNotEmpty) {
-      _currentDirPath = savedDir;
-      _scanDirectory(savedDir);
-    }
   }
 
-  /// 请求存储权限（Android 11+ 需要 MANAGE_EXTERNAL_STORAGE）
-  Future<bool> _requestStoragePermission() async {
-    if (!Platform.isAndroid) return true;
-
-    var status = await Permission.manageExternalStorage.status;
-    if (status.isGranted) return true;
-
-    status = await Permission.manageExternalStorage.request();
-    if (status.isGranted) return true;
-
-    status = await Permission.storage.status;
-    if (status.isGranted) return true;
-
-    status = await Permission.storage.request();
-    return status.isGranted;
-  }
-
-  /// 显示权限提示弹窗
-  void _showPermissionDialog() {
-    final colors = Theme.of(context).colorScheme;
-    appDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('需要存储权限'.tr,
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        content: Text(
-          'Android 11+ 需要在系统设置中授予"所有文件访问权限"才能扫描字体文件。\n\n是否前往设置？'.tr,
-          style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.6),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.4))),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              openAppSettings();
-            },
-            child: Text('前往设置'.tr, style: TextStyle(color: colors.primary)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 扫描目录字体
-  Future<void> _scanDirectory(String dirPath) async {
-    if (dirPath.isEmpty) return;
-
+  /// 使用系统文件选择器选择字体，不读取或扫描其他文件。
+  Future<void> _onSelectDirectory() async {
     setState(() => _isScanning = true);
     try {
-      final fonts = await _fontManager.scanFontDirectory(dirPath);
-      if (mounted) {
-        setState(() {
-          _fonts = fonts;
-          _isScanning = false;
-        });
-        if (fonts.isEmpty) {
-          ToastUtil.show(context, '未找到字体文件'.tr);
-        }
+      final result = await FilePicker.platform.pickFiles(
+        dialogTitle: '选择字体文件'.tr,
+        type: FileType.custom,
+        allowedExtensions: const ['ttf', 'otf', 'ttc'],
+        allowMultiple: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final fonts = <FontFileInfo>[];
+      for (final picked in result.files) {
+        final filePath = picked.path;
+        if (filePath == null || filePath.isEmpty) continue;
+        final fileName = path.basename(filePath);
+        final rawName = path.basenameWithoutExtension(fileName);
+        final displayName = rawName
+            .replaceAll('_', ' ')
+            .replaceAll('-', ' ')
+            .split(' ')
+            .map((word) => word.isEmpty
+                ? word
+                : '${word[0].toUpperCase()}${word.substring(1).toLowerCase()}')
+            .join(' ');
+        fonts.add(FontFileInfo(
+          path: filePath,
+          fileName: fileName,
+          displayName: displayName,
+        ));
       }
+      if (!mounted) return;
+      setState(() {
+        _fonts = fonts;
+        _currentDirPath = '已选择 {n} 个字体文件'.trf({'n': fonts.length});
+      });
+      if (fonts.isEmpty) ToastUtil.show(context, '未找到字体文件'.tr);
     } catch (e) {
-      if (mounted) {
-        setState(() => _isScanning = false);
-        ToastUtil.show(context, '扫描失败: {e}'.trf({'e': e}));
-      }
-    }
-  }
-
-  /// 扫描当前目录字体
-  Future<void> _rescanDirectory() async {
-    if (_currentDirPath == null || _currentDirPath!.isEmpty) {
-      ToastUtil.show(context, '请先选择字体目录'.tr);
-      return;
-    }
-    await _scanDirectory(_currentDirPath!);
-  }
-
-  /// 点击选择目录按钮
-  Future<void> _onSelectDirectory() async {
-    final hasPermission = await _requestStoragePermission();
-    if (!hasPermission) {
-      if (mounted) _showPermissionDialog();
-      return;
-    }
-
-    try {
-      final result = await FilePicker.platform.getDirectoryPath();
-      if (result != null && result.isNotEmpty) {
-        _currentDirPath = result;
-        // 保存到 SharedPreferences
-        await UserPrefs().setLastFontDir(result);
-        await _scanDirectory(result);
-      }
-    } catch (e) {
-      if (mounted) ToastUtil.show(context, '选择目录失败: {e}'.trf({'e': e}));
+      if (mounted) ToastUtil.show(context, '选择字体失败: {e}'.trf({'e': e}));
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
     }
   }
 
@@ -199,7 +130,7 @@ class _FontPickerPageState extends State<FontPickerPage> {
       ),
       body: Column(
         children: [
-          // 选择目录按钮区
+          // 选择字体文件按钮区
           Container(
             margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             padding: const EdgeInsets.all(14),
@@ -217,7 +148,7 @@ class _FontPickerPageState extends State<FontPickerPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        '字体目录'.tr,
+                        '字体文件'.tr,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -226,11 +157,11 @@ class _FontPickerPageState extends State<FontPickerPage> {
                       ),
                     ),
                     ElevatedButton.icon(
-                      onPressed: _rescanDirectory,
-                      icon: Icon(Icons.refresh,
+                      onPressed: _onSelectDirectory,
+                      icon: Icon(Icons.file_open_outlined,
                           size: 16, color: colors.onPrimary),
-                      label: Text('扫描'.tr,
-                          style: const TextStyle(fontSize: 13)),
+                      label:
+                          Text('选择'.tr, style: const TextStyle(fontSize: 13)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: colors.primary,
                         foregroundColor: colors.onPrimary,
@@ -248,13 +179,6 @@ class _FontPickerPageState extends State<FontPickerPage> {
                 const SizedBox(height: 10),
                 InkWell(
                   onTap: _onSelectDirectory,
-                  onLongPress: _currentDirPath == null
-                      ? null
-                      : () {
-                          Clipboard.setData(
-                              ClipboardData(text: _currentDirPath!));
-                          ToastUtil.show(context, '已复制'.tr);
-                        },
                   borderRadius: BorderRadius.circular(10),
                   child: Container(
                     width: double.infinity,
@@ -269,13 +193,13 @@ class _FontPickerPageState extends State<FontPickerPage> {
                       children: [
                         Padding(
                           padding: const EdgeInsets.only(top: 1),
-                          child: Icon(Icons.folder_open_outlined,
+                          child: Icon(Icons.font_download_outlined,
                               size: 18, color: colors.primary),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            _currentDirPath ?? '点击选择字体目录'.tr,
+                            _currentDirPath ?? '点击选择字体文件'.tr,
                             style: TextStyle(
                               fontSize: 13,
                               height: 1.4,

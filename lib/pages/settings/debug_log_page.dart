@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,6 +6,7 @@ import '../../l10n/app_strings.dart';
 import '../../services/log_service.dart';
 import '../../services/report_service.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/file_export_helper.dart';
 import '../../widgets/app_back_button.dart';
 
 /// 调试日志页：查看运行日志，支持按时间段筛选、导出保存、清空
@@ -23,6 +22,7 @@ class _DebugLogPageState extends State<DebugLogPage> {
   DateTime? _startTime;
   DateTime? _endTime;
   bool _uploading = false;
+
   /// 选中的模块（null = 全部）
   Set<String>? _selectedModules;
 
@@ -110,14 +110,14 @@ class _DebugLogPageState extends State<DebugLogPage> {
         '${two(now.hour)}${two(now.minute)}${two(now.second)}';
     final fileName = 'mooknote_log_$stamp.txt';
     try {
-      {
-        final dir = Directory('/sdcard/Download/mooknote');
-        await dir.create(recursive: true);
-        final file = File('${dir.path}/$fileName');
-        await file.writeAsString(content);
-        if (mounted) {
-          ToastUtil.show(context, '已保存到 {path}'.trf({'path': file.path}));
-        }
+      final path = await FileExportHelper.saveText(
+        content: content,
+        fileName: fileName,
+        dialogTitle: '保存运行日志'.tr,
+        allowedExtensions: const ['txt'],
+      );
+      if (path != null && mounted) {
+        ToastUtil.show(context, '已保存到 {path}'.trf({'path': path}));
       }
     } catch (e) {
       if (mounted) ToastUtil.show(context, '保存失败: $e'.tr);
@@ -147,8 +147,7 @@ class _DebugLogPageState extends State<DebugLogPage> {
     final ok = await ReportService.instance.reportLogs(content);
     if (!mounted) return;
     setState(() => _uploading = false);
-    ToastUtil.show(
-        context, ok ? '日志已提交，感谢协助'.tr : '提交失败，请稍后重试'.tr);
+    ToastUtil.show(context, ok ? '日志已提交，感谢协助'.tr : '提交失败，请稍后重试'.tr);
   }
 
   Future<void> _clearLogs() async {
@@ -314,9 +313,8 @@ class _DebugLogPageState extends State<DebugLogPage> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final logs = _filtered;
-    final hasFilter = _startTime != null ||
-        _endTime != null ||
-        _selectedModules != null;
+    final hasFilter =
+        _startTime != null || _endTime != null || _selectedModules != null;
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -446,8 +444,8 @@ class _DebugLogPageState extends State<DebugLogPage> {
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontFamily: 'monospace',
-                                  color: colors.onSurface
-                                      .withValues(alpha: 0.35),
+                                  color:
+                                      colors.onSurface.withValues(alpha: 0.35),
                                 ),
                               ),
                               const SizedBox(width: 8),

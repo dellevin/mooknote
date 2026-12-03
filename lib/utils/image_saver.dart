@@ -4,46 +4,28 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 import '../l10n/app_strings.dart';
 import '../data/gallery/image_asset_dao.dart';
 import '../widgets/app_overlay.dart';
 
-/// 图片保存工具 —— 将图片复制/写入到 /sdcard/Pictures/mooknote/
+/// 图片保存工具——Android 10+ 通过 MediaStore 写入系统相册，旧系统使用系统保存器。
 class ImageSaver {
-  /// 请求存储权限，返回是否已获取
-  static Future<bool> requestPermission() async {
-    if (!Platform.isAndroid) return true;
-    var status = await Permission.manageExternalStorage.status;
-    if (status.isGranted) return true;
-    status = await Permission.manageExternalStorage.request();
-    if (status.isGranted) return true;
-    status = await Permission.storage.status;
-    if (status.isGranted) return true;
-    status = await Permission.storage.request();
-    return status.isGranted;
-  }
+  static const MethodChannel _channel =
+      MethodChannel('top.iletter.mooknote/image_save');
 
-  /// 获取保存目录
-  static Future<Directory> _getSaveDir() async {
-    if (Platform.isAndroid) {
-      final dir = Directory('/sdcard/Pictures/mooknote');
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
-      return dir;
-    }
-    // 非 Android 平台使用临时目录
-    return await getTemporaryDirectory();
-  }
+  /// 非 Android 平台保存到临时目录；Android 由 MediaStore/系统保存器处理。
+  static Future<Directory> _getSaveDir() => getTemporaryDirectory();
 
   /// 生成带时间戳的文件名，保留原扩展名
-  static String _buildFileName(String? originalPath, {String defaultExt = 'png'}) {
+  static String _buildFileName(String? originalPath,
+      {String defaultExt = 'png'}) {
     final ts = DateTime.now().toLocal();
-    final stamp = '${ts.year}${_pad(ts.month)}${_pad(ts.day)}_${_pad(ts.hour)}${_pad(ts.minute)}${_pad(ts.second)}';
+    final stamp =
+        '${ts.year}${_pad(ts.month)}${_pad(ts.day)}_${_pad(ts.hour)}${_pad(ts.minute)}${_pad(ts.second)}';
     String ext = defaultExt;
     if (originalPath != null && originalPath.isNotEmpty) {
-      final parsed = p.extension(originalPath).toLowerCase().replaceAll('.', '');
+      final parsed =
+          p.extension(originalPath).toLowerCase().replaceAll('.', '');
       if (parsed.isNotEmpty) ext = parsed;
     }
     return 'mooknote_$stamp.$ext';
@@ -66,8 +48,8 @@ class ImageSaver {
     }
     if (!context.mounted) return;
     // 有自定义名称时在缩略图下方展示
-    final title = await ImageAssetDao()
-        .getTitle(ImageAssetDao.toLogicalPath(sourcePath));
+    final title =
+        await ImageAssetDao().getTitle(ImageAssetDao.toLogicalPath(sourcePath));
     if (!context.mounted) return;
     _showSheet(
       context: context,
@@ -87,7 +69,8 @@ class ImageSaver {
     _showSheet(
       context: context,
       preview: MemoryImage(bytes),
-      onConfirm: () => saveFromBytes(bytes, originalPath: originalPath, context: context),
+      onConfirm: () =>
+          saveFromBytes(bytes, originalPath: originalPath, context: context),
     );
   }
 
@@ -100,7 +83,8 @@ class ImageSaver {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final http.Response resp;
     try {
-      resp = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
+      resp =
+          await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
     } catch (_) {
       _toast(messenger, '下载失败，请检查网络'.tr);
       return;
@@ -114,7 +98,8 @@ class ImageSaver {
     _showSheet(
       context: context,
       preview: MemoryImage(bytes),
-      onConfirm: () => saveFromBytes(Uint8List.fromList(bytes), originalPath: url, context: context),
+      onConfirm: () => saveFromBytes(Uint8List.fromList(bytes),
+          originalPath: url, context: context),
       extraAction: extraAction,
     );
   }
@@ -138,7 +123,8 @@ class ImageSaver {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 28, height: 3,
+              width: 28,
+              height: 3,
               margin: const EdgeInsets.only(top: 10, bottom: 12),
               decoration: BoxDecoration(
                 color: colors.onSurface.withValues(alpha: 0.12),
@@ -148,7 +134,8 @@ class ImageSaver {
             // 图片预览缩略图
             if (preview != null)
               Container(
-                width: 88, height: 88,
+                width: 88,
+                height: 88,
                 margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(10),
@@ -244,7 +231,8 @@ class ImageSaver {
         child: Row(
           children: [
             Container(
-              width: 30, height: 30,
+              width: 30,
+              height: 30,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.12),
@@ -253,7 +241,9 @@ class ImageSaver {
               child: Icon(icon, size: 16, color: color),
             ),
             const SizedBox(width: 12),
-            Expanded(child: Text(label, style: TextStyle(fontSize: 14, color: color))),
+            Expanded(
+                child:
+                    Text(label, style: TextStyle(fontSize: 14, color: color))),
           ],
         ),
       ),
@@ -265,13 +255,15 @@ class ImageSaver {
     String sourcePath, {
     BuildContext? context,
   }) async {
-    final messenger = context != null ? ScaffoldMessenger.maybeOf(context) : null;
+    final messenger =
+        context != null ? ScaffoldMessenger.maybeOf(context) : null;
     final src = File(sourcePath);
     if (!await src.exists()) {
       _toast(messenger, '原文件不存在'.tr);
       return false;
     }
-    return _saveBytes(await src.readAsBytes(), _buildFileName(sourcePath), messenger);
+    return _saveBytes(
+        await src.readAsBytes(), _buildFileName(sourcePath), messenger);
   }
 
   /// 保存内存中的图片字节
@@ -280,16 +272,27 @@ class ImageSaver {
     String? originalPath,
     BuildContext? context,
   }) async {
-    final messenger = context != null ? ScaffoldMessenger.maybeOf(context) : null;
+    final messenger =
+        context != null ? ScaffoldMessenger.maybeOf(context) : null;
     return _saveBytes(bytes, _buildFileName(originalPath), messenger);
   }
 
-  static Future<bool> _saveBytes(Uint8List bytes, String fileName, ScaffoldMessengerState? messenger) async {
-    if (!await requestPermission()) {
-      _toast(messenger, '存储权限被拒绝'.tr);
-      return false;
-    }
+  static Future<bool> _saveBytes(
+    Uint8List bytes,
+    String fileName,
+    ScaffoldMessengerState? messenger,
+  ) async {
     try {
+      if (Platform.isAndroid) {
+        final uri = await _channel.invokeMethod<String>('saveImage', {
+          'bytes': bytes,
+          'fileName': fileName,
+          'mimeType': _mimeType(fileName),
+        });
+        if (uri == null) return false;
+        _toast(messenger, '已保存到系统相册'.tr);
+        return true;
+      }
       final dir = await _getSaveDir();
       final target = File(p.join(dir.path, fileName));
       await target.writeAsBytes(bytes);
@@ -301,8 +304,18 @@ class ImageSaver {
     }
   }
 
+  static String _mimeType(String fileName) {
+    return switch (p.extension(fileName).toLowerCase()) {
+      '.jpg' || '.jpeg' => 'image/jpeg',
+      '.webp' => 'image/webp',
+      '.gif' => 'image/gif',
+      _ => 'image/png',
+    };
+  }
+
   static void _toast(ScaffoldMessengerState? messenger, String msg) {
     if (messenger == null) return;
-    messenger.showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 3)));
+    messenger.showSnackBar(
+        SnackBar(content: Text(msg), duration: const Duration(seconds: 3)));
   }
 }

@@ -29,30 +29,12 @@ import 'providers/app_provider.dart';
 import 'l10n/app_strings.dart';
 import 'widgets/frosted_background.dart';
 import './widgets/app_overlay.dart';
-import './widgets/storage_permission_dialog.dart';
 import 'package:umeng_common_sdk/umeng_common_sdk.dart';
 
 final RouteObserver<ModalRoute<void>> routeObserver = LoggingRouteObserver();
 
 /// 顶层导航 key：供 main 顶层后台任务（启动自动备份等）在无 State 引用时弹框
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
-
-/// 本次冷启动是否已弹过存储权限说明，避免自动备份反复打扰
-bool _storageRationaleShown = false;
-
-/// 自动备份前确保存储权限：未授权时先弹用途说明，用户确认后才跳系统设置页。
-/// 每次冷启动最多弹一次，拒绝后本次启动内静默跳过。
-Future<bool> _ensureStoragePermissionForBackup() async {
-  final backup = BackupService.instance;
-  if (await backup.hasStoragePermission()) return true;
-  if (_storageRationaleShown) return false;
-  _storageRationaleShown = true;
-  final ctx = appNavigatorKey.currentContext;
-  if (ctx == null || !ctx.mounted) return false;
-  final confirmed = await StoragePermissionDialog.show(ctx);
-  if (confirmed != true) return false;
-  return backup.requestStoragePermission();
-}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -160,11 +142,6 @@ Future<void> _startAutoBackupAfterDbReady() async {
   await Future.delayed(const Duration(seconds: 3));
   final userPrefs = UserPrefs();
   if (!userPrefs.localAutoBackupEnabled) return;
-  // 未授权时先弹用途说明，用户拒绝则跳过本次启动备份（不主动跳系统设置）
-  if (!await _ensureStoragePermissionForBackup()) {
-    debugPrint('[AutoBackup] 未获得存储权限，跳过启动自动备份');
-    return;
-  }
   // 启动时立即执行一次（后台不阻塞）
   try {
     final result = await BackupService.instance.performLocalAutoBackup();
@@ -255,12 +232,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
     if (!shouldRun) return;
 
-    // 与启动备份同一套说明弹窗逻辑，每次冷启动最多打扰一次
-    if (!await _ensureStoragePermissionForBackup()) {
-      debugPrint('[AutoBackup] 未获得存储权限，跳过定时自动备份');
-      return;
-    }
-
     try {
       final result = await BackupService.instance.performLocalAutoBackup();
       if (result.success) {
@@ -281,7 +252,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _incAutoSyncTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       _checkAndRunIncAutoSync();
     });
-    debugPrint('[IncAutoSync] 定时器已启动，间隔 ${userPrefs.webdavIncAutoSyncIntervalMinutes} 分钟');
+    debugPrint(
+        '[IncAutoSync] 定时器已启动，间隔 ${userPrefs.webdavIncAutoSyncIntervalMinutes} 分钟');
   }
 
   /// 检查是否需要执行增量自动同步（定时器调用，走间隔判断，静默执行）
@@ -312,7 +284,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         debugPrint('[IncAutoSync] 自动同步失败: ${result.message}');
         return;
       }
-      debugPrint('[IncAutoSync] 自动同步完成: 上传 ${result.uploadedRecords} 记录, 下载 ${result.downloadedRecords} 记录');
+      debugPrint(
+          '[IncAutoSync] 自动同步完成: 上传 ${result.uploadedRecords} 记录, 下载 ${result.downloadedRecords} 记录');
       if (result.needReload) {
         await widget.appProvider.loadMovies();
         await widget.appProvider.loadBooks();
@@ -352,7 +325,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 
   /// 延迟到首页渲染后再检查版本更新，确保 context 已就绪
-  Future<void> _checkUpdate() async {    if (_updateCheckDone) return;
+  Future<void> _checkUpdate() async {
+    if (_updateCheckDone) return;
     _updateCheckDone = true;
     await Future.delayed(const Duration(milliseconds: 500));
     var ctx = appNavigatorKey.currentContext;
@@ -363,16 +337,19 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       final latest = items.first;
       final info = await PackageInfo.fromPlatform();
       final localVersion = 'v${info.version}';
-      if (ChangelogService.compareVersion(latest.version, localVersion) <= 0) return;
+      if (ChangelogService.compareVersion(latest.version, localVersion) <= 0)
+        return;
       // 24 小时内 snooze 不弹
-      if (DateTime.now().millisecondsSinceEpoch < UserPrefs().dismissedUpdateUntil) return;
+      if (DateTime.now().millisecondsSinceEpoch <
+          UserPrefs().dismissedUpdateUntil) return;
       ctx = appNavigatorKey.currentContext;
       if (ctx == null || !ctx.mounted) return;
       _showUpdateDialog(ctx, latest.version, latest.features, localVersion);
     } catch (_) {}
   }
 
-  void _showUpdateDialog(BuildContext context, String version, List<String> features, String localVersion) {
+  void _showUpdateDialog(BuildContext context, String version,
+      List<String> features, String localVersion) {
     if (!context.mounted) return;
     final colors = Theme.of(context).colorScheme;
     appDialog(
@@ -385,51 +362,69 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           children: [
             Icon(Icons.system_update, size: 22, color: colors.primary),
             const SizedBox(width: 8),
-            Text('发现新版本'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+            Text('发现新版本'.tr,
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
           ],
         ),
         content: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.5),
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.5),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('当前版本：{v}'.trf({'v': localVersion}),
-                    style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.35))),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurface.withValues(alpha: 0.35))),
                 const SizedBox(height: 4),
                 Text('最新版本：{v}'.trf({'v': version}),
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.primary)),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.primary)),
                 if (features.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Text('更新内容'.tr, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  Text('更新内容'.tr,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface)),
                   const SizedBox(height: 8),
                   ...features.map((f) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Container(
-                            width: 4,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: colors.primary,
-                              shape: BoxShape.circle,
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Container(
+                                width: 4,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: colors.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                f,
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    color:
+                                        colors.onSurface.withValues(alpha: 0.7),
+                                    height: 1.5),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            f,
-                            style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.7), height: 1.5),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )),
+                      )),
                 ],
               ],
             ),
@@ -438,11 +433,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         actions: [
           TextButton(
             onPressed: () {
-              final until = DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch;
+              final until = DateTime.now()
+                  .add(const Duration(hours: 24))
+                  .millisecondsSinceEpoch;
               UserPrefs().setDismissedUpdateUntil(until);
               Navigator.pop(ctx);
             },
-            child: Text('24小时内不显示'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6))),
+            child: Text('24小时内不显示'.tr,
+                style:
+                    TextStyle(color: colors.onSurface.withValues(alpha: 0.6))),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -452,20 +451,24 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                     mode: LaunchMode.externalApplication);
               } catch (_) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('链接失效'.tr)));
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text('链接失效'.tr)));
                 }
               }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: colors.primary, foregroundColor: colors.onPrimary, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             ),
             child: Text('去官网下载'.tr),
           ),
         ],
-        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
     );
   }
@@ -481,9 +484,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final mode = widget.appProvider.themeMode;
     final Brightness brightness;
     switch (mode) {
-      case ThemeMode.light:  brightness = Brightness.light;
-      case ThemeMode.dark:   brightness = Brightness.dark;
-      case ThemeMode.system: brightness = PlatformDispatcher.instance.platformBrightness;
+      case ThemeMode.light:
+        brightness = Brightness.light;
+      case ThemeMode.dark:
+        brightness = Brightness.dark;
+      case ThemeMode.system:
+        brightness = PlatformDispatcher.instance.platformBrightness;
     }
     _lastAppliedTheme = mode;
     final isDark = brightness == Brightness.dark;
@@ -517,8 +523,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
           // 只订阅影响 MaterialApp 主题/语言的字段：
           // 媒体数据等高频变更不再触发整个 MaterialApp 重建
-          return Selector<AppProvider,
-              ({String fontFamily, bool frostedActive, int colorSchemeIndex, ThemeMode themeMode, Locale? locale, String? frostedCoverPath})>(
+          return Selector<
+              AppProvider,
+              ({
+                String fontFamily,
+                bool frostedActive,
+                int colorSchemeIndex,
+                ThemeMode themeMode,
+                Locale? locale,
+                String? frostedCoverPath
+              })>(
             selector: (_, p) => (
               fontFamily: p.fontFamily,
               frostedActive: p.frostedActive,
@@ -565,7 +579,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   // Android: 点击空白区域收起键盘
                   if (Platform.isAndroid) {
                     shell = GestureDetector(
-                      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                      onTap: () =>
+                          FocusManager.instance.primaryFocus?.unfocus(),
                       child: shell,
                     );
                   }
@@ -611,9 +626,9 @@ void startConsentGatedServices() {
 /// 必须在用户同意隐私政策后才能调用
 void _initUmengSdk() {
   UmengCommonSdk.initCommon(
-    '6aed8d46863270068cb8ec23',  // Android 平台 AppKey
-    'YOUR_IOS_APPKEY',      // iOS 平台 AppKey
-    'official',      // 渠道标识
+    '6aed8d46863270068cb8ec23', // Android 平台 AppKey
+    'YOUR_IOS_APPKEY', // iOS 平台 AppKey
+    'official', // 渠道标识
   );
   UmengCommonSdk.setPageCollectionModeAuto();
 }
@@ -634,17 +649,16 @@ class _PrivacyConsentDialogState extends State<_PrivacyConsentDialog> {
   void initState() {
     super.initState();
     _agreementRecognizer = TapGestureRecognizer()
-      ..onTap = () => _openUrl(
-          'https://mooknote.iletter.top/info/user_agreement.html');
+      ..onTap = () =>
+          _openUrl('https://mooknote.iletter.top/info/user_agreement.html');
     _privacyRecognizer = TapGestureRecognizer()
-      ..onTap = () => _openUrl(
-          'https://mooknote.iletter.top/info/privacy_policy.html');
+      ..onTap = () =>
+          _openUrl('https://mooknote.iletter.top/info/privacy_policy.html');
   }
 
   Future<void> _openUrl(String url) async {
     try {
-      await launchUrl(Uri.parse(url),
-          mode: LaunchMode.externalApplication);
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -681,8 +695,8 @@ class _PrivacyConsentDialogState extends State<_PrivacyConsentDialog> {
             const SizedBox(width: 8),
             Expanded(
               child: Text('隐私政策与用户协议'.tr,
-                  style:
-                      const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.w600)),
             ),
           ],
         ),
@@ -702,13 +716,13 @@ class _PrivacyConsentDialogState extends State<_PrivacyConsentDialog> {
                     style: linkStyle,
                     recognizer: _privacyRecognizer),
                 TextSpan(
-                    text:
-                        '，以了解我们是如何规范化地收集和使用您的个人信息。点击同意即表示您已阅读并同意前述协议。'.tr),
+                    text: '，以了解我们是如何规范化地收集和使用您的个人信息。点击同意即表示您已阅读并同意前述协议。'.tr),
               ],
             ),
           ),
         ),
-        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -722,10 +736,9 @@ class _PrivacyConsentDialogState extends State<_PrivacyConsentDialog> {
               backgroundColor: colors.primary,
               foregroundColor: colors.onPrimary,
               elevation: 0,
-              shape:
-                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
             ),
             child: Text('同意并继续'.tr),
           ),

@@ -71,7 +71,7 @@ const Map<String, String> enWidgets = {
   // ── image_saver ──
   '原文件不存在': 'Source file not found',
   '下载图片': 'Download Image',
-  '存储权限被拒绝': 'Storage permission denied',
+  '已保存到系统相册': 'Saved to the system gallery',
   '已保存到 {path}': 'Saved to {path}',
   '保存失败：{e}': 'Save failed: {e}',
 
@@ -90,6 +90,14 @@ const Map<String, String> enWidgets = {
 
   // ── backup_service ──
   '保存备份文件': 'Save Backup File',
+  '自动备份目录': 'Automatic Backup Folder',
+  '复制备份路径': 'Copy Backup Path',
+  '备份路径已复制': 'Backup path copied',
+  '自动备份保存在应用专属目录，卸载应用时会一并删除；重要备份请手动导出或同步到 WebDAV':
+      'Automatic backups are stored in app-specific storage and are deleted when the app is uninstalled. Export important backups manually or sync them to WebDAV.',
+  '保存导出文件': 'Save Export File',
+  '保存运行日志': 'Save Runtime Log',
+  '导出表单设计': 'Export Form Design',
   '备份文件中没有找到数据文件': 'Data file not found in backup',
   '恢复失败: {e}': 'Restore failed: {e}',
   '无效的备份文件格式': 'Invalid backup file format',
@@ -97,11 +105,10 @@ const Map<String, String> enWidgets = {
   '没有导入任何数据': 'No data imported',
   'MookNote 数据备份': 'MookNote Data Backup',
   '这是我的 MookNote 数据备份文件': 'This is my MookNote data backup file',
-  '需要存储权限才能导出备份文件，请在设置中授予"所有文件访问权限"':
-      'Storage permission required to export. Please grant "All files access" in Settings',
-  '需要存储权限才能自动备份': 'Storage permission required for auto-backup',
+  '无法获取应用存储目录': 'Unable to access app storage',
   '片单': 'Playlists',
-  '无法识别该图片，请换一张 JPG/PNG 图片': 'Unrecognized image. Please choose a JPG or PNG file',
+  '无法识别该图片，请换一张 JPG/PNG 图片':
+      'Unrecognized image. Please choose a JPG or PNG file',
 
   // ── webdav_service ──
   '上传备份文件失败': 'Failed to upload backup file',
@@ -115,7 +122,8 @@ const Map<String, String> enWidgets = {
   '云端图片不支持重命名': 'Renaming cloud images is not supported',
   '拖动排序': 'Drag to reorder',
   '排序已保存': 'Order saved',
-  '服务器上没有备份文件，请先从其他设备上传': 'No backup file on server. Please upload from another device first',
+  '服务器上没有备份文件，请先从其他设备上传':
+      'No backup file on server. Please upload from another device first',
   '服务器返回错误: {code}': 'Server error: {code}',
   '未配置 WebDAV': 'WebDAV not configured',
   '父目录不存在，请检查路径': 'Parent directory does not exist, please check the path',
@@ -167,12 +175,7 @@ const Map<String, String> enWidgets = {
   '无法生成图片数据': 'Unable to generate image data',
   '查看更多': 'View More',
   '共 {n} 条': '{n} total',
-  // 存储权限说明 / 导出选项
-  '需要文件访问权限': 'File access permission required',
-  '备份功能需要"所有文件访问"权限，用于把备份压缩包写入手机的 Download/mooknote 目录，并在恢复备份时读取备份文件。\n\n点击"去授权"后将跳转到系统设置页，请在列表中找到 MookNote 并允许管理所有文件。':
-      'Backup needs the "All files access" permission to write backup archives into the Download/mooknote folder and to read backup files when restoring.\n\nTap "Grant" to open the system settings, find MookNote in the list, and allow management of all files.',
-  '暂不': 'Not now',
-  '去授权': 'Grant',
+  // 导出选项
   '导出备份': 'Export Backup',
   '同时备份账号密码和 API Token': 'Include account passwords and API tokens',
   'WebDAV 配置、在线搜索 Token': 'WebDAV config, online search tokens',

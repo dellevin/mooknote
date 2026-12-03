@@ -1,13 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_strings.dart';
 import '../../providers/app_provider.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/toast_util.dart';
-import '../../services/media_scan_channel.dart';
 import '../../services/log_service.dart';
 import '../online_search/online_search_api_settings_page.dart';
 import '../settings/debug_log_page.dart';
@@ -20,7 +18,6 @@ import 'feature_settings_page.dart';
 import 'layout_settings_page.dart';
 import 'changelog_page.dart';
 import 'cache_cleaner_page.dart';
-import 'permissions_page.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../utils/avatar_helper.dart';
@@ -71,22 +68,28 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: Icons.apps_outlined,
                 title: '应用图标'.tr,
                 subtitle: '更换桌面应用图标'.tr,
-                onTap: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const AppIconPickerPage())),
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const AppIconPickerPage())),
               ),
             _buildRow(
               icon: Icons.tune_outlined,
               title: '功能设置'.tr,
               subtitle: '启动标签、模块开关、侧边栏功能'.tr,
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const FeatureSettingsPage())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const FeatureSettingsPage())),
             ),
             _buildRow(
               icon: Icons.dashboard_outlined,
               title: '布局设置'.tr,
               subtitle: '影视、阅读、笔记的展示样式'.tr,
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const LayoutSettingsPage())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const LayoutSettingsPage())),
             ),
             _buildRow(
               icon: Icons.palette_outlined,
@@ -107,8 +110,7 @@ class _SettingsPageState extends State<SettingsPage> {
               onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) =>
-                          const OnlineSearchApiSettingsPage())),
+                      builder: (_) => const OnlineSearchApiSettingsPage())),
             ),
             _buildSwitchRow(
               icon: Icons.swipe_vertical_outlined,
@@ -163,26 +165,9 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: Icons.cleaning_services_outlined,
               title: '清除缓存数据'.tr,
               subtitle: '清理未在数据库中引用的文件'.tr,
-              onTap: () => Navigator.push(
-                  context,
+              onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const CacheCleanerPage())),
             ),
-            // 存储权限仅 Android 需要（permission_handler 无桌面实现）
-            if (Platform.isAndroid)
-              _buildRow(
-                icon: Icons.folder_outlined,
-                title: '获取系统权限'.tr,
-                subtitle: '查看并开启存储、照片等媒体权限'.tr,
-                onTap: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const PermissionsPage())),
-              ),
-            if (Platform.isAndroid)
-              _buildRow(
-                icon: Icons.image_search_outlined,
-                title: '扫描系统媒体库'.tr,
-                subtitle: '图片存在但相册/图片选择器里看不到时，触发系统重新索引'.tr,
-                onTap: _scanSystemMedia,
-              ),
           ]),
           _buildGroup('帮助'.tr, [
             _buildRow(
@@ -289,7 +274,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   final avatar = _userPrefs.avatarPath;
                   return Center(
                     child: GestureDetector(
-                      onTap: () => AvatarHelper.showActionSheet(sheetCtx, onChanged: () {
+                      onTap: () =>
+                          AvatarHelper.showActionSheet(sheetCtx, onChanged: () {
                         sheetSetState(() {});
                         sheetCtx.read<AppProvider>().notifyUserInfoChanged();
                       }),
@@ -301,7 +287,8 @@ class _SettingsPageState extends State<SettingsPage> {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: colors.surfaceContainerHighest,
-                              border: Border.all(color: colors.outlineVariant, width: 0.5),
+                              border: Border.all(
+                                  color: colors.outlineVariant, width: 0.5),
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: avatar != null && avatar.isNotEmpty
@@ -310,10 +297,12 @@ class _SettingsPageState extends State<SettingsPage> {
                                     fit: BoxFit.cover,
                                     errorWidget: Icon(Icons.person_outline,
                                         size: 34,
-                                        color: colors.onSurface.withValues(alpha: 0.3)))
+                                        color: colors.onSurface
+                                            .withValues(alpha: 0.3)))
                                 : Icon(Icons.person_outline,
                                     size: 34,
-                                    color: colors.onSurface.withValues(alpha: 0.3)),
+                                    color: colors.onSurface
+                                        .withValues(alpha: 0.3)),
                           ),
                           Positioned(
                             right: 0,
@@ -324,9 +313,11 @@ class _SettingsPageState extends State<SettingsPage> {
                               decoration: BoxDecoration(
                                 color: colors.primary,
                                 shape: BoxShape.circle,
-                                border: Border.all(color: colors.surface, width: 2),
+                                border:
+                                    Border.all(color: colors.surface, width: 2),
                               ),
-                              child: Icon(Icons.camera_alt, size: 13, color: colors.onPrimary),
+                              child: Icon(Icons.camera_alt,
+                                  size: 13, color: colors.onPrimary),
                             ),
                           ),
                         ],
@@ -648,109 +639,5 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
-  }
-
-  /// 触发系统媒体扫描（解决图片已在存储中但系统相册/图片选择器看不到的问题）
-  Future<void> _scanSystemMedia() async {
-    // 先确保有图片读取权限（Android 13+ 为 READ_MEDIA_IMAGES）
-    await Permission.photos.request();
-    if (!mounted) return;
-
-    int done = 0;
-    int total = 0;
-    StateSetter? dialogSetState;
-    BuildContext? dialogCtx;
-    bool scanFinished = false;
-
-    final scanFuture = MediaScanChannel.scanMedia(
-      onProgress: (d, t) {
-        done = d;
-        total = t;
-        dialogSetState?.call(() {});
-      },
-    );
-    // 扫描结束时自动关闭进度弹窗
-    scanFuture.then((_) {
-      scanFinished = true;
-      final ctx = dialogCtx;
-      if (ctx != null && ctx.mounted) {
-        Navigator.pop(ctx, true);
-      }
-    });
-
-    final completed = await appDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) {
-        dialogCtx = ctx;
-        // 扫描在弹窗打开前就已结束（目录为空等情况），直接关掉
-        if (scanFinished) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (ctx.mounted) Navigator.pop(ctx, true);
-          });
-        }
-        return StatefulBuilder(
-          builder: (ctx, setState) {
-            dialogSetState = setState;
-            final colors = Theme.of(ctx).colorScheme;
-            return AlertDialog(
-              backgroundColor: colors.surface,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              title: Text('扫描系统媒体库'.tr,
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurface)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  LinearProgressIndicator(
-                    value: total > 0 ? done / total : null,
-                    minHeight: 4,
-                    backgroundColor: colors.surfaceContainerHighest,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    total > 0
-                        ? '已扫描 {done}/{total}'
-                            .trf({'done': done, 'total': total})
-                        : '正在查找图片...'.tr,
-                    style: TextStyle(
-                        fontSize: 13,
-                        color: colors.onSurface.withValues(alpha: 0.6)),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text('后台运行'.tr,
-                      style: TextStyle(
-                          color: colors.onSurface.withValues(alpha: 0.6))),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (!mounted) return;
-    final count = await scanFuture;
-    if (!mounted) return;
-    // 用户点了"后台运行"则静默，扫描仍在系统侧继续
-    if (completed == true) {
-      if (count > 0) {
-        ToastUtil.show(
-            context, '扫描完成，共 {n} 个文件，稍后可在系统相册查看'.trf({'n': count}));
-      } else if (count == 0) {
-        ToastUtil.show(context, '未在公共图片目录发现图片，请检查存储权限'.tr);
-      } else {
-        ToastUtil.show(context, '扫描失败'.tr);
-      }
-    }
   }
 }

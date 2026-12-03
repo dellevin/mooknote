@@ -110,8 +110,9 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
 
   /// 品牌图标跟随用户在设置中选择的应用图标
   String get _brandIconAsset {
+    const pngIcons = {'app_icon_m', 'app_icon_mm1', 'app_icon_mm2'};
     final name = UserPrefs().appIconName;
-    return 'assets/icon/$name${name == 'app_icon_m' ? '.png' : '.webp'}';
+    return 'assets/icon/$name${pngIcons.contains(name) ? '.png' : '.webp'}';
   }
 
   static const _bg = Color(0xFFFBF7EF);

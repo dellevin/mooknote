@@ -118,7 +118,8 @@ class ServerExportService {
 
       // ④ 下载结果
       onProgress(ServerExportStage.downloading);
-      return await _download(client: client, taskId: taskId, deviceId: deviceId, type: type);
+      return await _download(
+          client: client, taskId: taskId, deviceId: deviceId, type: type);
     } finally {
       client.close();
       try {
@@ -164,7 +165,8 @@ class ServerExportService {
         sent += chunk.length;
         streamed.sink.add(chunk);
         if (total > 0) {
-          onProgress(ServerExportStage.uploading, percent: (sent * 100) ~/ total);
+          onProgress(ServerExportStage.uploading,
+              percent: (sent * 100) ~/ total);
         }
       },
       onDone: () {
@@ -209,7 +211,8 @@ class ServerExportService {
     required ServerExportProgress onProgress,
   }) async {
     final deadline = DateTime.now().add(_pollTimeout);
-    final uri = Uri.parse('${ServerConfig.apiBase}/export/excel/status').replace(
+    final uri =
+        Uri.parse('${ServerConfig.apiBase}/export/excel/status').replace(
       queryParameters: {'task_id': taskId, 'device_hash': deviceId},
     );
     while (DateTime.now().isBefore(deadline)) {
@@ -228,7 +231,8 @@ class ServerExportService {
                 (data['error'] ?? '服务器处理失败'.tr).toString(),
               );
             case 'queued':
-              onProgress(ServerExportStage.queued, position: (data['position'] ?? 0) as int);
+              onProgress(ServerExportStage.queued,
+                  position: (data['position'] ?? 0) as int);
             default:
               onProgress(ServerExportStage.processing);
           }
@@ -248,7 +252,8 @@ class ServerExportService {
     required String deviceId,
     required String type,
   }) async {
-    final uri = Uri.parse('${ServerConfig.apiBase}/export/excel/download').replace(
+    final uri =
+        Uri.parse('${ServerConfig.apiBase}/export/excel/download').replace(
       queryParameters: {'task_id': taskId, 'device_hash': deviceId},
     );
     final resp = await client.get(uri).timeout(_downloadTimeout);
@@ -256,12 +261,14 @@ class ServerExportService {
       String message = '下载失败（HTTP ${resp.statusCode}）';
       try {
         final json = jsonDecode(utf8.decode(resp.bodyBytes));
-        if (json is Map && json['message'] != null) message = json['message'].toString();
+        if (json is Map && json['message'] != null)
+          message = json['message'].toString();
       } catch (_) {}
       throw ServerExportException(message);
     }
     final dir = await ExcelExporter.exportDirectory();
-    final file = File(p.join(dir.path, 'mooknote_${type}_export_${_timestamp()}.xlsx'));
+    final file =
+        File(p.join(dir.path, 'mooknote_${type}_export_${_timestamp()}.xlsx'));
     await file.writeAsBytes(resp.bodyBytes);
     return file;
   }
@@ -285,14 +292,18 @@ class _PackParams {
   final String dbPath;
   final List<String> imagePaths;
   final String tempDirPath;
-  _PackParams({required this.dbPath, required this.imagePaths, required this.tempDirPath});
+  _PackParams(
+      {required this.dbPath,
+      required this.imagePaths,
+      required this.tempDirPath});
 }
 
 /// isolate 内执行：db + 图片打成 zip
 /// 布局与服务端解包约定一致：mooknote.db + images/<相对路径>
 String _packZip(_PackParams params) {
   final unique = DateTime.now().microsecondsSinceEpoch;
-  final zipPath = p.join(params.tempDirPath, 'mooknote_backup_temp_export_$unique.zip');
+  final zipPath =
+      p.join(params.tempDirPath, 'mooknote_backup_temp_export_$unique.zip');
   final encoder = ZipFileEncoder();
   encoder.create(zipPath);
   try {
@@ -302,7 +313,8 @@ String _packZip(_PackParams params) {
       if (!file.existsSync()) continue;
       final normalized = imagePath.replaceAll('\\', '/');
       final idx = normalized.indexOf('/images/');
-      final relative = idx >= 0 ? normalized.substring(idx + 8) : p.basename(imagePath);
+      final relative =
+          idx >= 0 ? normalized.substring(idx + 8) : p.basename(imagePath);
       encoder.addFile(file, 'images/$relative');
     }
     encoder.close();

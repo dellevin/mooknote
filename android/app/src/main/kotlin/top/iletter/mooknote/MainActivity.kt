@@ -1,16 +1,16 @@
 package top.iletter.mooknote
 
+import android.app.Activity
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
+import android.provider.MediaStore
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,10 +21,12 @@ import java.util.Collections
 class MainActivity : FlutterActivity() {
 
     private val CHANNEL = "top.iletter.mooknote/icon"
-    private val MEDIA_SCAN_CHANNEL = "top.iletter.mooknote/media_scan"
-    private val SETTINGS_CHANNEL = "top.iletter.mooknote/settings"
+    private val IMAGE_SAVE_CHANNEL = "top.iletter.mooknote/image_save"
+    private val IMAGE_SAVE_REQUEST_CODE = 8472
     private val LAN_SYNC_CHANNEL = "top.iletter.mooknote/lan_sync"
     private var multicastLock: WifiManager.MulticastLock? = null
+    private var pendingImageSaveResult: MethodChannel.Result? = null
+    private var pendingImageBytes: ByteArray? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -86,50 +88,34 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // 系统媒体库扫描：重新索引公共图片目录（Pictures / DCIM），
-        // 解决图片已在存储中但系统相册/图片选择器看不到的问题
-        val mediaScanChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MEDIA_SCAN_CHANNEL)
-        mediaScanChannel.setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, IMAGE_SAVE_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
-                "scanMedia" -> {
-                    Thread {
-                        val paths = collectImagePaths()
-                        Handler(Looper.getMainLooper()).post {
-                            if (paths.isEmpty()) {
-                                result.success(0)
-                            } else {
-                                val total = paths.size
-                                var done = 0
-                                val mainHandler = Handler(Looper.getMainLooper())
-                                MediaScannerConnection.scanFile(this, paths.toTypedArray(), null) { _, _ ->
-                                    // 该回调跑在 MediaScanner 的后台线程，Flutter 通道调用必须切回主线程
-                                    mainHandler.post {
-                                        done++
-                                        mediaScanChannel.invokeMethod("onProgress", mapOf("done" to done, "total" to total))
-                                        if (done >= total) {
-                                            result.success(total)
-                                        }
-                                    }
-                                }
+                "saveImage" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val fileName = call.argument<String>("fileName")
+                    val mimeType = call.argument<String>("mimeType") ?: "image/png"
+                    if (bytes == null || fileName.isNullOrBlank()) {
+                        result.error("INVALID_ARGUMENT", "bytes and fileName are required", null)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        Thread {
+                            try {
+                                val uri = saveImageWithMediaStore(bytes, fileName, mimeType)
+                                runOnUiThread { result.success(uri?.toString()) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("SAVE_FAILED", e.message, null) }
                             }
+                        }.start()
+                    } else if (pendingImageSaveResult != null) {
+                        result.error("SAVE_IN_PROGRESS", "Another image is being saved", null)
+                    } else {
+                        pendingImageSaveResult = result
+                        pendingImageBytes = bytes
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = mimeType
+                            putExtra(Intent.EXTRA_TITLE, fileName)
                         }
-                    }.start()
-                }
-                else -> result.notImplemented()
-            }
-        }
-        // 跳转系统设置界面（permission_handler 对已授权的存储权限不再拉起授权页，需原生直达）
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SETTINGS_CHANNEL).setMethodCallHandler { call, result ->
-            when (call.method) {
-                // 系统"所有文件访问"授权页（Android 11+）
-                "openAllFilesAccess" -> {
-                    try {
-                        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                        intent.data = Uri.parse("package:$packageName")
-                        startActivity(intent)
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.success(false)
+                        startActivityForResult(intent, IMAGE_SAVE_REQUEST_CODE)
                     }
                 }
                 else -> result.notImplemented()
@@ -137,26 +123,54 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    // 遍历公共图片目录，收集图片文件路径（不扫描应用私有目录，避免污染系统相册）
-    private fun collectImagePaths(): List<String> {
-        val exts = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif")
-        val roots = listOf(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
-        )
-        val paths = ArrayList<String>()
-        for (root in roots) {
-            try {
-                root?.walkTopDown()?.forEach { f ->
-                    if (f.isFile && exts.contains(f.extension.lowercase())) {
-                        paths.add(f.absolutePath)
-                    }
-                }
-            } catch (_: Exception) {
-                // 目录不可读（未授权等）时跳过
-            }
+    private fun saveImageWithMediaStore(
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String
+    ): Uri? {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/mooknote")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
         }
-        return paths
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return null
+        try {
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Cannot open image output stream")
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            return uri
+        } catch (e: Exception) {
+            contentResolver.delete(uri, null, null)
+            throw e
+        }
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != IMAGE_SAVE_REQUEST_CODE) return
+        val result = pendingImageSaveResult
+        val bytes = pendingImageBytes
+        pendingImageSaveResult = null
+        pendingImageBytes = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null || bytes == null) {
+            result?.success(null)
+            return
+        }
+        Thread {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("Cannot open image output stream")
+                runOnUiThread { result?.success(uri.toString()) }
+            } catch (e: Exception) {
+                runOnUiThread { result?.error("SAVE_FAILED", e.message, null) }
+            }
+        }.start()
     }
 
     private fun switchLauncherIcon(iconName: String) {
@@ -165,11 +179,15 @@ class MainActivity : FlutterActivity() {
         val icon1 = ComponentName(this, "${packageName}.MainActivityIcon1")
         val icon2 = ComponentName(this, "${packageName}.MainActivityIcon2")
         val icon3 = ComponentName(this, "${packageName}.MainActivityIcon3")
+        val icon4 = ComponentName(this, "${packageName}.MainActivityIcon4")
+        val icon5 = ComponentName(this, "${packageName}.MainActivityIcon5")
 
         // 先禁用所有别名
         pm.setComponentEnabledSetting(icon1, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         pm.setComponentEnabledSetting(icon2, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         pm.setComponentEnabledSetting(icon3, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        pm.setComponentEnabledSetting(icon4, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        pm.setComponentEnabledSetting(icon5, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
 
         when (iconName) {
             "app_icon2" -> {
@@ -181,6 +199,16 @@ class MainActivity : FlutterActivity() {
                 // 切换到图标3：禁用主Activity的LAUNCHER，启用别名
                 pm.setComponentEnabledSetting(mainActivity, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
                 pm.setComponentEnabledSetting(icon3, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+            }
+            "app_icon_mm1" -> {
+                // 切换到图标4：禁用主Activity的LAUNCHER，启用别名
+                pm.setComponentEnabledSetting(mainActivity, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                pm.setComponentEnabledSetting(icon4, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+            }
+            "app_icon_mm2" -> {
+                // 切换到图标5：禁用主Activity的LAUNCHER，启用别名
+                pm.setComponentEnabledSetting(mainActivity, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                pm.setComponentEnabledSetting(icon5, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
             }
             else -> {
                 // 切换回默认图标：启用主Activity，禁用所有别名（已在上面禁用）
@@ -199,10 +227,14 @@ class MainActivity : FlutterActivity() {
         val pm = packageManager
         val icon2 = ComponentName(this, "${packageName}.MainActivityIcon2")
         val icon3 = ComponentName(this, "${packageName}.MainActivityIcon3")
+        val icon4 = ComponentName(this, "${packageName}.MainActivityIcon4")
+        val icon5 = ComponentName(this, "${packageName}.MainActivityIcon5")
 
         return when {
             pm.getComponentEnabledSetting(icon2) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "app_icon2"
             pm.getComponentEnabledSetting(icon3) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "app_icon_m"
+            pm.getComponentEnabledSetting(icon4) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "app_icon_mm1"
+            pm.getComponentEnabledSetting(icon5) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "app_icon_mm2"
             else -> "app_icon"
         }
     }

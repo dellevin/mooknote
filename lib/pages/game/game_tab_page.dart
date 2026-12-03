@@ -15,6 +15,7 @@ import '../../widgets/animated_star_rating.dart';
 import '../../widgets/shimmer_skeleton.dart';
 import '../../widgets/top_fade_scrim.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/entrance_slide_up.dart';
 import '../../utils/responsive.dart';
 import '../../utils/status_labels.dart';
 import '../../utils/toast_util.dart';
@@ -237,6 +238,12 @@ class _GameTabViewState extends State<_GameTabView>
   // 年份网格按游玩年份分组时：每个游戏的最近通关年份（无通关记录由购买时间兜底）
   Map<String, int> _playYearByGameId = {};
 
+  /// 入场动画：仅首屏批次播放，_entranceSeen 保证滚动回收重建不重播
+  int _entranceBatchCount = 0;
+  final Set<int> _entranceSeen = {};
+  int _entranceGeneration = 0;
+  bool? _wasTabActive;
+
   String? get _status =>
       widget.mode == 0 ? StatusLabels.orderedKeys('game')[widget.index] : null;
 
@@ -256,6 +263,8 @@ class _GameTabViewState extends State<_GameTabView>
       _prevGameCount = p.games.length;
       _prevSortMode = UserPrefs().effectiveGameSortMode;
       p.addListener(_onDataChanged);
+      _wasTabActive = p.mainTabIndex == 3;
+      p.addListener(_onTabActiveChanged);
       _loadFirst();
     });
   }
@@ -263,6 +272,7 @@ class _GameTabViewState extends State<_GameTabView>
   @override
   void dispose() {
     _provider?.removeListener(_onDataChanged);
+    _provider?.removeListener(_onTabActiveChanged);
     _scrollController.dispose();
     super.dispose();
   }
@@ -393,6 +403,9 @@ class _GameTabViewState extends State<_GameTabView>
         _hasMore = list.length >= AppProvider.firstPageSize;
         _isLoading = false;
         _loadError = false;
+        _entranceGeneration++;
+        _entranceBatchCount = list.length;
+        _entranceSeen.clear();
       });
       _scheduleChainLoad();
     } catch (e) {
@@ -446,6 +459,32 @@ class _GameTabViewState extends State<_GameTabView>
     } else {
       Navigator.pushNamed(context, '/game-detail', arguments: game);
     }
+  }
+
+  /// 首屏条目包装上飞入场动画；分页加载与滚动回收的条目不重播
+  Widget _entranceWrap(int index, Widget child) => EntranceSlideUp(
+        index: index,
+        generation: _entranceGeneration,
+        animate:
+            index < _entranceBatchCount && _entranceSeen.add(index),
+        child: child,
+      );
+
+  void _onTabActiveChanged() {
+    if (!mounted) return;
+    final active = context.read<AppProvider>().mainTabIndex == 3;
+    if (active && _wasTabActive == false) _replayEntrance();
+    _wasTabActive = active;
+  }
+
+  /// 切回游戏 Tab：当前条目重播一次上飞入场动画
+  void _replayEntrance() {
+    if (_items.isEmpty) return;
+    setState(() {
+      _entranceGeneration++;
+      _entranceBatchCount = _items.length;
+      _entranceSeen.clear();
+    });
   }
 
   @override
@@ -521,9 +560,12 @@ class _GameTabViewState extends State<_GameTabView>
           itemBuilder: (context, index) {
             if (index >= _items.length) return _buildLoadMoreIndicator();
             final item = _items[index];
-            return GameListItem(
-              game: item,
-              onTap: () => _onGameTap(item),
+            return _entranceWrap(
+              index,
+              GameListItem(
+                game: item,
+                onTap: () => _onGameTap(item),
+              ),
             );
           },
         );
@@ -539,7 +581,7 @@ class _GameTabViewState extends State<_GameTabView>
       itemCount: _items.length + (_hasMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) return _buildLoadMoreIndicator();
-        return _buildListCard(_items[index]);
+        return _entranceWrap(index, _buildListCard(_items[index]));
       },
     );
   }
@@ -557,9 +599,12 @@ class _GameTabViewState extends State<_GameTabView>
       fixedCrossAxisCount: fixedCount > 0 ? fixedCount : null,
       hasMore: _hasMore,
       loadMoreIndicator: _buildLoadMoreIndicator(),
-      itemBuilder: (g) => GameListItem(
-        game: g,
-        onTap: () => _onGameTap(g),
+      itemBuilder: (g) => _entranceWrap(
+        _items.indexOf(g),
+        GameListItem(
+          game: g,
+          onTap: () => _onGameTap(g),
+        ),
       ),
     );
   }
@@ -694,7 +739,7 @@ class _GameTabViewState extends State<_GameTabView>
       itemCount: _items.length + (_hasMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) return _buildLoadMoreIndicator();
-        return _buildCoverCard(_items[index]);
+        return _entranceWrap(index, _buildCoverCard(_items[index]));
       },
     );
   }

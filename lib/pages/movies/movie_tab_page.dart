@@ -14,6 +14,7 @@ import '../../widgets/animated_star_rating.dart';
 import '../../widgets/shimmer_skeleton.dart';
 import '../../widgets/top_fade_scrim.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/entrance_slide_up.dart';
 import '../../widgets/empty_state.dart';
 import '../../utils/responsive.dart';
 import '../../utils/toast_util.dart';
@@ -259,6 +260,12 @@ class _MovieTabViewState extends State<_MovieTabView>
   int _prevSortMode = -1;
   AppProvider? _provider;
 
+  /// 入场动画：仅首屏批次播放，_entranceSeen 保证滚动回收重建不重播
+  int _entranceBatchCount = 0;
+  final Set<int> _entranceSeen = {};
+  int _entranceGeneration = 0;
+  bool? _wasTabActive;
+
   String? get _status =>
       widget.mode == 0 ? StatusLabels.orderedKeys('movie')[widget.index] : null;
   String? get _category =>
@@ -280,6 +287,8 @@ class _MovieTabViewState extends State<_MovieTabView>
       _prevMovieCount = p.movies.length;
       _prevSortMode = UserPrefs().effectiveMovieSortMode;
       p.addListener(_onDataChanged);
+      _wasTabActive = p.mainTabIndex == 0;
+      p.addListener(_onTabActiveChanged);
       _loadFirst();
     });
   }
@@ -287,6 +296,7 @@ class _MovieTabViewState extends State<_MovieTabView>
   @override
   void dispose() {
     _provider?.removeListener(_onDataChanged);
+    _provider?.removeListener(_onTabActiveChanged);
     _scrollController.dispose();
     super.dispose();
   }
@@ -389,6 +399,9 @@ class _MovieTabViewState extends State<_MovieTabView>
         _hasMore = list.length >= AppProvider.firstPageSize;
         _isLoading = false;
         _loadError = false;
+        _entranceGeneration++;
+        _entranceBatchCount = list.length;
+        _entranceSeen.clear();
       });
       _scheduleChainLoad();
     } catch (e) {
@@ -445,6 +458,32 @@ class _MovieTabViewState extends State<_MovieTabView>
     } else {
       Navigator.pushNamed(context, '/movie-detail', arguments: movie);
     }
+  }
+
+  /// 首屏条目包装上飞入场动画；分页加载与滚动回收的条目不重播
+  Widget _entranceWrap(int index, Widget child) => EntranceSlideUp(
+        index: index,
+        generation: _entranceGeneration,
+        animate:
+            index < _entranceBatchCount && _entranceSeen.add(index),
+        child: child,
+      );
+
+  void _onTabActiveChanged() {
+    if (!mounted) return;
+    final active = context.read<AppProvider>().mainTabIndex == 0;
+    if (active && _wasTabActive == false) _replayEntrance();
+    _wasTabActive = active;
+  }
+
+  /// 切回影视 Tab：当前条目重播一次上飞入场动画
+  void _replayEntrance() {
+    if (_items.isEmpty) return;
+    setState(() {
+      _entranceGeneration++;
+      _entranceBatchCount = _items.length;
+      _entranceSeen.clear();
+    });
   }
 
   @override
@@ -520,9 +559,12 @@ class _MovieTabViewState extends State<_MovieTabView>
           itemBuilder: (context, index) {
             if (index >= _items.length) return _buildLoadMoreIndicator();
             final item = _items[index];
-            return MovieListItem(
-              movie: item,
-              onTap: () => _onMovieTap(item),
+            return _entranceWrap(
+              index,
+              MovieListItem(
+                movie: item,
+                onTap: () => _onMovieTap(item),
+              ),
             );
           },
         );
@@ -538,7 +580,7 @@ class _MovieTabViewState extends State<_MovieTabView>
       itemCount: _items.length + (_hasMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) return _buildLoadMoreIndicator();
-        return _buildListCard(_items[index]);
+        return _entranceWrap(index, _buildListCard(_items[index]));
       },
     );
   }
@@ -555,9 +597,12 @@ class _MovieTabViewState extends State<_MovieTabView>
       fixedCrossAxisCount: fixedCount > 0 ? fixedCount : null,
       hasMore: _hasMore,
       loadMoreIndicator: _buildLoadMoreIndicator(),
-      itemBuilder: (m) => MovieListItem(
-        movie: m,
-        onTap: () => _onMovieTap(m),
+      itemBuilder: (m) => _entranceWrap(
+        _items.indexOf(m),
+        MovieListItem(
+          movie: m,
+          onTap: () => _onMovieTap(m),
+        ),
       ),
     );
   }
@@ -693,7 +738,7 @@ class _MovieTabViewState extends State<_MovieTabView>
       itemCount: _items.length + (_hasMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) return _buildLoadMoreIndicator();
-        return _buildCoverCard(_items[index]);
+        return _entranceWrap(index, _buildCoverCard(_items[index]));
       },
     );
   }

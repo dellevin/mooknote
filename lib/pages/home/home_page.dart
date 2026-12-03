@@ -29,7 +29,6 @@ import '../online_search/online_search_page.dart';
 import '../profile/profile_page.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/export_options_dialog.dart';
-import '../../widgets/storage_permission_dialog.dart';
 import '../../l10n/app_strings.dart';
 
 /// 主页 - 包含底部导航，可切换主页/我的
@@ -94,8 +93,8 @@ class _HomePageState extends State<HomePage> {
                   NavigationRailDestination(
                     icon: _railSvgIcon(
                         'assets/svg/rcd-home-f.svg', colors.onSurfaceVariant),
-                    selectedIcon: _railSvgIcon(
-                        'assets/svg/rcd-home-f.svg', colors.onSecondaryContainer),
+                    selectedIcon: _railSvgIcon('assets/svg/rcd-home-f.svg',
+                        colors.onSecondaryContainer),
                     label: Text('首页'.tr),
                   ),
                   NavigationRailDestination(
@@ -108,8 +107,8 @@ class _HomePageState extends State<HomePage> {
                   NavigationRailDestination(
                     icon: _railSvgIcon(
                         'assets/svg/rcd-user-f.svg', colors.onSurfaceVariant),
-                    selectedIcon: _railSvgIcon(
-                        'assets/svg/rcd-user-f.svg', colors.onSecondaryContainer),
+                    selectedIcon: _railSvgIcon('assets/svg/rcd-user-f.svg',
+                        colors.onSecondaryContainer),
                     label: Text('我的'.tr),
                   ),
                 ],
@@ -200,7 +199,10 @@ class _HomePageState extends State<HomePage> {
                         child: Center(
                           child: Icon(
                             Icons.chevron_right,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.4),
                             size: 24,
                           ),
                         ),
@@ -283,26 +285,55 @@ class _StrollDialogState extends State<_StrollDialog> {
     final notePool = <_StrollItem>[];
     if (_filter == 'all' || _filter == 'movie') {
       for (final m in provider.movies.where((m) => !m.isDeleted)) {
-        moviePool.add(_StrollItem(type: 'movie', data: m, id: 'm_${m.id}', title: m.title,
-          subtitle: m.alternateTitles.take(2).join(' / '), detail: _movieDetail(m), imagePath: m.posterPath,
-          icon: Icons.movie_outlined, label: '影视', rating: m.rating, createdAt: m.createdAt,
-          tags: m.genres.take(3).toList(), color: const Color(0xFF4A90D9)));
+        moviePool.add(_StrollItem(
+            type: 'movie',
+            data: m,
+            id: 'm_${m.id}',
+            title: m.title,
+            subtitle: m.alternateTitles.take(2).join(' / '),
+            detail: _movieDetail(m),
+            imagePath: m.posterPath,
+            icon: Icons.movie_outlined,
+            label: '影视',
+            rating: m.rating,
+            createdAt: m.createdAt,
+            tags: m.genres.take(3).toList(),
+            color: const Color(0xFF4A90D9)));
       }
     }
     if (_filter == 'all' || _filter == 'book') {
       for (final b in provider.books.where((b) => !b.isDeleted)) {
-        bookPool.add(_StrollItem(type: 'book', data: b, id: 'b_${b.id}', title: b.title,
-          subtitle: b.authors.take(2).join(' / '), detail: _bookDetail(b), imagePath: b.coverPath,
-          icon: Icons.menu_book_outlined, label: '书籍', rating: b.rating, createdAt: b.createdAt,
-          tags: b.genres.take(3).toList(), color: const Color(0xFF7E57C2)));
+        bookPool.add(_StrollItem(
+            type: 'book',
+            data: b,
+            id: 'b_${b.id}',
+            title: b.title,
+            subtitle: b.authors.take(2).join(' / '),
+            detail: _bookDetail(b),
+            imagePath: b.coverPath,
+            icon: Icons.menu_book_outlined,
+            label: '书籍',
+            rating: b.rating,
+            createdAt: b.createdAt,
+            tags: b.genres.take(3).toList(),
+            color: const Color(0xFF7E57C2)));
       }
     }
     if (_filter == 'all' || _filter == 'note') {
       for (final n in provider.notes.where((n) => !n.isDeleted)) {
-        notePool.add(_StrollItem(type: 'note', data: n, id: 'n_${n.id}', title: n.title.isNotEmpty ? n.title : '随手记'.tr,
-          subtitle: n.tags.take(3).join(' · '), detail: n.content, imagePath: n.images.isNotEmpty ? n.images.first : null,
-          icon: Icons.sticky_note_2_outlined, label: '笔记', createdAt: n.createdAt,
-          tags: n.tags.take(3).toList(), color: const Color(0xFF66BB6A)));
+        notePool.add(_StrollItem(
+            type: 'note',
+            data: n,
+            id: 'n_${n.id}',
+            title: n.title.isNotEmpty ? n.title : '随手记'.tr,
+            subtitle: n.tags.take(3).join(' · '),
+            detail: n.content,
+            imagePath: n.images.isNotEmpty ? n.images.first : null,
+            icon: Icons.sticky_note_2_outlined,
+            label: '笔记',
+            createdAt: n.createdAt,
+            tags: n.tags.take(3).toList(),
+            color: const Color(0xFF66BB6A)));
       }
     }
     final pools = <List<_StrollItem>>[];
@@ -314,39 +345,61 @@ class _StrollDialogState extends State<_StrollDialog> {
     int attempts = 0;
     while (_items.length < target && attempts < count * 20) {
       attempts++;
-      final pool = _filter == 'all' ? pools[_random.nextInt(pools.length)] : pools.first;
+      final pool =
+          _filter == 'all' ? pools[_random.nextInt(pools.length)] : pools.first;
       final item = _weightedPick(pool);
-      if (item != null && !_seenIds.contains(item.id)) { _seenIds.add(item.id); _items.add(item); }
+      if (item != null && !_seenIds.contains(item.id)) {
+        _seenIds.add(item.id);
+        _items.add(item);
+      }
     }
   }
 
   _StrollItem? _weightedPick(List<_StrollItem> pool) {
     if (pool.isEmpty) return null;
-    final weights = pool.map((item) => (item.rating ?? 5.0).clamp(1.0, 10.0)).toList();
+    final weights =
+        pool.map((item) => (item.rating ?? 5.0).clamp(1.0, 10.0)).toList();
     final total = weights.reduce((a, b) => a + b);
     var roll = _random.nextDouble() * total;
-    for (int i = 0; i < pool.length; i++) { roll -= weights[i]; if (roll <= 0) return pool[i]; }
+    for (int i = 0; i < pool.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) return pool[i];
+    }
     return pool.last;
   }
 
-  void _reshuffle() { setState(() { _items.clear(); _seenIds.clear(); _loadBatch(5); }); }
+  void _reshuffle() {
+    setState(() {
+      _items.clear();
+      _seenIds.clear();
+      _loadBatch(5);
+    });
+  }
 
   String _movieDetail(Movie m) {
-    if (m.summary != null && m.summary!.isNotEmpty) return m.summary!.length > 100 ? '${m.summary!.substring(0, 100)}...' : m.summary!;
+    if (m.summary != null && m.summary!.isNotEmpty)
+      return m.summary!.length > 100
+          ? '${m.summary!.substring(0, 100)}...'
+          : m.summary!;
     return '';
   }
 
   String _bookDetail(Book b) {
     final parts = <String>[];
     if (b.publisher != null && b.publisher!.isNotEmpty) parts.add(b.publisher!);
-    if (b.summary != null && b.summary!.isNotEmpty) parts.add(b.summary!.length > 100 ? '${b.summary!.substring(0, 100)}...' : b.summary!);
+    if (b.summary != null && b.summary!.isNotEmpty)
+      parts.add(b.summary!.length > 100
+          ? '${b.summary!.substring(0, 100)}...'
+          : b.summary!);
     return parts.join('\n');
   }
 
   String _timeAgoText(DateTime date) {
     final diff = DateTime.now().difference(date);
-    if (diff.inDays >= 365) return '{n}年前'.trf({'n': (diff.inDays / 365).floor()});
-    if (diff.inDays >= 30) return '{n}个月前'.trf({'n': (diff.inDays / 30).floor()});
+    if (diff.inDays >= 365)
+      return '{n}年前'.trf({'n': (diff.inDays / 365).floor()});
+    if (diff.inDays >= 30)
+      return '{n}个月前'.trf({'n': (diff.inDays / 30).floor()});
     if (diff.inDays > 0) return '{n}天前'.trf({'n': diff.inDays});
     if (diff.inHours > 0) return '{n}小时前'.trf({'n': diff.inHours});
     return '刚刚'.tr;
@@ -354,10 +407,14 @@ class _StrollDialogState extends State<_StrollDialog> {
 
   String _actionVerb(String type) {
     switch (type) {
-      case 'movie': return '看过'.tr;
-      case 'book': return '读过'.tr;
-      case 'note': return '写下'.tr;
-      default: return '';
+      case 'movie':
+        return '看过'.tr;
+      case 'book':
+        return '读过'.tr;
+      case 'note':
+        return '写下'.tr;
+      default:
+        return '';
     }
   }
 
@@ -366,18 +423,27 @@ class _StrollDialogState extends State<_StrollDialog> {
     final navigator = Navigator.of(context);
     navigator.pop();
     switch (item.type) {
-      case 'movie': navigator.push(MaterialPageRoute(builder: (_) => MovieDetailPage(movie: item.data as Movie)));
-      case 'book': navigator.push(MaterialPageRoute(builder: (_) => BookDetailPage(book: item.data as Book)));
-      case 'note': navigator.push(MaterialPageRoute(builder: (_) => NoteDetailPage(note: item.data as Note)));
+      case 'movie':
+        navigator.push(MaterialPageRoute(
+            builder: (_) => MovieDetailPage(movie: item.data as Movie)));
+      case 'book':
+        navigator.push(MaterialPageRoute(
+            builder: (_) => BookDetailPage(book: item.data as Book)));
+      case 'note':
+        navigator.push(MaterialPageRoute(
+            builder: (_) => NoteDetailPage(note: item.data as Note)));
     }
   }
 
   void _deleteItem(_StrollItem item) async {
     final provider = context.read<AppProvider>();
     switch (item.type) {
-      case 'movie': await provider.removeMovie(item.data.id);
-      case 'book': await provider.removeBook(item.data.id);
-      case 'note': await provider.removeNote(item.data.id);
+      case 'movie':
+        await provider.removeMovie(item.data.id);
+      case 'book':
+        await provider.removeBook(item.data.id);
+      case 'note':
+        await provider.removeNote(item.data.id);
     }
     if (!mounted) return;
     setState(() => _items.remove(item));
@@ -396,28 +462,58 @@ class _StrollDialogState extends State<_StrollDialog> {
       title: Row(children: [
         Text('漫步'.tr),
         const Spacer(),
-        ...[('all', '全部'), ('movie', '影视'), ('book', '书籍'), ('note', '笔记')].map((f) => Padding(
-          padding: const EdgeInsets.only(left: 4),
-          child: GestureDetector(
-            onTap: () { if (_filter != f.$1) setState(() { _filter = f.$1; _items.clear(); _seenIds.clear(); _loadBatch(5); }); },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: _filter == f.$1 ? colors.primary : colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-              child: Text(f.$2.tr, style: TextStyle(fontSize: 11, fontWeight: _filter == f.$1 ? FontWeight.w600 : FontWeight.normal,
-                  color: _filter == f.$1 ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.5))),
-            ),
-          ),
-        )),
+        ...[
+          ('all', '全部'),
+          ('movie', '影视'),
+          ('book', '书籍'),
+          ('note', '笔记')
+        ].map((f) => Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: GestureDetector(
+                onTap: () {
+                  if (_filter != f.$1)
+                    setState(() {
+                      _filter = f.$1;
+                      _items.clear();
+                      _seenIds.clear();
+                      _loadBatch(5);
+                    });
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                      color: _filter == f.$1
+                          ? colors.primary
+                          : colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(12)),
+                  child: Text(f.$2.tr,
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: _filter == f.$1
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: _filter == f.$1
+                              ? colors.onPrimary
+                              : colors.onSurface.withValues(alpha: 0.5))),
+                ),
+              ),
+            )),
         const SizedBox(width: 4),
         GestureDetector(
           onTap: _reshuffle,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(
+                color: colors.primary, borderRadius: BorderRadius.circular(14)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.casino_outlined, size: 13, color: colors.onPrimary),
               const SizedBox(width: 3),
-              Text('随机'.tr, style: TextStyle(fontSize: 11, color: colors.onPrimary, fontWeight: FontWeight.w500)),
+              Text('随机'.tr,
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onPrimary,
+                      fontWeight: FontWeight.w500)),
             ]),
           ),
         ),
@@ -426,16 +522,24 @@ class _StrollDialogState extends State<_StrollDialog> {
         width: 420,
         height: 620,
         child: _items.isEmpty
-            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.explore_outlined, size: 40, color: colors.onSurface.withValues(alpha: 0.2)),
+            ? Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.explore_outlined,
+                    size: 40, color: colors.onSurface.withValues(alpha: 0.2)),
                 const SizedBox(height: 12),
-                Text('还没有内容'.tr, style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.4))),
+                Text('还没有内容'.tr,
+                    style: TextStyle(
+                        fontSize: 14,
+                        color: colors.onSurface.withValues(alpha: 0.4))),
               ]))
             : Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: PageView.builder(
                   controller: _pageController,
-                  onPageChanged: (index) { if (index >= _items.length - 2) setState(() => _loadBatch(3)); },
+                  onPageChanged: (index) {
+                    if (index >= _items.length - 2)
+                      setState(() => _loadBatch(3));
+                  },
                   itemCount: _items.length,
                   itemBuilder: (context, index) {
                     return _buildCard(_items[index], colors);
@@ -450,23 +554,42 @@ class _StrollDialogState extends State<_StrollDialog> {
     final hasImage = item.imagePath != null && item.imagePath!.isNotEmpty;
     return GestureDetector(
       onTap: () => _openDetail(item),
-      child: hasImage ? _buildImmersiveCard(item, colors) : _buildContentCard(item, colors),
+      child: hasImage
+          ? _buildImmersiveCard(item, colors)
+          : _buildContentCard(item, colors),
     );
   }
 
   Widget _buildImmersiveCard(_StrollItem item, ColorScheme colors) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 16, offset: const Offset(0, 6))]),
+      decoration:
+          BoxDecoration(borderRadius: BorderRadius.circular(16), boxShadow: [
+        BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 16,
+            offset: const Offset(0, 6))
+      ]),
       clipBehavior: Clip.antiAlias,
       child: Stack(fit: StackFit.expand, children: [
         FadeInLocalImage(path: item.imagePath, fit: BoxFit.cover),
-        Positioned.fill(child: Container(decoration: BoxDecoration(
-          gradient: LinearGradient(colors: [Colors.transparent, Colors.black.withValues(alpha: 0.85)],
-            begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0.3, 0.7])))),
+        Positioned.fill(
+            child: Container(
+                decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.85)
+                        ],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.3, 0.7])))),
         Positioned(top: 12, left: 12, right: 12, child: _buildTopBadges(item)),
-        Positioned(left: 16, right: 16, bottom: 16, child: _buildBottomContent(item, Colors.white)),
+        Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16,
+            child: _buildBottomContent(item, Colors.white)),
       ]),
     );
   }
@@ -474,43 +597,90 @@ class _StrollDialogState extends State<_StrollDialog> {
   Widget _buildContentCard(_StrollItem item, ColorScheme colors) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outlineVariant, width: 0.5),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 12, offset: const Offset(0, 4))]),
-      child: Padding(padding: const EdgeInsets.all(16), child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildTopBadges(item, textColor: colors.onSurface, bgColor: item.color.withValues(alpha: 0.1)),
-          const SizedBox(height: 12),
-          if (item.tags.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8),
-            child: Wrap(spacing: 6, children: item.tags.take(3).map((tag) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(color: item.color.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12)),
-              child: Text(tag, style: TextStyle(fontSize: 11, color: item.color)),
-            )).toList())),
-          Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: colors.onSurface, height: 1.3)),
-          if (item.subtitle.isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Text(item.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.5))),
-          ],
-          if (item.detail.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Expanded(child: SingleChildScrollView(child: Text(item.detail, maxLines: 5, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.55), height: 1.6)))),
-          ],
-          const SizedBox(height: 8),
-          Row(children: [
-            Text('${_timeAgoText(item.createdAt)} ${_actionVerb(item.type)}',
-                style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3))),
-            const Spacer(),
-            _actionBtn(Icons.visibility_outlined, '查看'.tr, () => _openDetail(item), colors: colors),
-            const SizedBox(width: 6),
-            _actionBtn(Icons.delete_outline, '删除'.tr, () => _showDeleteConfirm(item), colors: colors),
+      decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.outlineVariant, width: 0.5),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withValues(alpha: 0.06),
+                blurRadius: 12,
+                offset: const Offset(0, 4))
           ]),
-        ],
-      )),
+      child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildTopBadges(item,
+                  textColor: colors.onSurface,
+                  bgColor: item.color.withValues(alpha: 0.1)),
+              const SizedBox(height: 12),
+              if (item.tags.isNotEmpty)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Wrap(
+                        spacing: 6,
+                        children: item.tags
+                            .take(3)
+                            .map((tag) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                      color: item.color.withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(12)),
+                                  child: Text(tag,
+                                      style: TextStyle(
+                                          fontSize: 11, color: item.color)),
+                                ))
+                            .toList())),
+              Text(item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurface,
+                      height: 1.3)),
+              if (item.subtitle.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(item.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: colors.onSurface.withValues(alpha: 0.5))),
+              ],
+              if (item.detail.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Expanded(
+                    child: SingleChildScrollView(
+                        child: Text(item.detail,
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: colors.onSurface.withValues(alpha: 0.55),
+                                height: 1.6)))),
+              ],
+              const SizedBox(height: 8),
+              Row(children: [
+                Text(
+                    '${_timeAgoText(item.createdAt)} ${_actionVerb(item.type)}',
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurface.withValues(alpha: 0.3))),
+                const Spacer(),
+                _actionBtn(
+                    Icons.visibility_outlined, '查看'.tr, () => _openDetail(item),
+                    colors: colors),
+                const SizedBox(width: 6),
+                _actionBtn(Icons.delete_outline, '删除'.tr,
+                    () => _showDeleteConfirm(item),
+                    colors: colors),
+              ]),
+            ],
+          )),
     );
   }
 
@@ -518,85 +688,170 @@ class _StrollDialogState extends State<_StrollDialog> {
     final fg = textColor ?? Colors.white;
     final bg = bgColor ?? Colors.black.withValues(alpha: 0.3);
     return Row(children: [
-      Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(item.icon, size: 13, color: fg), const SizedBox(width: 3),
-          Text(item.label.tr, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
-        ])),
+      Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration:
+              BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(item.icon, size: 13, color: fg),
+            const SizedBox(width: 3),
+            Text(item.label.tr,
+                style: TextStyle(
+                    fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
+          ])),
       const Spacer(),
-      if (item.rating != null) Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.star, size: 13, color: Color(0xFFFFB800)), const SizedBox(width: 2),
-          Text(item.rating!.toStringAsFixed(1), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
-        ])),
+      if (item.rating != null)
+        Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+                color: bg, borderRadius: BorderRadius.circular(16)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.star, size: 13, color: Color(0xFFFFB800)),
+              const SizedBox(width: 2),
+              Text(item.rating!.toStringAsFixed(1),
+                  style: TextStyle(
+                      fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
+            ])),
     ]);
   }
 
   Widget _buildBottomContent(_StrollItem item, Color textColor) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      if (item.tags.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8),
-        child: Wrap(spacing: 6, children: item.tags.take(3).map((tag) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 0.5)),
-          child: Text(tag, style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.8))),
-        )).toList())),
-      Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: textColor, height: 1.3)),
-      if (item.subtitle.isNotEmpty) ...[
-        const SizedBox(height: 3),
-        Text(item.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, color: textColor.withValues(alpha: 0.6))),
-      ],
-      if (item.detail.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        Text(item.detail, maxLines: 2, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: textColor.withValues(alpha: 0.5), height: 1.5)),
-      ],
-      const SizedBox(height: 12),
-      Row(children: [
-        Text('${_timeAgoText(item.createdAt)} ${_actionVerb(item.type)}',
-            style: TextStyle(fontSize: 11, color: textColor.withValues(alpha: 0.4))),
-        const Spacer(),
-        _actionBtn(Icons.visibility_outlined, '查看'.tr, () => _openDetail(item)),
-        const SizedBox(width: 8),
-        _actionBtn(Icons.delete_outline, '删除'.tr, () => _showDeleteConfirm(item)),
-      ]),
-    ]);
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (item.tags.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Wrap(
+                    spacing: 6,
+                    children: item.tags
+                        .take(3)
+                        .map((tag) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.2),
+                                      width: 0.5)),
+                              child: Text(tag,
+                                  style: TextStyle(
+                                      fontSize: 10,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.8))),
+                            ))
+                        .toList())),
+          Text(item.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: textColor,
+                  height: 1.3)),
+          if (item.subtitle.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(item.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 13, color: textColor.withValues(alpha: 0.6))),
+          ],
+          if (item.detail.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(item.detail,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 12,
+                    color: textColor.withValues(alpha: 0.5),
+                    height: 1.5)),
+          ],
+          const SizedBox(height: 12),
+          Row(children: [
+            Text('${_timeAgoText(item.createdAt)} ${_actionVerb(item.type)}',
+                style: TextStyle(
+                    fontSize: 11, color: textColor.withValues(alpha: 0.4))),
+            const Spacer(),
+            _actionBtn(
+                Icons.visibility_outlined, '查看'.tr, () => _openDetail(item)),
+            const SizedBox(width: 8),
+            _actionBtn(
+                Icons.delete_outline, '删除'.tr, () => _showDeleteConfirm(item)),
+          ]),
+        ]);
   }
 
-  Widget _actionBtn(IconData icon, String label, VoidCallback onTap, {ColorScheme? colors}) {
+  Widget _actionBtn(IconData icon, String label, VoidCallback onTap,
+      {ColorScheme? colors}) {
     final fg = colors?.onSurface ?? Colors.white;
-    final bg = colors != null ? colors.surfaceContainerHighest : Colors.white.withValues(alpha: 0.12);
-    final border = colors != null ? colors.outlineVariant : Colors.white.withValues(alpha: 0.15);
-    return GestureDetector(onTap: onTap,
-      child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16), border: Border.all(color: border, width: 0.5)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 13, color: fg.withValues(alpha: 0.8)), const SizedBox(width: 3),
-          Text(label, style: TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.8))),
-        ])),
+    final bg = colors != null
+        ? colors.surfaceContainerHighest
+        : Colors.white.withValues(alpha: 0.12);
+    final border = colors != null
+        ? colors.outlineVariant
+        : Colors.white.withValues(alpha: 0.15);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: border, width: 0.5)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 13, color: fg.withValues(alpha: 0.8)),
+            const SizedBox(width: 3),
+            Text(label,
+                style:
+                    TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.8))),
+          ])),
     );
   }
 
   void _showDeleteConfirm(_StrollItem item) {
     final colors = Theme.of(context).colorScheme;
-    appDialog(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: colors.surface, elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      title: Text('确认删除'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-      content: Text('确定要删除"{title}"吗？删除后可在回收站恢复。'.trf({'title': item.title}),
-          style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.5)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6)))),
-        ElevatedButton(onPressed: () { Navigator.pop(ctx); _deleteItem(item); },
-          style: ElevatedButton.styleFrom(backgroundColor: colors.error, foregroundColor: colors.onError, elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-          child: Text('删除'.tr)),
-      ],
-    ));
+    appDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              backgroundColor: colors.surface,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              title: Text('确认删除'.tr,
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface)),
+              content: Text(
+                  '确定要删除"{title}"吗？删除后可在回收站恢复。'.trf({'title': item.title}),
+                  style: TextStyle(
+                      fontSize: 14,
+                      color: colors.onSurface.withValues(alpha: 0.6),
+                      height: 1.5)),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text('取消'.tr,
+                        style: TextStyle(
+                            color: colors.onSurface.withValues(alpha: 0.6)))),
+                ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _deleteItem(item);
+                    },
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: colors.error,
+                        foregroundColor: colors.onError,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8))),
+                    child: Text('删除'.tr)),
+              ],
+            ));
   }
 }
 
@@ -615,9 +870,20 @@ class _StrollItem {
   final List<String> tags;
   final Color color;
 
-  _StrollItem({required this.type, required this.data, required this.id, required this.title,
-    required this.subtitle, required this.detail, this.imagePath, required this.icon,
-    required this.label, this.rating, required this.createdAt, this.tags = const [], required this.color});
+  _StrollItem(
+      {required this.type,
+      required this.data,
+      required this.id,
+      required this.title,
+      required this.subtitle,
+      required this.detail,
+      this.imagePath,
+      required this.icon,
+      required this.label,
+      this.rating,
+      required this.createdAt,
+      this.tags = const [],
+      required this.color});
 }
 
 // ─── 书影日历弹窗 ──────────────────────────────────────────
@@ -648,13 +914,17 @@ class _CalendarDialogState extends State<_CalendarDialog> {
     final map = <DateTime, List<_CalendarItem>>{};
     for (final m in provider.movies.where((m) => !m.isDeleted)) {
       if (m.posterPath == null || m.posterPath!.isEmpty) continue;
-      final day = DateTime(m.createdAt.year, m.createdAt.month, m.createdAt.day);
-      map.putIfAbsent(day, () => []).add(_CalendarItem(path: m.posterPath!, title: m.title, type: 'movie', data: m));
+      final day =
+          DateTime(m.createdAt.year, m.createdAt.month, m.createdAt.day);
+      map.putIfAbsent(day, () => []).add(_CalendarItem(
+          path: m.posterPath!, title: m.title, type: 'movie', data: m));
     }
     for (final b in provider.books.where((b) => !b.isDeleted)) {
       if (b.coverPath == null || b.coverPath!.isEmpty) continue;
-      final day = DateTime(b.createdAt.year, b.createdAt.month, b.createdAt.day);
-      map.putIfAbsent(day, () => []).add(_CalendarItem(path: b.coverPath!, title: b.title, type: 'book', data: b));
+      final day =
+          DateTime(b.createdAt.year, b.createdAt.month, b.createdAt.day);
+      map.putIfAbsent(day, () => []).add(_CalendarItem(
+          path: b.coverPath!, title: b.title, type: 'book', data: b));
     }
     _dayItems = map;
   }
@@ -674,12 +944,32 @@ class _CalendarDialogState extends State<_CalendarDialog> {
       title: Row(children: [
         Text('书影日历'.tr),
         const Spacer(),
-        IconButton(onPressed: () => setState(() { _currentMonth = DateTime(_currentMonth.year, _currentMonth.month - 1); _selectedDay = null; }),
-          icon: Icon(Icons.chevron_left, size: 20, color: colors.onSurface.withValues(alpha: 0.6)), padding: EdgeInsets.zero, constraints: const BoxConstraints()),
-        Text('${_currentMonth.year}.${_currentMonth.month.toString().padLeft(2, '0')}',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        IconButton(onPressed: () => setState(() { _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + 1); _selectedDay = null; }),
-          icon: Icon(Icons.chevron_right, size: 20, color: colors.onSurface.withValues(alpha: 0.6)), padding: EdgeInsets.zero, constraints: const BoxConstraints()),
+        IconButton(
+            onPressed: () => setState(() {
+                  _currentMonth =
+                      DateTime(_currentMonth.year, _currentMonth.month - 1);
+                  _selectedDay = null;
+                }),
+            icon: Icon(Icons.chevron_left,
+                size: 20, color: colors.onSurface.withValues(alpha: 0.6)),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints()),
+        Text(
+            '${_currentMonth.year}.${_currentMonth.month.toString().padLeft(2, '0')}',
+            style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
+        IconButton(
+            onPressed: () => setState(() {
+                  _currentMonth =
+                      DateTime(_currentMonth.year, _currentMonth.month + 1);
+                  _selectedDay = null;
+                }),
+            icon: Icon(Icons.chevron_right,
+                size: 20, color: colors.onSurface.withValues(alpha: 0.6)),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints()),
       ]),
       content: SizedBox(
         width: 420,
@@ -687,10 +977,21 @@ class _CalendarDialogState extends State<_CalendarDialog> {
         child: Column(
           children: [
             // 星期头
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(children: ['一', '二', '三', '四', '五', '六', '日'].map((d) =>
-                Expanded(child: Center(child: Text(d.tr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.onSurface.withValues(alpha: 0.35))))),
-              ).toList())),
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                    children: ['一', '二', '三', '四', '五', '六', '日']
+                        .map(
+                          (d) => Expanded(
+                              child: Center(
+                                  child: Text(d.tr,
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                          color: colors.onSurface
+                                              .withValues(alpha: 0.35))))),
+                        )
+                        .toList())),
             // 日历网格
             _buildCalendarGrid(colors, today),
             // 选中日期详情
@@ -714,52 +1015,112 @@ class _CalendarDialogState extends State<_CalendarDialog> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-      child: Column(children: List.generate(rows, (row) => SizedBox(
-        height: 52,
-        child: Row(children: List.generate(7, (col) {
-          final index = row * 7 + col;
-          if (index < startOffset || index >= startOffset + totalDays) return const Expanded(child: SizedBox());
-          final day = index - startOffset + 1;
-          final date = DateTime(_currentMonth.year, _currentMonth.month, day);
-          final isToday = date == today;
-          final isSelected = _selectedDay == date;
-          final items = _dayItems[date] ?? [];
-          return Expanded(child: _buildDayCell(colors, date, day, isToday, isSelected, items));
-        })),
-      ))),
+      child: Column(
+          children: List.generate(
+              rows,
+              (row) => SizedBox(
+                    height: 52,
+                    child: Row(
+                        children: List.generate(7, (col) {
+                      final index = row * 7 + col;
+                      if (index < startOffset ||
+                          index >= startOffset + totalDays)
+                        return const Expanded(child: SizedBox());
+                      final day = index - startOffset + 1;
+                      final date = DateTime(
+                          _currentMonth.year, _currentMonth.month, day);
+                      final isToday = date == today;
+                      final isSelected = _selectedDay == date;
+                      final items = _dayItems[date] ?? [];
+                      return Expanded(
+                          child: _buildDayCell(
+                              colors, date, day, isToday, isSelected, items));
+                    })),
+                  ))),
     );
   }
 
-  Widget _buildDayCell(ColorScheme colors, DateTime date, int day, bool isToday, bool isSelected, List<_CalendarItem> items) {
+  Widget _buildDayCell(ColorScheme colors, DateTime date, int day, bool isToday,
+      bool isSelected, List<_CalendarItem> items) {
     final hasItems = items.isNotEmpty;
     return GestureDetector(
       onTap: () => setState(() => _selectedDay = date),
       child: Container(
         margin: const EdgeInsets.all(1.5),
         decoration: BoxDecoration(
-          color: isSelected ? colors.primary.withValues(alpha: 0.08) : hasItems ? colors.surfaceContainerHigh : null,
+          color: isSelected
+              ? colors.primary.withValues(alpha: 0.08)
+              : hasItems
+                  ? colors.surfaceContainerHigh
+                  : null,
           borderRadius: BorderRadius.circular(8),
-          border: isToday ? Border.all(color: colors.primary, width: 1.5) : isSelected ? Border.all(color: colors.primary.withValues(alpha: 0.3), width: 1) : null,
+          border: isToday
+              ? Border.all(color: colors.primary, width: 1.5)
+              : isSelected
+                  ? Border.all(
+                      color: colors.primary.withValues(alpha: 0.3), width: 1)
+                  : null,
         ),
         child: hasItems
-            ? ClipRRect(borderRadius: BorderRadius.circular(7), child: Stack(fit: StackFit.expand, children: [
-                Image(image: FileImage(File(items.first.path)), fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(color: colors.surfaceContainerHighest,
-                    child: Icon(Icons.image_outlined, size: 14, color: colors.onSurface.withValues(alpha: 0.2)))),
-                Positioned(left: 0, right: 0, bottom: 0,
-                  child: Container(padding: const EdgeInsets.fromLTRB(3, 10, 3, 2),
-                    decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, Colors.black.withValues(alpha: 0.55)])),
-                    child: Text('$day', style: TextStyle(fontSize: 9, fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-                      color: isToday ? const Color(0xFFFFD54F) : Colors.white)))),
-                if (items.length > 1) Positioned(top: 2, right: 2,
-                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(4)),
-                    child: Text('+${items.length - 1}', style: const TextStyle(fontSize: 8, fontWeight: FontWeight.w600, color: Colors.white)))),
-              ]))
-            : Center(child: Text('$day', style: TextStyle(fontSize: 12,
-                fontWeight: isToday ? FontWeight.w600 : FontWeight.normal,
-                color: isToday ? colors.primary : colors.onSurface.withValues(alpha: 0.35)))),
+            ? ClipRRect(
+                borderRadius: BorderRadius.circular(7),
+                child: Stack(fit: StackFit.expand, children: [
+                  Image(
+                      image: FileImage(File(items.first.path)),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                          color: colors.surfaceContainerHighest,
+                          child: Icon(Icons.image_outlined,
+                              size: 14,
+                              color: colors.onSurface.withValues(alpha: 0.2)))),
+                  Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                          padding: const EdgeInsets.fromLTRB(3, 10, 3, 2),
+                          decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.55)
+                              ])),
+                          child: Text('$day',
+                              style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: isToday
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: isToday
+                                      ? const Color(0xFFFFD54F)
+                                      : Colors.white)))),
+                  if (items.length > 1)
+                    Positioned(
+                        top: 2,
+                        right: 2,
+                        child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(4)),
+                            child: Text('+${items.length - 1}',
+                                style: const TextStyle(
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white)))),
+                ]))
+            : Center(
+                child: Text('$day',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight:
+                            isToday ? FontWeight.w600 : FontWeight.normal,
+                        color: isToday
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.35)))),
       ),
     );
   }
@@ -767,43 +1128,86 @@ class _CalendarDialogState extends State<_CalendarDialog> {
   Widget _buildSelectedDayDetail(ColorScheme colors) {
     final items = _dayItems[_selectedDay] ?? [];
     if (items.isEmpty) {
-      return Padding(padding: const EdgeInsets.all(16),
-        child: Text('{m}月{d}日  暂无记录'.trf({'m': _selectedDay!.month, 'd': _selectedDay!.day}),
-            style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))));
+      return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+              '{m}月{d}日  暂无记录'
+                  .trf({'m': _selectedDay!.month, 'd': _selectedDay!.day}),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4))));
     }
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-        child: Row(children: [
-          Text('{m}月{d}日'.trf({'m': _selectedDay!.month, 'd': _selectedDay!.day}), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.6))),
-          const SizedBox(width: 6),
-          Text('{n}条记录'.trf({'n': items.length}), style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.35))),
-        ])),
-      Expanded(child: ListView.separated(
+      Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Row(children: [
+            Text(
+                '{m}月{d}日'
+                    .trf({'m': _selectedDay!.month, 'd': _selectedDay!.day}),
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface.withValues(alpha: 0.6))),
+            const SizedBox(width: 6),
+            Text('{n}条记录'.trf({'n': items.length}),
+                style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurface.withValues(alpha: 0.35))),
+          ])),
+      Expanded(
+          child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: items.length,
-        separatorBuilder: (_, __) => Divider(height: 0.5, color: colors.outlineVariant),
+        separatorBuilder: (_, __) =>
+            Divider(height: 0.5, color: colors.outlineVariant),
         itemBuilder: (_, i) {
           final item = items[i];
           return ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: ClipRRect(borderRadius: BorderRadius.circular(6),
-              child: SizedBox(width: 36, height: 36,
-                child: Image(image: FileImage(File(item.path)), fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(color: colors.surfaceContainerHighest,
-                    child: Icon(Icons.image_outlined, size: 14, color: colors.onSurface.withValues(alpha: 0.2)))))),
-            title: Text(item.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface), maxLines: 1, overflow: TextOverflow.ellipsis),
-            trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(color: item.type == 'movie' ? const Color(0xFF4A90D9).withValues(alpha: 0.1) : const Color(0xFF7E57C2).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(4)),
-              child: Text((item.type == 'movie' ? '影视' : '书籍').tr,
-                style: TextStyle(fontSize: 10, color: item.type == 'movie' ? const Color(0xFF4A90D9) : const Color(0xFF7E57C2)))),
+            leading: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: Image(
+                        image: FileImage(File(item.path)),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                            color: colors.surfaceContainerHighest,
+                            child: Icon(Icons.image_outlined,
+                                size: 14,
+                                color: colors.onSurface
+                                    .withValues(alpha: 0.2)))))),
+            title: Text(item.title,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: colors.onSurface),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
+            trailing: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                    color: item.type == 'movie'
+                        ? const Color(0xFF4A90D9).withValues(alpha: 0.1)
+                        : const Color(0xFF7E57C2).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(4)),
+                child: Text((item.type == 'movie' ? '影视' : '书籍').tr,
+                    style: TextStyle(
+                        fontSize: 10,
+                        color: item.type == 'movie'
+                            ? const Color(0xFF4A90D9)
+                            : const Color(0xFF7E57C2)))),
             onTap: () {
               final nav = Navigator.of(context);
               nav.pop();
               if (item.type == 'movie') {
-                nav.push(MaterialPageRoute(builder: (_) => MovieDetailPage(movie: item.data as Movie)));
+                nav.push(MaterialPageRoute(
+                    builder: (_) =>
+                        MovieDetailPage(movie: item.data as Movie)));
               } else {
-                nav.push(MaterialPageRoute(builder: (_) => BookDetailPage(book: item.data as Book)));
+                nav.push(MaterialPageRoute(
+                    builder: (_) => BookDetailPage(book: item.data as Book)));
               }
             },
           );
@@ -818,7 +1222,11 @@ class _CalendarItem {
   final String title;
   final String type;
   final dynamic data;
-  _CalendarItem({required this.path, required this.title, required this.type, required this.data});
+  _CalendarItem(
+      {required this.path,
+      required this.title,
+      required this.type,
+      required this.data});
 }
 
 // ─── 角色信息弹窗 ──────────────────────────────────────────
@@ -865,8 +1273,10 @@ class _PersonListDialogState extends State<_PersonListDialog> {
       final key = name.trim();
       map.putIfAbsent(key, () => _PersonEntry(name: key));
       map[key]!.roles.add(role);
-      if (movie != null && !map[key]!.movies.any((m) => m.id == movie.id)) map[key]!.movies.add(movie);
-      if (book != null && !map[key]!.books.any((b) => b.id == book.id)) map[key]!.books.add(book);
+      if (movie != null && !map[key]!.movies.any((m) => m.id == movie.id))
+        map[key]!.movies.add(movie);
+      if (book != null && !map[key]!.books.any((b) => b.id == book.id))
+        map[key]!.books.add(book);
     }
 
     for (final m in provider.movies.where((m) => !m.isDeleted)) {
@@ -901,7 +1311,9 @@ class _PersonListDialogState extends State<_PersonListDialog> {
 
     var filtered = allPersons.where((p) {
       if (_filter != 'all' && !p.roles.contains(_filter)) return false;
-      if (_searchQuery.isNotEmpty && !p.name.toLowerCase().contains(_searchQuery.toLowerCase())) return false;
+      if (_searchQuery.isNotEmpty &&
+          !p.name.toLowerCase().contains(_searchQuery.toLowerCase()))
+        return false;
       return true;
     }).toList();
 
@@ -915,9 +1327,17 @@ class _PersonListDialogState extends State<_PersonListDialog> {
         Text('角色信息'.tr),
         const Spacer(),
         if (_loading)
-          SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary))
+          SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                  strokeWidth: 2, color: colors.primary))
         else
-          IconButton(icon: const Icon(Icons.refresh, size: 20), onPressed: _refresh, padding: EdgeInsets.zero, constraints: const BoxConstraints()),
+          IconButton(
+              icon: const Icon(Icons.refresh, size: 20),
+              onPressed: _refresh,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints()),
       ]),
       content: SizedBox(
         width: 420,
@@ -925,87 +1345,130 @@ class _PersonListDialogState extends State<_PersonListDialog> {
         child: _selectedPerson != null
             ? _buildPersonDetail(_selectedPerson!, colors)
             : Column(
-          children: [
-            // 搜索栏
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Container(
-                height: 38,
-                decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(19)),
-                child: Row(children: [
-                  const SizedBox(width: 14),
-                  Icon(Icons.search, size: 18, color: colors.onSurface.withValues(alpha: 0.3)),
-                  const SizedBox(width: 8),
-                  Expanded(child: TextField(
-                    controller: _searchController,
-                    style: TextStyle(fontSize: 14, color: colors.onSurface),
-                    cursorColor: colors.primary,
-                    decoration: InputDecoration(
-                      hintText: '搜索导演、编剧、演员、作者、译者'.tr,
-                      hintStyle: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.3)),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                    ),
-                    onChanged: (v) => setState(() => _searchQuery = v.trim()),
-                  )),
-                  if (_searchQuery.isNotEmpty)
-                    GestureDetector(
-                      onTap: () { _searchController.clear(); setState(() => _searchQuery = ''); FocusManager.instance.primaryFocus?.unfocus(); },
-                      child: Container(
-                        margin: const EdgeInsets.only(right: 8),
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(color: colors.onSurface.withValues(alpha: 0.08), shape: BoxShape.circle),
-                        child: Icon(Icons.close, size: 14, color: colors.onSurface.withValues(alpha: 0.4)),
-                      ),
-                    )
-                  else
-                    const SizedBox(width: 14),
-                ]),
-              ),
-            ),
-            // 角色筛选
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-              child: Row(children: [
-                for (final f in ['all', '导演', '编剧', '主演', '作者', '译者'])
+                children: [
+                  // 搜索栏
                   Padding(
-                    padding: const EdgeInsets.only(right: 5),
-                    child: GestureDetector(
-                      onTap: () => setState(() => _filter = f),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: _filter == f ? colors.primary : colors.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Text((f == 'all' ? '全部' : f).tr,
-                            style: TextStyle(fontSize: 11, fontWeight: _filter == f ? FontWeight.w600 : FontWeight.normal,
-                                color: _filter == f ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.5))),
-                      ),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Container(
+                      height: 38,
+                      decoration: BoxDecoration(
+                          color: colors.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(19)),
+                      child: Row(children: [
+                        const SizedBox(width: 14),
+                        Icon(Icons.search,
+                            size: 18,
+                            color: colors.onSurface.withValues(alpha: 0.3)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                            child: TextField(
+                          controller: _searchController,
+                          style:
+                              TextStyle(fontSize: 14, color: colors.onSurface),
+                          cursorColor: colors.primary,
+                          decoration: InputDecoration(
+                            hintText: '搜索导演、编剧、演员、作者、译者'.tr,
+                            hintStyle: TextStyle(
+                                fontSize: 12,
+                                color: colors.onSurface.withValues(alpha: 0.3)),
+                            isDense: true,
+                            contentPadding:
+                                const EdgeInsets.symmetric(vertical: 10),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                          ),
+                          onChanged: (v) =>
+                              setState(() => _searchQuery = v.trim()),
+                        )),
+                        if (_searchQuery.isNotEmpty)
+                          GestureDetector(
+                            onTap: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                              FocusManager.instance.primaryFocus?.unfocus();
+                            },
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 8),
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                  color:
+                                      colors.onSurface.withValues(alpha: 0.08),
+                                  shape: BoxShape.circle),
+                              child: Icon(Icons.close,
+                                  size: 14,
+                                  color:
+                                      colors.onSurface.withValues(alpha: 0.4)),
+                            ),
+                          )
+                        else
+                          const SizedBox(width: 14),
+                      ]),
                     ),
                   ),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-              child: Align(alignment: Alignment.centerLeft, child: Text('共 {n} 人'.trf({'n': filtered.length}), style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.35)))),
-            ),
-            // 列表
-            Expanded(
-              child: filtered.isEmpty
-                  ? Center(child: Text('暂无数据'.tr, style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.3))))
-                  : ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) => Divider(height: 0.5, color: colors.outlineVariant),
-                      itemBuilder: (_, i) => _buildPersonTile(filtered[i], colors),
-                    ),
-            ),
-          ],
-        ),
+                  // 角色筛选
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                    child: Row(children: [
+                      for (final f in ['all', '导演', '编剧', '主演', '作者', '译者'])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 5),
+                          child: GestureDetector(
+                            onTap: () => setState(() => _filter = f),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: _filter == f
+                                    ? colors.primary
+                                    : colors.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text((f == 'all' ? '全部' : f).tr,
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: _filter == f
+                                          ? FontWeight.w600
+                                          : FontWeight.normal,
+                                      color: _filter == f
+                                          ? colors.onPrimary
+                                          : colors.onSurface
+                                              .withValues(alpha: 0.5))),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                    child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('共 {n} 人'.trf({'n': filtered.length}),
+                            style: TextStyle(
+                                fontSize: 11,
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.35)))),
+                  ),
+                  // 列表
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? Center(
+                            child: Text('暂无数据'.tr,
+                                style: TextStyle(
+                                    fontSize: 14,
+                                    color: colors.onSurface
+                                        .withValues(alpha: 0.3))))
+                        : ListView.separated(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, __) => Divider(
+                                height: 0.5, color: colors.outlineVariant),
+                            itemBuilder: (_, i) =>
+                                _buildPersonTile(filtered[i], colors),
+                          ),
+                  ),
+                ],
+              ),
       ),
     );
   }
@@ -1025,22 +1488,39 @@ class _PersonListDialogState extends State<_PersonListDialog> {
         radius: 18,
         backgroundColor: colors.surfaceContainerHighest,
         child: Text(person.name.isNotEmpty ? person.name[0] : '?',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.5))),
+            style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface.withValues(alpha: 0.5))),
       ),
-      title: Text(person.name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.onSurface)),
+      title: Text(person.name,
+          style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: colors.onSurface)),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 3),
         child: Wrap(spacing: 4, runSpacing: 3, children: [
           for (final role in person.roles.toSet())
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-              decoration: BoxDecoration(color: (roleColors[role] ?? colors.outline).withValues(alpha: 0.1), borderRadius: BorderRadius.circular(3)),
-              child: Text(role.tr, style: TextStyle(fontSize: 9, color: roleColors[role] ?? colors.onSurface)),
+              decoration: BoxDecoration(
+                  color: (roleColors[role] ?? colors.outline)
+                      .withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(3)),
+              child: Text(role.tr,
+                  style: TextStyle(
+                      fontSize: 9,
+                      color: roleColors[role] ?? colors.onSurface)),
             ),
-          Text('{n} 部作品'.trf({'n': totalWorks}), style: TextStyle(fontSize: 9, color: colors.onSurface.withValues(alpha: 0.35))),
+          Text('{n} 部作品'.trf({'n': totalWorks}),
+              style: TextStyle(
+                  fontSize: 9,
+                  color: colors.onSurface.withValues(alpha: 0.35))),
         ]),
       ),
-      trailing: Icon(Icons.chevron_right, size: 16, color: colors.onSurface.withValues(alpha: 0.25)),
+      trailing: Icon(Icons.chevron_right,
+          size: 16, color: colors.onSurface.withValues(alpha: 0.25)),
       onTap: () => setState(() => _selectedPerson = person),
     );
   }
@@ -1062,13 +1542,15 @@ class _PersonListDialogState extends State<_PersonListDialog> {
       if (m.directors.contains(person.name)) roles.add('导演');
       if (m.writers.contains(person.name)) roles.add('编剧');
       if (m.actors.contains(person.name)) roles.add('主演');
-      movieItems.add(_WorkItem(title: m.title, roles: roles, path: m.posterPath, data: m));
+      movieItems.add(
+          _WorkItem(title: m.title, roles: roles, path: m.posterPath, data: m));
     }
     for (final b in person.books) {
       final roles = <String>[];
       if (b.authors.contains(person.name)) roles.add('作者');
       if (b.translators.contains(person.name)) roles.add('译者');
-      bookItems.add(_WorkItem(title: b.title, roles: roles, path: b.coverPath, data: b));
+      bookItems.add(
+          _WorkItem(title: b.title, roles: roles, path: b.coverPath, data: b));
     }
 
     return Column(
@@ -1082,7 +1564,11 @@ class _PersonListDialogState extends State<_PersonListDialog> {
               onPressed: () => setState(() => _selectedPerson = null),
             ),
             const SizedBox(width: 8),
-            Text(person.name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface)),
+            Text(person.name,
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
           ]),
         ),
         Expanded(
@@ -1092,22 +1578,40 @@ class _PersonListDialogState extends State<_PersonListDialog> {
               Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final role in person.roles.toSet())
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(color: (roleColors[role] ?? colors.outline).withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
-                    child: Text(role.tr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: roleColors[role] ?? colors.onSurface)),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                        color: (roleColors[role] ?? colors.outline)
+                            .withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8)),
+                    child: Text(role.tr,
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: roleColors[role] ?? colors.onSurface)),
                   ),
               ]),
               const SizedBox(height: 20),
               if (movieItems.isNotEmpty) ...[
-                Text('影视作品（{n}）'.trf({'n': movieItems.length}), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.6))),
+                Text('影视作品（{n}）'.trf({'n': movieItems.length}),
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface.withValues(alpha: 0.6))),
                 const SizedBox(height: 8),
-                for (final item in movieItems) _buildWorkTile(item, colors, isMovie: true),
+                for (final item in movieItems)
+                  _buildWorkTile(item, colors, isMovie: true),
                 const SizedBox(height: 16),
               ],
               if (bookItems.isNotEmpty) ...[
-                Text('书籍作品（{n}）'.trf({'n': bookItems.length}), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.6))),
+                Text('书籍作品（{n}）'.trf({'n': bookItems.length}),
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface.withValues(alpha: 0.6))),
                 const SizedBox(height: 8),
-                for (final item in bookItems) _buildWorkTile(item, colors, isMovie: false),
+                for (final item in bookItems)
+                  _buildWorkTile(item, colors, isMovie: false),
               ],
             ],
           ),
@@ -1116,40 +1620,74 @@ class _PersonListDialogState extends State<_PersonListDialog> {
     );
   }
 
-  Widget _buildWorkTile(_WorkItem item, ColorScheme colors, {required bool isMovie}) {
+  Widget _buildWorkTile(_WorkItem item, ColorScheme colors,
+      {required bool isMovie}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: InkWell(
         onTap: () {
           Navigator.pop(context);
           if (isMovie) {
-            Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => MovieDetailPage(movie: item.data as Movie)));
+            Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
+                builder: (_) => MovieDetailPage(movie: item.data as Movie)));
           } else {
-            Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => BookDetailPage(book: item.data as Book)));
+            Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
+                builder: (_) => BookDetailPage(book: item.data as Book)));
           }
         },
         borderRadius: BorderRadius.circular(10),
         child: Container(
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(10), border: Border.all(color: colors.outlineVariant, width: 0.5)),
+          decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: colors.outlineVariant, width: 0.5)),
           child: Row(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
-              child: SizedBox(width: 44, height: 44,
+              child: SizedBox(
+                width: 44,
+                height: 44,
                 child: item.path != null && item.path!.isNotEmpty
-                    ? FadeInLocalImage(path: item.path!, fit: BoxFit.cover,
-                        errorWidget: Container(color: colors.surfaceContainerHighest, child: Icon(Icons.image_outlined, size: 16, color: colors.onSurface.withValues(alpha: 0.2))))
-                    : Container(color: colors.surfaceContainerHighest,
-                        child: Icon(isMovie ? Icons.movie_outlined : Icons.menu_book_outlined, size: 16, color: colors.onSurface.withValues(alpha: 0.3))),
+                    ? FadeInLocalImage(
+                        path: item.path!,
+                        fit: BoxFit.cover,
+                        errorWidget: Container(
+                            color: colors.surfaceContainerHighest,
+                            child: Icon(Icons.image_outlined,
+                                size: 16,
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.2))))
+                    : Container(
+                        color: colors.surfaceContainerHighest,
+                        child: Icon(
+                            isMovie
+                                ? Icons.movie_outlined
+                                : Icons.menu_book_outlined,
+                            size: 16,
+                            color: colors.onSurface.withValues(alpha: 0.3))),
               ),
             ),
             const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(item.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface), maxLines: 1, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 3),
-              Text(item.roles.map((r) => r.tr).join(' · '), style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.4))),
-            ])),
-            Icon(Icons.chevron_right, size: 16, color: colors.onSurface.withValues(alpha: 0.2)),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(item.title,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: colors.onSurface),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 3),
+                  Text(item.roles.map((r) => r.tr).join(' · '),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: colors.onSurface.withValues(alpha: 0.4))),
+                ])),
+            Icon(Icons.chevron_right,
+                size: 16, color: colors.onSurface.withValues(alpha: 0.2)),
           ]),
         ),
       ),
@@ -1170,7 +1708,11 @@ class _WorkItem {
   final List<String> roles;
   final String? path;
   final dynamic data;
-  _WorkItem({required this.title, required this.roles, this.path, required this.data});
+  _WorkItem(
+      {required this.title,
+      required this.roles,
+      this.path,
+      required this.data});
 }
 
 // ─── 标签管理弹窗 ──────────────────────────────────────────
@@ -1186,10 +1728,20 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
   int _currentIndex = 0;
   bool _isSyncing = false;
 
-  static const _tabTypes = ['movie_genre', 'book_genre', 'note_tag', 'game_genre'];
+  static const _tabTypes = [
+    'movie_genre',
+    'book_genre',
+    'note_tag',
+    'game_genre'
+  ];
   static const _typeLabels = ['影视类型', '书籍类型', '笔记标签', '游戏类型'];
   static const _typeBases = ['影视', '书籍', '笔记', '游戏'];
-  static const _typeIcons = [Icons.movie_outlined, Icons.menu_book_outlined, Icons.sticky_note_2_outlined, Icons.sports_esports_outlined];
+  static const _typeIcons = [
+    Icons.movie_outlined,
+    Icons.menu_book_outlined,
+    Icons.sticky_note_2_outlined,
+    Icons.sports_esports_outlined
+  ];
 
   final Map<String, List<Map<String, dynamic>>> _tagCache = {};
   Map<String, int> _usageCounts = {};
@@ -1218,18 +1770,26 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
   void _updateUsageCounts() {
     final provider = context.read<AppProvider>();
     final counts = <String, int>{};
-    for (final m in provider.movies.where((m) => !m.isDeleted)) { for (final g in m.genres) {
-      counts[g] = (counts[g] ?? 0) + 1;
-    } }
-    for (final b in provider.books.where((b) => !b.isDeleted)) { for (final g in b.genres) {
-      counts[g] = (counts[g] ?? 0) + 1;
-    } }
-    for (final n in provider.notes.where((n) => !n.isDeleted)) { for (final t in n.tags) {
-      counts[t] = (counts[t] ?? 0) + 1;
-    } }
-    for (final g in provider.games.where((g) => !g.isDeleted)) { for (final genre in g.genres) {
-      counts[genre] = (counts[genre] ?? 0) + 1;
-    } }
+    for (final m in provider.movies.where((m) => !m.isDeleted)) {
+      for (final g in m.genres) {
+        counts[g] = (counts[g] ?? 0) + 1;
+      }
+    }
+    for (final b in provider.books.where((b) => !b.isDeleted)) {
+      for (final g in b.genres) {
+        counts[g] = (counts[g] ?? 0) + 1;
+      }
+    }
+    for (final n in provider.notes.where((n) => !n.isDeleted)) {
+      for (final t in n.tags) {
+        counts[t] = (counts[t] ?? 0) + 1;
+      }
+    }
+    for (final g in provider.games.where((g) => !g.isDeleted)) {
+      for (final genre in g.genres) {
+        counts[genre] = (counts[genre] ?? 0) + 1;
+      }
+    }
     _usageCounts = counts;
   }
 
@@ -1245,7 +1805,8 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
       final provider = context.read<AppProvider>();
       final count = await provider.syncTagsFromData();
       if (mounted) {
-        ToastUtil.show(context, count > 0 ? '已同步 {n} 个新标签'.trf({'n': count}) : '标签已是最新'.tr);
+        ToastUtil.show(context,
+            count > 0 ? '已同步 {n} 个新标签'.trf({'n': count}) : '标签已是最新'.tr);
         await _loadTags(_currentType);
         _updateUsageCounts();
       }
@@ -1270,7 +1831,9 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
         const Spacer(),
         // Tab 切换
         Container(
-          decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(8)),
           child: Row(children: [
             for (int i = 0; i < _tabTypes.length; i++)
               _tabButton(colors, _typeLabels[i], i),
@@ -1278,9 +1841,18 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
         ),
         const SizedBox(width: 4),
         if (_isSyncing)
-          SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary))
+          SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                  strokeWidth: 2, color: colors.primary))
         else
-          IconButton(icon: const Icon(Icons.sync, size: 20), tooltip: '从数据中同步标签'.tr, onPressed: _syncTags, padding: EdgeInsets.zero, constraints: const BoxConstraints()),
+          IconButton(
+              icon: const Icon(Icons.sync, size: 20),
+              tooltip: '从数据中同步标签'.tr,
+              onPressed: _syncTags,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints()),
       ]),
       content: SizedBox(
         width: 420,
@@ -1292,18 +1864,27 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Container(
                 height: 38,
-                decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(12), border: Border.all(color: colors.outlineVariant, width: 0.5)),
+                decoration: BoxDecoration(
+                    color: colors.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(12),
+                    border:
+                        Border.all(color: colors.outlineVariant, width: 0.5)),
                 child: Row(children: [
                   const SizedBox(width: 12),
-                  Icon(Icons.search_rounded, size: 18, color: colors.onSurface.withValues(alpha: 0.35)),
+                  Icon(Icons.search_rounded,
+                      size: 18,
+                      color: colors.onSurface.withValues(alpha: 0.35)),
                   const SizedBox(width: 8),
-                  Expanded(child: TextField(
+                  Expanded(
+                      child: TextField(
                     controller: _searchController,
                     style: TextStyle(fontSize: 14, color: colors.onSurface),
                     cursorColor: colors.primary,
                     decoration: InputDecoration(
                       hintText: '搜索标签...'.tr,
-                      hintStyle: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.3)),
+                      hintStyle: TextStyle(
+                          fontSize: 14,
+                          color: colors.onSurface.withValues(alpha: 0.3)),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(vertical: 10),
                       border: InputBorder.none,
@@ -1314,12 +1895,20 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
                   )),
                   if (_searchQuery.isNotEmpty)
                     GestureDetector(
-                      onTap: () { _searchController.clear(); setState(() => _searchQuery = ''); FocusManager.instance.primaryFocus?.unfocus(); },
+                      onTap: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                        FocusManager.instance.primaryFocus?.unfocus();
+                      },
                       child: Container(
                         margin: const EdgeInsets.only(right: 8),
                         padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(color: colors.surfaceContainerHighest, shape: BoxShape.circle),
-                        child: Icon(Icons.close_rounded, size: 14, color: colors.onSurface.withValues(alpha: 0.4)),
+                        decoration: BoxDecoration(
+                            color: colors.surfaceContainerHighest,
+                            shape: BoxShape.circle),
+                        child: Icon(Icons.close_rounded,
+                            size: 14,
+                            color: colors.onSurface.withValues(alpha: 0.4)),
                       ),
                     )
                   else
@@ -1339,9 +1928,15 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
         ),
         ElevatedButton(
           onPressed: _showAddDialog,
-          style: ElevatedButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary, elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
-          child: Text('添加{type}'.trf({'type': _typeBases[_currentIndex].tr}), style: const TextStyle(fontSize: 13)),
+          style: ElevatedButton.styleFrom(
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
+          child: Text('添加{type}'.trf({'type': _typeBases[_currentIndex].tr}),
+              style: const TextStyle(fontSize: 13)),
         ),
       ],
     );
@@ -1350,12 +1945,22 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
   Widget _tabButton(ColorScheme colors, String label, int index) {
     final active = _currentIndex == index;
     return GestureDetector(
-      onTap: () { setState(() => _currentIndex = index); _loadTags(_tabTypes[index]); },
+      onTap: () {
+        setState(() => _currentIndex = index);
+        _loadTags(_tabTypes[index]);
+      },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(color: active ? colors.primary : Colors.transparent, borderRadius: BorderRadius.circular(6)),
+        decoration: BoxDecoration(
+            color: active ? colors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(6)),
         child: Text(label.replaceAll('类型', '').replaceAll('标签', '').tr,
-          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: active ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.5))),
+            style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: active
+                    ? colors.onPrimary
+                    : colors.onSurface.withValues(alpha: 0.5))),
       ),
     );
   }
@@ -1368,22 +1973,38 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
     if (tags.isEmpty && !isSearching) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(_typeIcons[_currentIndex], size: 28, color: colors.onSurface.withValues(alpha: 0.15)),
+          Icon(_typeIcons[_currentIndex],
+              size: 28, color: colors.onSurface.withValues(alpha: 0.15)),
           const SizedBox(height: 8),
-          Text('暂无{type}'.trf({'type': _typeBases[_currentIndex].tr}), style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.3))),
+          Text('暂无{type}'.trf({'type': _typeBases[_currentIndex].tr}),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.3))),
         ]),
       );
     }
 
     if (isSearching) {
-      final filtered = tags.where((t) => (t['name'] as String).toLowerCase().contains(_searchQuery.toLowerCase())).toList()
-        ..sort((a, b) => (_usageCounts[b['name']] ?? 0).compareTo(_usageCounts[a['name']] ?? 0));
+      final filtered = tags
+          .where((t) => (t['name'] as String)
+              .toLowerCase()
+              .contains(_searchQuery.toLowerCase()))
+          .toList()
+        ..sort((a, b) => (_usageCounts[b['name']] ?? 0)
+            .compareTo(_usageCounts[a['name']] ?? 0));
       if (filtered.isEmpty) {
-        return Center(child: Text('没有找到"{q}"相关标签'.trf({'q': _searchQuery}), style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))));
+        return Center(
+            child: Text('没有找到"{q}"相关标签'.trf({'q': _searchQuery}),
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.4))));
       }
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-        child: Wrap(spacing: 8, runSpacing: 6, children: filtered.map(_buildTagChip).toList()),
+        child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: filtered.map(_buildTagChip).toList()),
       );
     }
 
@@ -1392,11 +2013,18 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
     final unused = <Map<String, dynamic>>[];
     final hidden = <Map<String, dynamic>>[];
     for (final t in tags) {
-      if ((t['is_hidden'] as int?) == 1) { hidden.add(t); continue; }
-      if ((_usageCounts[t['name']] ?? 0) > 0) { used.add(t); continue; }
+      if ((t['is_hidden'] as int?) == 1) {
+        hidden.add(t);
+        continue;
+      }
+      if ((_usageCounts[t['name']] ?? 0) > 0) {
+        used.add(t);
+        continue;
+      }
       unused.add(t);
     }
-    used.sort((a, b) => (_usageCounts[b['name']] ?? 0).compareTo(_usageCounts[a['name']] ?? 0));
+    used.sort((a, b) =>
+        (_usageCounts[b['name']] ?? 0).compareTo(_usageCounts[a['name']] ?? 0));
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
@@ -1405,22 +2033,39 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
         Row(children: [
           _statChip(Icons.check_circle_outline, '已使用'.tr, used.length, colors),
           const SizedBox(width: 8),
-          _statChip(Icons.radio_button_unchecked, '未使用'.tr, unused.length, colors),
+          _statChip(
+              Icons.radio_button_unchecked, '未使用'.tr, unused.length, colors),
           const SizedBox(width: 8),
-          _statChip(Icons.visibility_off_outlined, '隐藏'.tr, hidden.length, colors),
+          _statChip(
+              Icons.visibility_off_outlined, '隐藏'.tr, hidden.length, colors),
         ]),
         const SizedBox(height: 10),
         _groupHeader('已使用'.tr, used.length, colors),
         const SizedBox(height: 4),
-        used.isNotEmpty ? Wrap(spacing: 8, runSpacing: 6, children: used.map(_buildTagChip).toList()) : _emptyGroup('暂无'.tr, colors),
+        used.isNotEmpty
+            ? Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: used.map(_buildTagChip).toList())
+            : _emptyGroup('暂无'.tr, colors),
         const SizedBox(height: 12),
         _groupHeader('未使用'.tr, unused.length, colors),
         const SizedBox(height: 4),
-        unused.isNotEmpty ? Wrap(spacing: 8, runSpacing: 6, children: unused.map(_buildTagChip).toList()) : _emptyGroup('暂无'.tr, colors),
+        unused.isNotEmpty
+            ? Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: unused.map(_buildTagChip).toList())
+            : _emptyGroup('暂无'.tr, colors),
         const SizedBox(height: 12),
         _groupHeader('隐藏'.tr, hidden.length, colors),
         const SizedBox(height: 4),
-        hidden.isNotEmpty ? Wrap(spacing: 8, runSpacing: 6, children: hidden.map(_buildTagChip).toList()) : _emptyGroup('暂无'.tr, colors),
+        hidden.isNotEmpty
+            ? Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: hidden.map(_buildTagChip).toList())
+            : _emptyGroup('暂无'.tr, colors),
       ]),
     );
   }
@@ -1429,13 +2074,21 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(6)),
+        decoration: BoxDecoration(
+            color: colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(6)),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(icon, size: 12, color: colors.onSurface.withValues(alpha: 0.5)),
           const SizedBox(width: 4),
-          Text('$count', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface)),
+          Text('$count',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
           const SizedBox(width: 2),
-          Text(label, style: TextStyle(fontSize: 9, color: colors.onSurface.withValues(alpha: 0.4))),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 9, color: colors.onSurface.withValues(alpha: 0.4))),
         ]),
       ),
     );
@@ -1443,14 +2096,24 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
 
   Widget _groupHeader(String label, int count, ColorScheme colors) {
     return Row(children: [
-      Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.5))),
+      Text(label,
+          style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: colors.onSurface.withValues(alpha: 0.5))),
       const SizedBox(width: 4),
-      Text('$count', style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3))),
+      Text('$count',
+          style: TextStyle(
+              fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3))),
     ]);
   }
 
   Widget _emptyGroup(String text, ColorScheme colors) {
-    return Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(text, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3))));
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3))));
   }
 
   Widget _buildTagChip(Map<String, dynamic> tag) {
@@ -1467,22 +2130,35 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
       child: Opacity(
         opacity: isHidden ? 0.4 : 1.0,
         child: isNew
-            ? _NewTagHighlight(child: _tagChipContent(name, count, colors, isHidden: isHidden))
+            ? _NewTagHighlight(
+                child: _tagChipContent(name, count, colors, isHidden: isHidden))
             : _tagChipContent(name, count, colors, isHidden: isHidden),
       ),
     );
   }
 
-  Widget _tagChipContent(String name, int count, ColorScheme colors, {bool isHidden = false}) {
+  Widget _tagChipContent(String name, int count, ColorScheme colors,
+      {bool isHidden = false}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(20)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(name, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.onSurface, decoration: isHidden ? TextDecoration.lineThrough : null)),
+        Text(name,
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: colors.onSurface,
+                decoration: isHidden ? TextDecoration.lineThrough : null)),
         if (count > 0) ...[
           const SizedBox(width: 5),
-          Text('$count', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.35))),
+          Text('$count',
+              style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface.withValues(alpha: 0.35))),
         ],
       ]),
     );
@@ -1496,54 +2172,103 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
     appModalBottomSheet(
       context: context,
       backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 20),
-                decoration: BoxDecoration(color: colors.onSurface.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2)))),
+            Center(
+                child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 20),
+                    decoration: BoxDecoration(
+                        color: colors.onSurface.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(2)))),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12)),
               child: Row(children: [
-                Expanded(child: Text(name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface))),
-                if (isHidden) Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(color: colors.outlineVariant, borderRadius: BorderRadius.circular(4)),
-                  child: Text('已隐藏'.tr, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.5))),
-                ),
+                Expanded(
+                    child: Text(name,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface))),
+                if (isHidden)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                        color: colors.outlineVariant,
+                        borderRadius: BorderRadius.circular(4)),
+                    child: Text('已隐藏'.tr,
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: colors.onSurface.withValues(alpha: 0.5))),
+                  ),
               ]),
             ),
             const SizedBox(height: 16),
-            _menuAction(isHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, (isHidden ? '取消隐藏' : '隐藏').tr, colors, () async {
+            _menuAction(
+                isHidden
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                (isHidden ? '取消隐藏' : '隐藏').tr,
+                colors, () async {
               Navigator.pop(ctx);
-              await context.read<AppProvider>().toggleTagHidden(tag['id'] as String);
+              await context
+                  .read<AppProvider>()
+                  .toggleTagHidden(tag['id'] as String);
               await _loadTags(_currentType);
             }),
-            _menuAction(Icons.open_in_new_outlined, '查看相关{name}'.trf({'name': _typeBases[_currentIndex].tr}), colors, () {
+            _menuAction(
+                Icons.open_in_new_outlined,
+                '查看相关{name}'.trf({'name': _typeBases[_currentIndex].tr}),
+                colors, () {
               Navigator.pop(ctx);
               _showTagItems(name);
             }),
-            _menuAction(Icons.edit_outlined, '重命名'.tr, colors, () { Navigator.pop(ctx); _showRenameDialog(tag); }),
-            _menuAction(Icons.delete_outline, '删除'.tr, colors, () { Navigator.pop(ctx); _showDeleteDialog(tag); }, isDestructive: true),
+            _menuAction(Icons.edit_outlined, '重命名'.tr, colors, () {
+              Navigator.pop(ctx);
+              _showRenameDialog(tag);
+            }),
+            _menuAction(Icons.delete_outline, '删除'.tr, colors, () {
+              Navigator.pop(ctx);
+              _showDeleteDialog(tag);
+            }, isDestructive: true),
           ]),
         ),
       ),
     );
   }
 
-  Widget _menuAction(IconData icon, String title, ColorScheme colors, VoidCallback onTap, {bool isDestructive = false}) {
+  Widget _menuAction(
+      IconData icon, String title, ColorScheme colors, VoidCallback onTap,
+      {bool isDestructive = false}) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
         child: Row(children: [
-          Icon(icon, size: 20, color: isDestructive ? const Color(0xFFE53935) : colors.onSurface.withValues(alpha: 0.7)),
+          Icon(icon,
+              size: 20,
+              color: isDestructive
+                  ? const Color(0xFFE53935)
+                  : colors.onSurface.withValues(alpha: 0.7)),
           const SizedBox(width: 14),
-          Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: isDestructive ? const Color(0xFFE53935) : colors.onSurface)),
+          Text(title,
+              style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: isDestructive
+                      ? const Color(0xFFE53935)
+                      : colors.onSurface)),
         ]),
       ),
     );
@@ -1554,48 +2279,114 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
     final colors = Theme.of(context).colorScheme;
     List<({String title, String? subtitle, String type})> items = [];
     if (_currentType == 'movie_genre') {
-      for (final m in provider.movies.where((m) => !m.isDeleted && m.genres.contains(tagName))) {
-        items.add((title: m.title, subtitle: m.directors.take(2).join(' / '), type: '影视'));
+      for (final m in provider.movies
+          .where((m) => !m.isDeleted && m.genres.contains(tagName))) {
+        items.add((
+          title: m.title,
+          subtitle: m.directors.take(2).join(' / '),
+          type: '影视'
+        ));
       }
     } else if (_currentType == 'book_genre') {
-      for (final b in provider.books.where((b) => !b.isDeleted && b.genres.contains(tagName))) {
-        items.add((title: b.title, subtitle: b.authors.take(2).join(' / '), type: '书籍'));
+      for (final b in provider.books
+          .where((b) => !b.isDeleted && b.genres.contains(tagName))) {
+        items.add((
+          title: b.title,
+          subtitle: b.authors.take(2).join(' / '),
+          type: '书籍'
+        ));
       }
     } else if (_currentType == 'game_genre') {
-      for (final g in provider.games.where((g) => !g.isDeleted && g.genres.contains(tagName))) {
-        items.add((title: g.title, subtitle: g.platforms.take(2).join(' / '), type: '游戏'));
+      for (final g in provider.games
+          .where((g) => !g.isDeleted && g.genres.contains(tagName))) {
+        items.add((
+          title: g.title,
+          subtitle: g.platforms.take(2).join(' / '),
+          type: '游戏'
+        ));
       }
     } else {
-      for (final n in provider.notes.where((n) => !n.isDeleted && n.tags.contains(tagName))) {
-        items.add((title: n.title.isNotEmpty ? n.title : '随手记'.tr, subtitle: null, type: '笔记'));
+      for (final n in provider.notes
+          .where((n) => !n.isDeleted && n.tags.contains(tagName))) {
+        items.add((
+          title: n.title.isNotEmpty ? n.title : '随手记'.tr,
+          subtitle: null,
+          type: '笔记'
+        ));
       }
     }
     appModalBottomSheet(
       context: context,
       backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => SafeArea(
-        child: ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 24), children: [
-          Center(child: Container(width: 36, height: 4, margin: const EdgeInsets.only(top: 12, bottom: 16),
-              decoration: BoxDecoration(color: colors.onSurface.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2)))),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text('{tag}（{n}）'.trf({'tag': tagName, 'n': items.length}), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface))),
-          const SizedBox(height: 8),
-          if (items.isEmpty)
-            Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: Center(child: Text('暂无相关内容'.tr, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4)))))
-          else
-            ...items.asMap().entries.map((entry) {
-              final item = entry.value;
-              return Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(mainAxisSize: MainAxisSize.min, children: [
-                if (entry.key > 0) Divider(height: 0.5, color: colors.outlineVariant),
-                ListTile(contentPadding: EdgeInsets.zero, title: Text(item.title, style: TextStyle(fontSize: 14, color: colors.onSurface)),
-                  subtitle: item.subtitle != null && item.subtitle!.isNotEmpty ? Text(item.subtitle!, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))) : null,
-                  trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(4)),
-                    child: Text(item.type.tr, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.5)))),
-                ),
-              ]));
-            }),
-        ]),
+        child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              Center(
+                  child: Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(top: 12, bottom: 16),
+                      decoration: BoxDecoration(
+                          color: colors.onSurface.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(2)))),
+              Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(
+                      '{tag}（{n}）'.trf({'tag': tagName, 'n': items.length}),
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface))),
+              const SizedBox(height: 8),
+              if (items.isEmpty)
+                Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                        child: Text('暂无相关内容'.tr,
+                            style: TextStyle(
+                                fontSize: 13,
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.4)))))
+              else
+                ...items.asMap().entries.map((entry) {
+                  final item = entry.value;
+                  return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        if (entry.key > 0)
+                          Divider(height: 0.5, color: colors.outlineVariant),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(item.title,
+                              style: TextStyle(
+                                  fontSize: 14, color: colors.onSurface)),
+                          subtitle:
+                              item.subtitle != null && item.subtitle!.isNotEmpty
+                                  ? Text(item.subtitle!,
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: colors.onSurface
+                                              .withValues(alpha: 0.4)))
+                                  : null,
+                          trailing: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                  color: colors.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(4)),
+                              child: Text(item.type.tr,
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: colors.onSurface
+                                          .withValues(alpha: 0.5)))),
+                        ),
+                      ]));
+                }),
+            ]),
       ),
     );
   }
@@ -1607,27 +2398,55 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
       context: context,
       builder: (ctx) => OwnedTextController(
         builder: (ctx, controller) => AlertDialog(
-        backgroundColor: colors.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('添加{type}'.trf({'type': _typeBases[_currentIndex].tr}), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        content: TextField(
-          controller: controller, autofocus: true, style: TextStyle(fontSize: 15, color: colors.onSurface),
-          decoration: InputDecoration(
-            hintText: '输入标签名称'.tr, hintStyle: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.35)),
-            filled: true, fillColor: colors.surfaceContainerHigh, contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: colors.primary, width: 1)),
+          backgroundColor: colors.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('添加{type}'.trf({'type': _typeBases[_currentIndex].tr}),
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: TextStyle(fontSize: 15, color: colors.onSurface),
+            decoration: InputDecoration(
+              hintText: '输入标签名称'.tr,
+              hintStyle: TextStyle(
+                  fontSize: 14,
+                  color: colors.onSurface.withValues(alpha: 0.35)),
+              filled: true,
+              fillColor: colors.surfaceContainerHigh,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none),
+              focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colors.primary, width: 1)),
+            ),
+            onSubmitted: (value) =>
+                _doAddTag(ctx, controller.text.trim(), type),
           ),
-          onSubmitted: (value) => _doAddTag(ctx, controller.text.trim(), type),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('取消'.tr,
+                    style: TextStyle(
+                        color: colors.onSurface.withValues(alpha: 0.4)))),
+            ElevatedButton(
+                onPressed: () => _doAddTag(ctx, controller.text.trim(), type),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8))),
+                child: Text('添加'.tr)),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.4)))),
-          ElevatedButton(onPressed: () => _doAddTag(ctx, controller.text.trim(), type),
-            style: ElevatedButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-            child: Text('添加'.tr)),
-        ],
       ),
-        ),
     );
   }
 
@@ -1637,9 +2456,14 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
       final provider = context.read<AppProvider>();
       final newId = await provider.addTag(name, type);
       if (!mounted) return;
-      if (ctx.mounted) { Navigator.pop(ctx); ToastUtil.show(context, '添加成功'.tr); }
+      if (ctx.mounted) {
+        Navigator.pop(ctx);
+        ToastUtil.show(context, '添加成功'.tr);
+      }
       setState(() => _newlyAddedTagId = newId);
-      Timer(const Duration(milliseconds: 1500), () { if (mounted) setState(() => _newlyAddedTagId = null); });
+      Timer(const Duration(milliseconds: 1500), () {
+        if (mounted) setState(() => _newlyAddedTagId = null);
+      });
       await _loadTags(type);
     } catch (e) {
       if (ctx.mounted) ToastUtil.show(ctx, '添加失败：该标签已存在'.tr);
@@ -1656,35 +2480,72 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
       builder: (ctx) => OwnedTextController(
         initialText: tag['name'] as String,
         builder: (ctx, controller) => AlertDialog(
-        backgroundColor: colors.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('重命名标签'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        content: TextField(
-          controller: controller, autofocus: true, style: TextStyle(fontSize: 15, color: colors.onSurface),
-          decoration: InputDecoration(
-            hintText: '输入新名称'.tr, hintStyle: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.35)),
-            filled: true, fillColor: colors.surfaceContainerHigh, contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: colors.primary, width: 1)),
+          backgroundColor: colors.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('重命名标签'.tr,
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: TextStyle(fontSize: 15, color: colors.onSurface),
+            decoration: InputDecoration(
+              hintText: '输入新名称'.tr,
+              hintStyle: TextStyle(
+                  fontSize: 14,
+                  color: colors.onSurface.withValues(alpha: 0.35)),
+              filled: true,
+              fillColor: colors.surfaceContainerHigh,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none),
+              focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colors.primary, width: 1)),
+            ),
+            onSubmitted: (value) =>
+                _doRenameTag(ctx, tagId, value.trim(), type, oldName),
           ),
-          onSubmitted: (value) => _doRenameTag(ctx, tagId, value.trim(), type, oldName),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('取消'.tr,
+                    style: TextStyle(
+                        color: colors.onSurface.withValues(alpha: 0.4)))),
+            ElevatedButton(
+                onPressed: () => _doRenameTag(
+                    ctx, tagId, controller.text.trim(), type, oldName),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8))),
+                child: Text('确定'.tr)),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.4)))),
-          ElevatedButton(onPressed: () => _doRenameTag(ctx, tagId, controller.text.trim(), type, oldName),
-            style: ElevatedButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-            child: Text('确定'.tr)),
-        ],
       ),
-        ),
     );
   }
 
-  Future<void> _doRenameTag(BuildContext ctx, String tagId, String newName, String type, String oldName) async {
-    if (newName.isEmpty || newName == oldName) { if (ctx.mounted) Navigator.pop(ctx); return; }
-    final success = await context.read<AppProvider>().renameTag(tagId, newName, type);
+  Future<void> _doRenameTag(BuildContext ctx, String tagId, String newName,
+      String type, String oldName) async {
+    if (newName.isEmpty || newName == oldName) {
+      if (ctx.mounted) Navigator.pop(ctx);
+      return;
+    }
+    final success =
+        await context.read<AppProvider>().renameTag(tagId, newName, type);
     if (!mounted) return;
-    if (ctx.mounted) { Navigator.pop(ctx); ToastUtil.show(context, (success ? '重命名成功' : '重命名失败：标签名已存在').tr); }
+    if (ctx.mounted) {
+      Navigator.pop(ctx);
+      ToastUtil.show(context, (success ? '重命名成功' : '重命名失败：标签名已存在').tr);
+    }
     if (success) await _loadTags(type);
   }
 
@@ -1695,64 +2556,173 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
     String? selectedAction = 'deleteOnly';
     String? selectedReplacement;
     bool showAdvanced = false;
-    final otherTags = (_tagCache[type] ?? []).where((t) => t['id'] != tagId).map((t) => t['name'] as String).toList();
+    final otherTags = (_tagCache[type] ?? [])
+        .where((t) => t['id'] != tagId)
+        .map((t) => t['name'] as String)
+        .toList();
 
     appDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) {
         final bc = Theme.of(ctx).colorScheme;
         return AlertDialog(
-          backgroundColor: bc.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          backgroundColor: bc.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(children: [
-            Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(color: bc.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-              child: Text(name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: bc.onSurface.withValues(alpha: 0.6)))),
+            Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                    color: bc.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12)),
+                child: Text(name,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: bc.onSurface.withValues(alpha: 0.6)))),
             const SizedBox(width: 10),
-            Text('删除标签'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: bc.onSurface)),
+            Text('删除标签'.tr,
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: bc.onSurface)),
           ]),
-          content: SizedBox(width: double.maxFinite, child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.45),
-            child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const SizedBox(height: 4),
-              _buildDeleteOption(value: 'deleteOnly', groupValue: selectedAction, onChanged: (v) => setDialogState(() { selectedAction = v; selectedReplacement = null; }),
-                title: '仅删除标签'.tr, subtitle: '保留已有条目上的标签名，不影响数据'.tr, colors: bc),
-              const SizedBox(height: 8),
-              GestureDetector(onTap: () => setDialogState(() => showAdvanced = !showAdvanced),
-                child: Row(children: [Text('更多选项'.tr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: bc.primary)),
-                  Icon(showAdvanced ? Icons.expand_less : Icons.expand_more, size: 16, color: bc.primary)])),
-              if (showAdvanced) ...[
-                const SizedBox(height: 10),
-                _buildDeleteOption(value: 'remove', groupValue: selectedAction, onChanged: (v) => setDialogState(() { selectedAction = v; selectedReplacement = null; }),
-                  title: '从所有条目中移除'.tr, subtitle: '彻底清除该标签在所有条目中的记录'.tr, colors: bc),
-                const SizedBox(height: 4),
-                _buildDeleteOption(value: 'replace', groupValue: selectedAction, onChanged: (v) => setDialogState(() { selectedAction = v; selectedReplacement = null; }),
-                  title: '替换为其他标签'.tr, subtitle: '选择一个已有标签替代'.tr, colors: bc),
-                if (selectedAction == 'replace')
-                  Padding(padding: const EdgeInsets.only(left: 40, top: 10),
-                    child: otherTags.isNotEmpty
-                      ? Wrap(spacing: 8, runSpacing: 8, children: otherTags.map((t) {
-                          final isSelected = selectedReplacement == t;
-                          return GestureDetector(onTap: () => setDialogState(() => selectedReplacement = isSelected ? null : t),
-                            child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                              decoration: BoxDecoration(color: isSelected ? bc.primary : bc.surfaceContainerHighest, borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: isSelected ? bc.primary : bc.outlineVariant, width: 0.5)),
-                              child: Text(t, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: isSelected ? bc.onPrimary : bc.onSurface.withValues(alpha: 0.7)))));
-                        }).toList())
-                      : Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(color: bc.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
-                          child: Text('无其他标签可替换'.tr, style: TextStyle(fontSize: 13, color: bc.onSurface.withValues(alpha: 0.35)))),
-                  ),
-              ],
-            ])),
-          )),
+          content: SizedBox(
+              width: double.maxFinite,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(ctx).size.height * 0.45),
+                child: SingleChildScrollView(
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      const SizedBox(height: 4),
+                      _buildDeleteOption(
+                          value: 'deleteOnly',
+                          groupValue: selectedAction,
+                          onChanged: (v) => setDialogState(() {
+                                selectedAction = v;
+                                selectedReplacement = null;
+                              }),
+                          title: '仅删除标签'.tr,
+                          subtitle: '保留已有条目上的标签名，不影响数据'.tr,
+                          colors: bc),
+                      const SizedBox(height: 8),
+                      GestureDetector(
+                          onTap: () => setDialogState(
+                              () => showAdvanced = !showAdvanced),
+                          child: Row(children: [
+                            Text('更多选项'.tr,
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: bc.primary)),
+                            Icon(
+                                showAdvanced
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                size: 16,
+                                color: bc.primary)
+                          ])),
+                      if (showAdvanced) ...[
+                        const SizedBox(height: 10),
+                        _buildDeleteOption(
+                            value: 'remove',
+                            groupValue: selectedAction,
+                            onChanged: (v) => setDialogState(() {
+                                  selectedAction = v;
+                                  selectedReplacement = null;
+                                }),
+                            title: '从所有条目中移除'.tr,
+                            subtitle: '彻底清除该标签在所有条目中的记录'.tr,
+                            colors: bc),
+                        const SizedBox(height: 4),
+                        _buildDeleteOption(
+                            value: 'replace',
+                            groupValue: selectedAction,
+                            onChanged: (v) => setDialogState(() {
+                                  selectedAction = v;
+                                  selectedReplacement = null;
+                                }),
+                            title: '替换为其他标签'.tr,
+                            subtitle: '选择一个已有标签替代'.tr,
+                            colors: bc),
+                        if (selectedAction == 'replace')
+                          Padding(
+                            padding: const EdgeInsets.only(left: 40, top: 10),
+                            child: otherTags.isNotEmpty
+                                ? Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: otherTags.map((t) {
+                                      final isSelected =
+                                          selectedReplacement == t;
+                                      return GestureDetector(
+                                          onTap: () => setDialogState(() =>
+                                              selectedReplacement =
+                                                  isSelected ? null : t),
+                                          child: Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                  horizontal: 14, vertical: 7),
+                                              decoration: BoxDecoration(
+                                                  color: isSelected
+                                                      ? bc.primary
+                                                      : bc
+                                                          .surfaceContainerHighest,
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                  border: Border.all(
+                                                      color: isSelected
+                                                          ? bc.primary
+                                                          : bc.outlineVariant,
+                                                      width: 0.5)),
+                                              child: Text(t,
+                                                  style: TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight: FontWeight.w500,
+                                                      color: isSelected ? bc.onPrimary : bc.onSurface.withValues(alpha: 0.7)))));
+                                    }).toList())
+                                : Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 8),
+                                    decoration: BoxDecoration(
+                                        color: bc.surfaceContainerHigh,
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
+                                    child: Text('无其他标签可替换'.tr,
+                                        style: TextStyle(
+                                            fontSize: 13,
+                                            color: bc.onSurface
+                                                .withValues(alpha: 0.35)))),
+                          ),
+                      ],
+                    ])),
+              )),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr, style: TextStyle(color: bc.onSurface.withValues(alpha: 0.4)))),
-            ElevatedButton(onPressed: () {
-              if (selectedAction == 'replace' && (selectedReplacement == null || selectedReplacement!.isEmpty)) return;
-              Navigator.pop(ctx, {'action': selectedAction, 'replacement': selectedReplacement});
-            }, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE53935), foregroundColor: Colors.white, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-              child: Text('删除'.tr)),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('取消'.tr,
+                    style:
+                        TextStyle(color: bc.onSurface.withValues(alpha: 0.4)))),
+            ElevatedButton(
+                onPressed: () {
+                  if (selectedAction == 'replace' &&
+                      (selectedReplacement == null ||
+                          selectedReplacement!.isEmpty)) return;
+                  Navigator.pop(ctx, {
+                    'action': selectedAction,
+                    'replacement': selectedReplacement
+                  });
+                },
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFE53935),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8))),
+                child: Text('删除'.tr)),
           ],
         );
       }),
@@ -1762,31 +2732,69 @@ class _TagManagementDialogState extends State<_TagManagementDialog> {
       final replacement = result['replacement'] as String?;
       if (!mounted) return;
       final provider = context.read<AppProvider>();
-      if (action == 'deleteOnly') { await provider.deleteTagOnly(tagId, type); }
-      else { await provider.deleteTag(tagId, type, replacementName: replacement); }
+      if (action == 'deleteOnly') {
+        await provider.deleteTagOnly(tagId, type);
+      } else {
+        await provider.deleteTag(tagId, type, replacementName: replacement);
+      }
       if (!mounted) return;
       ToastUtil.show(context, '删除成功'.tr);
       await _loadTags(type);
     });
   }
 
-  Widget _buildDeleteOption({required String value, required String? groupValue, required ValueChanged<String?> onChanged,
-      required String title, String? subtitle, required ColorScheme colors}) {
+  Widget _buildDeleteOption(
+      {required String value,
+      required String? groupValue,
+      required ValueChanged<String?> onChanged,
+      required String title,
+      String? subtitle,
+      required ColorScheme colors}) {
     final selected = value == groupValue;
     return GestureDetector(
       onTap: () => onChanged(value),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: selected ? colors.surfaceContainerHigh : colors.surface, borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: selected ? colors.primary : colors.outlineVariant, width: selected ? 1 : 0.5)),
+        decoration: BoxDecoration(
+            color: selected ? colors.surfaceContainerHigh : colors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: selected ? colors.primary : colors.outlineVariant,
+                width: selected ? 1 : 0.5)),
         child: Row(children: [
-          Container(width: 18, height: 18, decoration: BoxDecoration(shape: BoxShape.circle,
-            border: Border.all(color: selected ? colors.primary : colors.onSurface.withValues(alpha: 0.25), width: selected ? 5 : 1.5))),
+          Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: selected
+                          ? colors.primary
+                          : colors.onSurface.withValues(alpha: 0.25),
+                      width: selected ? 5 : 1.5))),
           const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(title, style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w500 : FontWeight.normal, color: selected ? colors.onSurface : colors.onSurface.withValues(alpha: 0.6))),
-            if (subtitle != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(subtitle, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.35)))),
-          ])),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight:
+                            selected ? FontWeight.w500 : FontWeight.normal,
+                        color: selected
+                            ? colors.onSurface
+                            : colors.onSurface.withValues(alpha: 0.6))),
+                if (subtitle != null)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(subtitle,
+                          style: TextStyle(
+                              fontSize: 11,
+                              color:
+                                  colors.onSurface.withValues(alpha: 0.35)))),
+              ])),
         ]),
       ),
     );
@@ -1803,13 +2811,15 @@ class _NewTagHighlight extends StatefulWidget {
   State<_NewTagHighlight> createState() => _NewTagHighlightState();
 }
 
-class _NewTagHighlightState extends State<_NewTagHighlight> with SingleTickerProviderStateMixin {
+class _NewTagHighlightState extends State<_NewTagHighlight>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
+    _controller = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1500));
     _controller.forward();
   }
 
@@ -1835,7 +2845,9 @@ class _NewTagHighlightState extends State<_NewTagHighlight> with SingleTickerPro
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
               color: colors.primary.withValues(alpha: 0.12 * opacity),
-              border: Border.all(color: colors.primary.withValues(alpha: 0.3 * opacity), width: 1),
+              border: Border.all(
+                  color: colors.primary.withValues(alpha: 0.3 * opacity),
+                  width: 1),
             ),
             child: widget.child,
           ),
@@ -1901,11 +2913,14 @@ class _BackupChoiceDialogState extends State<_BackupChoiceDialog> {
           color: active ? colors.primary : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
         ),
-        child: Text(label,
+        child: Text(
+          label,
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: active ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.5),
+            color: active
+                ? colors.onPrimary
+                : colors.onSurface.withValues(alpha: 0.5),
           ),
         ),
       ),
@@ -1979,17 +2994,33 @@ class _LocalBackupContentState extends State<_LocalBackupContent> {
         children: [
           Row(children: [
             Container(
-              width: 32, height: 32,
-              decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-              child: Icon(icon, size: 18, color: isDestructive ? Colors.red : colors.onSurface.withValues(alpha: 0.6)),
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8)),
+              child: Icon(icon,
+                  size: 18,
+                  color: isDestructive
+                      ? Colors.red
+                      : colors.onSurface.withValues(alpha: 0.6)),
             ),
             const SizedBox(width: 10),
-            Expanded(child: Column(
+            Expanded(
+                child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface)),
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: colors.onSurface)),
                 const SizedBox(height: 1),
-                Text(description, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.4), height: 1.3)),
+                Text(description,
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurface.withValues(alpha: 0.4),
+                        height: 1.3)),
               ],
             )),
           ]),
@@ -2000,13 +3031,25 @@ class _LocalBackupContentState extends State<_LocalBackupContent> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
-                color: isLoading ? colors.onSurface.withValues(alpha: 0.25) : colors.primary,
+                color: isLoading
+                    ? colors.onSurface.withValues(alpha: 0.25)
+                    : colors.primary,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Center(
                 child: isLoading
-                    ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation(colors.onPrimary)))
-                    : Text(buttonText, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onPrimary)),
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor:
+                                AlwaysStoppedAnimation(colors.onPrimary)))
+                    : Text(buttonText,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: colors.onPrimary)),
               ),
             ),
           ),
@@ -2018,15 +3061,27 @@ class _LocalBackupContentState extends State<_LocalBackupContent> {
   Widget _buildInfoSection(ColorScheme colors) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Container(width: 32, height: 32, decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-              child: Icon(Icons.info_outline, size: 18, color: colors.onSurface.withValues(alpha: 0.6))),
+            Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8)),
+                child: Icon(Icons.info_outline,
+                    size: 18, color: colors.onSurface.withValues(alpha: 0.6))),
             const SizedBox(width: 10),
-            Text('使用说明'.tr, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface)),
+            Text('使用说明'.tr,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: colors.onSurface)),
           ]),
           const SizedBox(height: 12),
           _infoItem(colors, '导出数据会生成一个 .zip 文件，包含所有数据和图片'.tr),
@@ -2045,9 +3100,17 @@ class _LocalBackupContentState extends State<_LocalBackupContent> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(padding: const EdgeInsets.only(top: 8), child: Icon(Icons.circle, size: 4, color: colors.onSurface.withValues(alpha: 0.25))),
+        Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Icon(Icons.circle,
+                size: 4, color: colors.onSurface.withValues(alpha: 0.25))),
         const SizedBox(width: 8),
-        Expanded(child: Text(text, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.5), height: 1.5))),
+        Expanded(
+            child: Text(text,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.5),
+                    height: 1.5))),
       ],
     );
   }
@@ -2055,12 +3118,6 @@ class _LocalBackupContentState extends State<_LocalBackupContent> {
   Future<void> _exportData() async {
     final includeSensitive = await ExportOptionsDialog.show(context);
     if (includeSensitive == null) return;
-    // 未授权时先说明用途，用户确认后才跳系统设置页
-    if (!await BackupService.instance.hasStoragePermission()) {
-      if (!mounted) return;
-      final confirmed = await StoragePermissionDialog.show(context);
-      if (confirmed != true) return;
-    }
     setState(() => _isExporting = true);
     try {
       final result = await BackupService.instance
@@ -2069,12 +3126,12 @@ class _LocalBackupContentState extends State<_LocalBackupContent> {
       if (result.cancelled) {
         ToastUtil.show(context, '已取消导出'.tr);
       } else if (result.success) {
-        ToastUtil.show(context,'导出成功'.tr);
+        ToastUtil.show(context, '导出成功'.tr);
       } else {
-        ToastUtil.show(context,result.errorMessage ?? '导出失败'.tr);
+        ToastUtil.show(context, result.errorMessage ?? '导出失败'.tr);
       }
     } catch (e) {
-      if (mounted) ToastUtil.show(context,'导出失败: {e}'.trf({'e': e}));
+      if (mounted) ToastUtil.show(context, '导出失败: {e}'.trf({'e': e}));
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
@@ -2086,23 +3143,49 @@ class _LocalBackupContentState extends State<_LocalBackupContent> {
       builder: (ctx) {
         final colors = Theme.of(ctx).colorScheme;
         return AlertDialog(
-          backgroundColor: colors.surface, elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          backgroundColor: colors.surface,
+          elevation: 0,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           title: Row(children: [
-            Container(width: 40, height: 40, decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)),
-              child: const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 22)),
+            Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10)),
+                child: const Icon(Icons.warning_amber_rounded,
+                    color: Colors.red, size: 22)),
             const SizedBox(width: 12),
-            Text('确认导入'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+            Text('确认导入'.tr,
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
           ]),
-          content: Padding(padding: const EdgeInsets.only(top: 16),
-            child: Text('导入数据将覆盖当前所有数据，此操作不可恢复。'.tr,
-              style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.6))),
+          content: Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text('导入数据将覆盖当前所有数据，此操作不可恢复。'.tr,
+                  style: TextStyle(
+                      fontSize: 14,
+                      color: colors.onSurface.withValues(alpha: 0.6),
+                      height: 1.6))),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6)))),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(backgroundColor: colors.error, foregroundColor: colors.onError, elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-              child: Text('确认导入'.tr, style: const TextStyle(fontWeight: FontWeight.w600))),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text('取消'.tr,
+                    style: TextStyle(
+                        color: colors.onSurface.withValues(alpha: 0.6)))),
+            ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.error,
+                    foregroundColor: colors.onError,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8))),
+                child: Text('确认导入'.tr,
+                    style: const TextStyle(fontWeight: FontWeight.w600))),
           ],
         );
       },
@@ -2114,7 +3197,7 @@ class _LocalBackupContentState extends State<_LocalBackupContent> {
       final result = await BackupService.instance.importData();
       if (!mounted) return;
       if (result.cancelled) {
-        ToastUtil.show(context,'已取消导入'.tr);
+        ToastUtil.show(context, '已取消导入'.tr);
       } else if (result.success) {
         await context.read<AppProvider>().loadMovies();
         if (!mounted) return;
@@ -2128,12 +3211,12 @@ class _LocalBackupContentState extends State<_LocalBackupContent> {
         if (!mounted) return;
         await context.read<AppProvider>().loadPeople();
         if (!mounted) return;
-        ToastUtil.show(context,'导入成功'.tr);
+        ToastUtil.show(context, '导入成功'.tr);
       } else {
-        ToastUtil.show(context,result.errorMessage ?? '导入失败'.tr);
+        ToastUtil.show(context, result.errorMessage ?? '导入失败'.tr);
       }
     } catch (e) {
-      if (mounted) ToastUtil.show(context,'导入失败: {e}'.trf({'e': e}));
+      if (mounted) ToastUtil.show(context, '导入失败: {e}'.trf({'e': e}));
     } finally {
       if (mounted) setState(() => _isImporting = false);
     }
@@ -2169,7 +3252,9 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((prefs) {
-      if (mounted) setState(() => _backupMode = prefs.getString('webdav_backup_mode') ?? 'full');
+      if (mounted)
+        setState(() =>
+            _backupMode = prefs.getString('webdav_backup_mode') ?? 'full');
     });
     _loadConfig();
   }
@@ -2215,25 +3300,36 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
     final password = _passwordController.text;
     final path = _pathController.text.trim();
 
-    if (url.isEmpty) { ToastUtil.show(context,'请输入服务器地址'.tr); return; }
-    if (username.isEmpty) { ToastUtil.show(context,'请输入用户名'.tr); return; }
-    if (password.isEmpty) { ToastUtil.show(context,'请输入密码'.tr); return; }
+    if (url.isEmpty) {
+      ToastUtil.show(context, '请输入服务器地址'.tr);
+      return;
+    }
+    if (username.isEmpty) {
+      ToastUtil.show(context, '请输入用户名'.tr);
+      return;
+    }
+    if (password.isEmpty) {
+      ToastUtil.show(context, '请输入密码'.tr);
+      return;
+    }
 
     setState(() => _isLoading = true);
     try {
-      final result = await WebDAVService.instance.testConnection(url: url, username: username, password: password, path: path);
+      final result = await WebDAVService.instance.testConnection(
+          url: url, username: username, password: password, path: path);
       if (!mounted) return;
       if (result['success'] == true) {
-        await WebDAVService.instance.saveConfig(url: url, username: username, password: password, path: path);
+        await WebDAVService.instance.saveConfig(
+            url: url, username: username, password: password, path: path);
         if (!mounted) return;
         setState(() => _isConfigured = true);
         _loadRemoteInfo();
-        ToastUtil.show(context,result['message'] ?? '连接成功，配置已保存'.tr);
+        ToastUtil.show(context, result['message'] ?? '连接成功，配置已保存'.tr);
       } else {
-        ToastUtil.show(context,result['message'] ?? '连接失败，请检查配置'.tr);
+        ToastUtil.show(context, result['message'] ?? '连接失败，请检查配置'.tr);
       }
     } catch (e) {
-      if (mounted) ToastUtil.show(context,'连接失败: {e}'.trf({'e': e}));
+      if (mounted) ToastUtil.show(context, '连接失败: {e}'.trf({'e': e}));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -2262,7 +3358,7 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
           }
           if (mounted) ToastUtil.show(context, '同步成功'.tr);
         } else {
-          if (mounted) ToastUtil.show(context,incResult.message);
+          if (mounted) ToastUtil.show(context, incResult.message);
         }
         return;
       }
@@ -2273,7 +3369,13 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
         await Future.delayed(Duration.zero);
         final exportResult = await WebDAVService.instance.exportLocalData();
         if (!exportResult.success || exportResult.zipPath == null) {
-          if (mounted) { setState(() { _isLoading = false; _syncStep = ''; }); ToastUtil.show(context,exportResult.errorMessage ?? '创建备份失败'.tr); }
+          if (mounted) {
+            setState(() {
+              _isLoading = false;
+              _syncStep = '';
+            });
+            ToastUtil.show(context, exportResult.errorMessage ?? '创建备份失败'.tr);
+          }
           return;
         }
         if (!mounted) return;
@@ -2283,7 +3385,8 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
       } else {
         setState(() => _syncStep = '正在从云端下载...'.tr);
         await Future.delayed(Duration.zero);
-        result = await WebDAVService.instance.syncData(direction: SyncDirection.download);
+        result = await WebDAVService.instance
+            .syncData(direction: SyncDirection.download);
       }
 
       if (!mounted) return;
@@ -2299,14 +3402,18 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
           await provider.loadPeople();
         }
         if (!mounted) return;
-        ToastUtil.show(context,'同步成功'.tr);
+        ToastUtil.show(context, '同步成功'.tr);
       } else {
-        ToastUtil.show(context,result.message);
+        ToastUtil.show(context, result.message);
       }
     } catch (e) {
-      if (mounted) ToastUtil.show(context,'同步失败: {e}'.trf({'e': e}));
+      if (mounted) ToastUtil.show(context, '同步失败: {e}'.trf({'e': e}));
     } finally {
-      if (mounted) setState(() { _isLoading = false; _syncStep = ''; });
+      if (mounted)
+        setState(() {
+          _isLoading = false;
+          _syncStep = '';
+        });
     }
   }
 
@@ -2317,21 +3424,42 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
       builder: (ctx) {
         final colors = Theme.of(ctx).colorScheme;
         return AlertDialog(
-          backgroundColor: colors.surface, elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          title: Text(_backupMode == 'inc'
-              ? '确认同步'.tr
-              : (isUpload ? '确认上传' : '确认下载').tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-          content: Text(_backupMode == 'inc'
-              ? '推送本地变更到云端，并拉取云端变更与本地合并（同一条记录以最后修改为准），点击确定继续'.tr
-              : (isUpload ? '该操作会覆盖远程数据，请谨慎操作' : '该操作会拉取远程数据覆盖本地数据，请谨慎操作').tr,
-            style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.6)),
+          backgroundColor: colors.surface,
+          elevation: 0,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: Text(
+              _backupMode == 'inc'
+                  ? '确认同步'.tr
+                  : (isUpload ? '确认上传' : '确认下载').tr,
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
+          content: Text(
+              _backupMode == 'inc'
+                  ? '推送本地变更到云端，并拉取云端变更与本地合并（同一条记录以最后修改为准），点击确定继续'.tr
+                  : (isUpload ? '该操作会覆盖远程数据，请谨慎操作' : '该操作会拉取远程数据覆盖本地数据，请谨慎操作')
+                      .tr,
+              style: TextStyle(
+                  fontSize: 14,
+                  color: colors.onSurface.withValues(alpha: 0.6),
+                  height: 1.6)),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6)))),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary, elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-              child: Text('确定'.tr)),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text('取消'.tr,
+                    style: TextStyle(
+                        color: colors.onSurface.withValues(alpha: 0.6)))),
+            ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8))),
+                child: Text('确定'.tr)),
           ],
         );
       },
@@ -2345,22 +3473,49 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
       builder: (ctx) {
         final colors = Theme.of(ctx).colorScheme;
         return AlertDialog(
-          backgroundColor: colors.surface, elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          backgroundColor: colors.surface,
+          elevation: 0,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           title: Row(children: [
-            Container(width: 40, height: 40, decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)),
-              child: const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 22)),
+            Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10)),
+                child: const Icon(Icons.warning_amber_rounded,
+                    color: Colors.red, size: 22)),
             const SizedBox(width: 12),
-            Text('清除配置'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+            Text('清除配置'.tr,
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
           ]),
-          content: Padding(padding: const EdgeInsets.only(top: 16),
-            child: Text('确定要清除 WebDAV 配置吗？'.tr, style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.6))),
+          content: Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text('确定要清除 WebDAV 配置吗？'.tr,
+                  style: TextStyle(
+                      fontSize: 14,
+                      color: colors.onSurface.withValues(alpha: 0.6),
+                      height: 1.6))),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6)))),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(backgroundColor: colors.error, foregroundColor: colors.onError, elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-              child: Text('清除'.tr, style: const TextStyle(fontWeight: FontWeight.w600))),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text('取消'.tr,
+                    style: TextStyle(
+                        color: colors.onSurface.withValues(alpha: 0.6)))),
+            ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.error,
+                    foregroundColor: colors.onError,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8))),
+                child: Text('清除'.tr,
+                    style: const TextStyle(fontWeight: FontWeight.w600))),
           ],
         );
       },
@@ -2375,7 +3530,7 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
         _pathController.text = '/mooknote';
         _isConfigured = false;
       });
-      ToastUtil.show(context,'配置已清除'.tr);
+      ToastUtil.show(context, '配置已清除'.tr);
     }
   }
 
@@ -2392,27 +3547,51 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
         ],
         _buildSectionLabel(colors, '服务器配置'.tr),
         const SizedBox(height: 10),
-        _buildInput(colors: colors, controller: _urlController, hint: '服务器地址，如 https://dav.example.com'.tr, icon: Icons.link),
+        _buildInput(
+            colors: colors,
+            controller: _urlController,
+            hint: '服务器地址，如 https://dav.example.com'.tr,
+            icon: Icons.link),
         const SizedBox(height: 8),
-        _buildInput(colors: colors, controller: _usernameController, hint: '用户名'.tr, icon: Icons.person_outline),
+        _buildInput(
+            colors: colors,
+            controller: _usernameController,
+            hint: '用户名'.tr,
+            icon: Icons.person_outline),
         const SizedBox(height: 8),
-        _buildInput(colors: colors, controller: _passwordController, hint: '密码'.tr, icon: Icons.lock_outline,
+        _buildInput(
+          colors: colors,
+          controller: _passwordController,
+          hint: '密码'.tr,
+          icon: Icons.lock_outline,
           obscure: _obscurePassword,
           suffix: GestureDetector(
             onTap: () => setState(() => _obscurePassword = !_obscurePassword),
-            child: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, size: 20, color: colors.onSurface.withValues(alpha: 0.3)),
+            child: Icon(
+                _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                size: 20,
+                color: colors.onSurface.withValues(alpha: 0.3)),
           ),
         ),
         const SizedBox(height: 8),
-        _buildInput(colors: colors, controller: _pathController, hint: '同步路径，如 /mooknote'.tr, icon: Icons.folder_outlined),
+        _buildInput(
+            colors: colors,
+            controller: _pathController,
+            hint: '同步路径，如 /mooknote'.tr,
+            icon: Icons.folder_outlined),
         const SizedBox(height: 14),
         _buildBtn(colors, '测试并保存'.tr, onTap: _isLoading ? null : _saveConfig),
         if (_isConfigured) ...[
           const SizedBox(height: 8),
-          Center(child: GestureDetector(
+          Center(
+              child: GestureDetector(
             onTap: _isLoading ? null : _clearConfig,
-            child: Padding(padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text('清除配置'.tr, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35)))),
+            child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text('清除配置'.tr,
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: colors.onSurface.withValues(alpha: 0.35)))),
           )),
         ],
         const SizedBox(height: 20),
@@ -2425,36 +3604,72 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8)),
       child: Row(children: [
-        Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFF4CAF50), shape: BoxShape.circle)),
+        Container(
+            width: 6,
+            height: 6,
+            decoration: const BoxDecoration(
+                color: Color(0xFF4CAF50), shape: BoxShape.circle)),
         const SizedBox(width: 10),
-        Expanded(child: Text(_urlController.text, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.6)), maxLines: 1, overflow: TextOverflow.ellipsis)),
-        Text('已连接'.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
+        Expanded(
+            child: Text(_urlController.text,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.6)),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis)),
+        Text('已连接'.tr,
+            style: TextStyle(
+                fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
       ]),
     );
   }
 
   Widget _buildSectionLabel(ColorScheme colors, String text) {
-    return Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.4), letterSpacing: 0.5));
+    return Text(text,
+        style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: colors.onSurface.withValues(alpha: 0.4),
+            letterSpacing: 0.5));
   }
 
-  Widget _buildInput({required ColorScheme colors, required TextEditingController controller, required String hint, required IconData icon, bool obscure = false, Widget? suffix}) {
+  Widget _buildInput(
+      {required ColorScheme colors,
+      required TextEditingController controller,
+      required String hint,
+      required IconData icon,
+      bool obscure = false,
+      Widget? suffix}) {
     return TextField(
       controller: controller,
       obscureText: obscure,
       style: TextStyle(fontSize: 14, color: colors.onSurface),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.3)),
-        prefixIcon: Padding(padding: const EdgeInsets.only(left: 4, right: 8), child: Icon(icon, size: 20, color: colors.onSurface.withValues(alpha: 0.3))),
+        hintStyle: TextStyle(
+            fontSize: 14, color: colors.onSurface.withValues(alpha: 0.3)),
+        prefixIcon: Padding(
+            padding: const EdgeInsets.only(left: 4, right: 8),
+            child: Icon(icon,
+                size: 20, color: colors.onSurface.withValues(alpha: 0.3))),
         prefixIconConstraints: const BoxConstraints(minWidth: 44),
-        suffixIcon: suffix != null ? Padding(padding: const EdgeInsets.only(right: 8), child: suffix) : null,
+        suffixIcon: suffix != null
+            ? Padding(padding: const EdgeInsets.only(right: 8), child: suffix)
+            : null,
         filled: true,
         fillColor: colors.surfaceContainerHigh,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: colors.primary, width: 1)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: colors.primary, width: 1)),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       ),
     );
   }
@@ -2466,8 +3681,17 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(color: disabled ? colors.onSurface.withValues(alpha: 0.15) : colors.primary, borderRadius: BorderRadius.circular(8)),
-        child: Center(child: Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: colors.onPrimary))),
+        decoration: BoxDecoration(
+            color: disabled
+                ? colors.onSurface.withValues(alpha: 0.15)
+                : colors.primary,
+            borderRadius: BorderRadius.circular(8)),
+        child: Center(
+            child: Text(text,
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: colors.onPrimary))),
       ),
     );
   }
@@ -2479,7 +3703,8 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
       timeText = '加载中...'.tr;
     } else if (_remoteModifiedTime != null) {
       final dt = _remoteModifiedTime!;
-      timeText = '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+      timeText =
+          '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
       if (_remoteFileSize != null) sizeText = _formatFileSize(_remoteFileSize!);
     } else {
       timeText = '暂无备份文件'.tr;
@@ -2487,58 +3712,116 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
 
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5), width: 0.5)),
+      decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.5), width: 0.5)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
             Icon(Icons.cloud_outlined, size: 18, color: colors.primary),
             const SizedBox(width: 8),
-            Text('云端备份'.tr, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface)),
+            Text('云端备份'.tr,
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
             const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: colors.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(6)),
-              child: Text(_backupMode == 'inc' ? '增量备份'.tr : '全量备份'.tr, style: TextStyle(fontSize: 11, color: colors.primary)),
+              decoration: BoxDecoration(
+                  color: colors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(6)),
+              child: Text(_backupMode == 'inc' ? '增量备份'.tr : '全量备份'.tr,
+                  style: TextStyle(fontSize: 11, color: colors.primary)),
             ),
             const Spacer(),
             if (_isLoadingRemoteInfo)
-              SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary))
+              SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: colors.primary))
             else
-              GestureDetector(onTap: _loadRemoteInfo, child: Icon(Icons.refresh, size: 18, color: colors.onSurface.withValues(alpha: 0.4))),
+              GestureDetector(
+                  onTap: _loadRemoteInfo,
+                  child: Icon(Icons.refresh,
+                      size: 18,
+                      color: colors.onSurface.withValues(alpha: 0.4))),
           ]),
           if (_backupMode == 'full') ...[
             const SizedBox(height: 10),
             Row(children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('上传时间'.tr, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.4))),
-                const SizedBox(height: 3),
-                Text(timeText, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface)),
-              ])),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text('上传时间'.tr,
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: colors.onSurface.withValues(alpha: 0.4))),
+                    const SizedBox(height: 3),
+                    Text(timeText,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: colors.onSurface)),
+                  ])),
               if (sizeText.isNotEmpty)
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('文件大小'.tr, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.4))),
-                  const SizedBox(height: 3),
-                  Text(sizeText, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface)),
-                ])),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text('文件大小'.tr,
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: colors.onSurface.withValues(alpha: 0.4))),
+                      const SizedBox(height: 3),
+                      Text(sizeText,
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: colors.onSurface)),
+                    ])),
             ]),
             const SizedBox(height: 14),
             const Divider(height: 0.5, color: Color(0xFFE0E0E0)),
           ],
           const SizedBox(height: 10),
           if (_isLoading) ...[
-            SizedBox(width: double.infinity, child: LinearProgressIndicator(backgroundColor: colors.surfaceContainerHighest, color: colors.primary, minHeight: 3, borderRadius: BorderRadius.circular(1.5))),
+            SizedBox(
+                width: double.infinity,
+                child: LinearProgressIndicator(
+                    backgroundColor: colors.surfaceContainerHighest,
+                    color: colors.primary,
+                    minHeight: 3,
+                    borderRadius: BorderRadius.circular(1.5))),
             const SizedBox(height: 8),
-            Text(_syncStep, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.6))),
+            Text(_syncStep,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.6))),
           ] else ...[
             if (_backupMode == 'inc')
-              _buildBtn(colors, '立即同步'.tr, onTap: _isLoading ? null : () => _confirmSync(SyncDirection.upload))
+              _buildBtn(colors, '立即同步'.tr,
+                  onTap: _isLoading
+                      ? null
+                      : () => _confirmSync(SyncDirection.upload))
             else
               Row(children: [
-                Expanded(child: _buildBtn(colors, '上传'.tr, onTap: _isLoading ? null : () => _confirmSync(SyncDirection.upload))),
+                Expanded(
+                    child: _buildBtn(colors, '上传'.tr,
+                        onTap: _isLoading
+                            ? null
+                            : () => _confirmSync(SyncDirection.upload))),
                 const SizedBox(width: 12),
-                Expanded(child: _buildBtn(colors, '下载'.tr, onTap: _isLoading ? null : () => _confirmSync(SyncDirection.download))),
+                Expanded(
+                    child: _buildBtn(colors, '下载'.tr,
+                        onTap: _isLoading
+                            ? null
+                            : () => _confirmSync(SyncDirection.download))),
               ]),
           ],
         ],
@@ -2549,18 +3832,26 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
   String _formatFileSize(int bytes) {
     if (bytes < 1024) return '${bytes}B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)}KB';
-    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB';
+    if (bytes < 1024 * 1024 * 1024)
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB';
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)}GB';
   }
 
   Widget _buildTips(ColorScheme colors) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(10)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('支持的服务'.tr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.4), letterSpacing: 0.5)),
+          Text('支持的服务'.tr,
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface.withValues(alpha: 0.4),
+                  letterSpacing: 0.5)),
           const SizedBox(height: 10),
           _tip(colors, '坚果云、Nextcloud、AList 等 WebDAV 服务'.tr),
           _tip(colors, '服务器地址需包含 https://'.tr),
@@ -2576,9 +3867,17 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(padding: const EdgeInsets.only(top: 8), child: Icon(Icons.circle, size: 4, color: colors.onSurface.withValues(alpha: 0.25))),
+          Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Icon(Icons.circle,
+                  size: 4, color: colors.onSurface.withValues(alpha: 0.25))),
           const SizedBox(width: 8),
-          Expanded(child: Text(text, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.5), height: 1.5))),
+          Expanded(
+              child: Text(text,
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: colors.onSurface.withValues(alpha: 0.5),
+                      height: 1.5))),
         ],
       ),
     );
@@ -2587,7 +3886,16 @@ class _WebDAVBackupContentState extends State<_WebDAVBackupContent> {
 
 // ─── 回收站弹窗 ──────────────────────────────────────────
 
-enum _BinItemType { movie, book, note, game, movieReview, bookReview, bookExcerpt, gameReview }
+enum _BinItemType {
+  movie,
+  book,
+  note,
+  game,
+  movieReview,
+  bookReview,
+  bookExcerpt,
+  gameReview
+}
 
 class _BinItem {
   final _BinItemType type;
@@ -2598,60 +3906,101 @@ class _BinItem {
   final String typeLabel;
 
   _BinItem.movie(Movie m)
-      : type = _BinItemType.movie, id = m.id, title = m.title,
-        subtitle = '删除于 {y}.{m}.{d}'.trf({'y': m.updatedAt.year,
-            'm': m.updatedAt.month.toString().padLeft(2, '0'),
-            'd': m.updatedAt.day.toString().padLeft(2, '0')}),
-        icon = Icons.movie_outlined, typeLabel = '影视';
+      : type = _BinItemType.movie,
+        id = m.id,
+        title = m.title,
+        subtitle = '删除于 {y}.{m}.{d}'.trf({
+          'y': m.updatedAt.year,
+          'm': m.updatedAt.month.toString().padLeft(2, '0'),
+          'd': m.updatedAt.day.toString().padLeft(2, '0')
+        }),
+        icon = Icons.movie_outlined,
+        typeLabel = '影视';
 
   _BinItem.book(Book b)
-      : type = _BinItemType.book, id = b.id, title = b.title,
-        subtitle = '删除于 {y}.{m}.{d}'.trf({'y': b.updatedAt.year,
-            'm': b.updatedAt.month.toString().padLeft(2, '0'),
-            'd': b.updatedAt.day.toString().padLeft(2, '0')}),
-        icon = Icons.menu_book_outlined, typeLabel = '书籍';
+      : type = _BinItemType.book,
+        id = b.id,
+        title = b.title,
+        subtitle = '删除于 {y}.{m}.{d}'.trf({
+          'y': b.updatedAt.year,
+          'm': b.updatedAt.month.toString().padLeft(2, '0'),
+          'd': b.updatedAt.day.toString().padLeft(2, '0')
+        }),
+        icon = Icons.menu_book_outlined,
+        typeLabel = '书籍';
 
   _BinItem.note(Note n)
-      : type = _BinItemType.note, id = n.id, title = n.title.isNotEmpty ? n.title : n.summary,
-        subtitle = '删除于 {y}.{m}.{d}'.trf({'y': n.updatedAt.year,
-            'm': n.updatedAt.month.toString().padLeft(2, '0'),
-            'd': n.updatedAt.day.toString().padLeft(2, '0')}),
-        icon = Icons.description_outlined, typeLabel = '笔记';
+      : type = _BinItemType.note,
+        id = n.id,
+        title = n.title.isNotEmpty ? n.title : n.summary,
+        subtitle = '删除于 {y}.{m}.{d}'.trf({
+          'y': n.updatedAt.year,
+          'm': n.updatedAt.month.toString().padLeft(2, '0'),
+          'd': n.updatedAt.day.toString().padLeft(2, '0')
+        }),
+        icon = Icons.description_outlined,
+        typeLabel = '笔记';
 
   _BinItem.game(Game g)
-      : type = _BinItemType.game, id = g.id, title = g.title,
-        subtitle = '删除于 {y}.{m}.{d}'.trf({'y': g.updatedAt.year,
-            'm': g.updatedAt.month.toString().padLeft(2, '0'),
-            'd': g.updatedAt.day.toString().padLeft(2, '0')}),
-        icon = Icons.sports_esports_outlined, typeLabel = '游戏';
+      : type = _BinItemType.game,
+        id = g.id,
+        title = g.title,
+        subtitle = '删除于 {y}.{m}.{d}'.trf({
+          'y': g.updatedAt.year,
+          'm': g.updatedAt.month.toString().padLeft(2, '0'),
+          'd': g.updatedAt.day.toString().padLeft(2, '0')
+        }),
+        icon = Icons.sports_esports_outlined,
+        typeLabel = '游戏';
 
   _BinItem.movieReview(MovieReview r)
-      : type = _BinItemType.movieReview, id = r.id, title = r.content.isNotEmpty ? markdownToPlainText(r.content) : '影评'.tr,
-        subtitle = '删除于 {y}.{m}.{d}'.trf({'y': r.updatedAt.year,
-            'm': r.updatedAt.month.toString().padLeft(2, '0'),
-            'd': r.updatedAt.day.toString().padLeft(2, '0')}),
-        icon = Icons.rate_review_outlined, typeLabel = '影评';
+      : type = _BinItemType.movieReview,
+        id = r.id,
+        title = r.content.isNotEmpty ? markdownToPlainText(r.content) : '影评'.tr,
+        subtitle = '删除于 {y}.{m}.{d}'.trf({
+          'y': r.updatedAt.year,
+          'm': r.updatedAt.month.toString().padLeft(2, '0'),
+          'd': r.updatedAt.day.toString().padLeft(2, '0')
+        }),
+        icon = Icons.rate_review_outlined,
+        typeLabel = '影评';
 
   _BinItem.bookReview(BookReview r)
-      : type = _BinItemType.bookReview, id = r.id, title = r.content.isNotEmpty ? markdownToPlainText(r.content) : '书评'.tr,
-        subtitle = '删除于 {y}.{m}.{d}'.trf({'y': r.updatedAt.year,
-            'm': r.updatedAt.month.toString().padLeft(2, '0'),
-            'd': r.updatedAt.day.toString().padLeft(2, '0')}),
-        icon = Icons.rate_review_outlined, typeLabel = '书评';
+      : type = _BinItemType.bookReview,
+        id = r.id,
+        title = r.content.isNotEmpty ? markdownToPlainText(r.content) : '书评'.tr,
+        subtitle = '删除于 {y}.{m}.{d}'.trf({
+          'y': r.updatedAt.year,
+          'm': r.updatedAt.month.toString().padLeft(2, '0'),
+          'd': r.updatedAt.day.toString().padLeft(2, '0')
+        }),
+        icon = Icons.rate_review_outlined,
+        typeLabel = '书评';
 
   _BinItem.bookExcerpt(BookExcerpt e)
-      : type = _BinItemType.bookExcerpt, id = e.id, title = e.content.isNotEmpty ? e.content : '摘抄'.tr,
-        subtitle = '删除于 {y}.{m}.{d}'.trf({'y': e.updatedAt.year,
-            'm': e.updatedAt.month.toString().padLeft(2, '0'),
-            'd': e.updatedAt.day.toString().padLeft(2, '0')}),
-        icon = Icons.format_quote_outlined, typeLabel = '书摘';
+      : type = _BinItemType.bookExcerpt,
+        id = e.id,
+        title = e.content.isNotEmpty ? e.content : '摘抄'.tr,
+        subtitle = '删除于 {y}.{m}.{d}'.trf({
+          'y': e.updatedAt.year,
+          'm': e.updatedAt.month.toString().padLeft(2, '0'),
+          'd': e.updatedAt.day.toString().padLeft(2, '0')
+        }),
+        icon = Icons.format_quote_outlined,
+        typeLabel = '书摘';
 
   _BinItem.gameReview(GameReview r)
-      : type = _BinItemType.gameReview, id = r.id, title = r.content.isNotEmpty ? markdownToPlainText(r.content) : '游戏评价'.tr,
-        subtitle = '删除于 {y}.{m}.{d}'.trf({'y': r.updatedAt.year,
-            'm': r.updatedAt.month.toString().padLeft(2, '0'),
-            'd': r.updatedAt.day.toString().padLeft(2, '0')}),
-        icon = Icons.rate_review_outlined, typeLabel = '游戏评价';
+      : type = _BinItemType.gameReview,
+        id = r.id,
+        title =
+            r.content.isNotEmpty ? markdownToPlainText(r.content) : '游戏评价'.tr,
+        subtitle = '删除于 {y}.{m}.{d}'.trf({
+          'y': r.updatedAt.year,
+          'm': r.updatedAt.month.toString().padLeft(2, '0'),
+          'd': r.updatedAt.day.toString().padLeft(2, '0')
+        }),
+        icon = Icons.rate_review_outlined,
+        typeLabel = '游戏评价';
 }
 
 class _RecycleBinDialog extends StatefulWidget {
@@ -2666,8 +4015,9 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
   _BinItemType? _filterType;
   bool _isLoading = true;
 
-  List<_BinItem> get _filteredItems =>
-      _filterType == null ? _allItems : _allItems.where((i) => i.type == _filterType).toList();
+  List<_BinItem> get _filteredItems => _filterType == null
+      ? _allItems
+      : _allItems.where((i) => i.type == _filterType).toList();
 
   @override
   void initState() {
@@ -2729,7 +4079,9 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
         width: 420,
         height: 620,
         child: _isLoading
-            ? Center(child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary))
+            ? Center(
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: colors.primary))
             : Column(children: [
                 if (_allItems.isNotEmpty) _buildFilterRow(colors),
                 Expanded(
@@ -2738,7 +4090,8 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
                       : ListView.builder(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           itemCount: _filteredItems.length,
-                          itemBuilder: (_, i) => _buildItem(_filteredItems[i], colors),
+                          itemBuilder: (_, i) =>
+                              _buildItem(_filteredItems[i], colors),
                         ),
                 ),
               ]),
@@ -2765,7 +4118,9 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
 
   Widget _filterChip(String label, _BinItemType? type, ColorScheme colors) {
     final active = _filterType == type;
-    final count = type == null ? _allItems.length : _allItems.where((i) => i.type == type).length;
+    final count = type == null
+        ? _allItems.length
+        : _allItems.where((i) => i.type == type).length;
     return GestureDetector(
       onTap: () => setState(() => _filterType = type),
       child: Container(
@@ -2775,8 +4130,12 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
           borderRadius: BorderRadius.circular(14),
         ),
         child: Text('${label.tr} · $count',
-          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500,
-            color: active ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.5))),
+            style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: active
+                    ? colors.onPrimary
+                    : colors.onSurface.withValues(alpha: 0.5))),
       ),
     );
   }
@@ -2793,33 +4152,58 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(children: [
           Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: colors.outlineVariant, width: 0.5)),
-            child: Icon(item.icon, size: 16, color: colors.onSurface.withValues(alpha: 0.5)),
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: colors.outlineVariant, width: 0.5)),
+            child: Icon(item.icon,
+                size: 16, color: colors.onSurface.withValues(alpha: 0.5)),
           ),
           const SizedBox(width: 10),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              Expanded(child: Text(item.title,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface, height: 1.3),
-                maxLines: 1, overflow: TextOverflow.ellipsis)),
-              const SizedBox(width: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(3),
-                  border: Border.all(color: colors.outlineVariant, width: 0.5)),
-                child: Text(item.typeLabel.tr,
-                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.4))),
-              ),
-            ]),
-            const SizedBox(height: 2),
-            Text(item.subtitle, style: TextStyle(fontSize: 10, color: colors.onSurface.withValues(alpha: 0.35))),
-          ])),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                Row(children: [
+                  Expanded(
+                      child: Text(item.title,
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: colors.onSurface,
+                              height: 1.3),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis)),
+                  const SizedBox(width: 4),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(3),
+                        border: Border.all(
+                            color: colors.outlineVariant, width: 0.5)),
+                    child: Text(item.typeLabel.tr,
+                        style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface.withValues(alpha: 0.4))),
+                  ),
+                ]),
+                const SizedBox(height: 2),
+                Text(item.subtitle,
+                    style: TextStyle(
+                        fontSize: 10,
+                        color: colors.onSurface.withValues(alpha: 0.35))),
+              ])),
           const SizedBox(width: 6),
           _actionBtn(Icons.restore, colors.primary, () => _restore(item)),
           const SizedBox(width: 4),
-          _actionBtn(Icons.delete_outline, colors.error, () => _permanentDelete(item)),
+          _actionBtn(
+              Icons.delete_outline, colors.error, () => _permanentDelete(item)),
         ]),
       ),
     );
@@ -2830,34 +4214,48 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 28, height: 28,
-        decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: colors.outlineVariant, width: 0.5)),
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: colors.outlineVariant, width: 0.5)),
         child: Icon(icon, size: 14, color: color),
       ),
     );
   }
 
   Widget _buildEmptyState(ColorScheme colors) {
-    return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      Icon(Icons.delete_outline, size: 40, color: colors.onSurface.withValues(alpha: 0.15)),
+    return Center(
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      Icon(Icons.delete_outline,
+          size: 40, color: colors.onSurface.withValues(alpha: 0.15)),
       const SizedBox(height: 12),
       Text((_filterType == null ? '回收站是空的' : '没有删除的项目').tr,
-        style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35))),
+          style: TextStyle(
+              fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35))),
     ]));
   }
 
   Future<void> _restore(_BinItem item) async {
     final provider = context.read<AppProvider>();
     switch (item.type) {
-      case _BinItemType.movie: await provider.restoreMovie(item.id);
-      case _BinItemType.book: await provider.restoreBook(item.id);
-      case _BinItemType.note: await provider.restoreNote(item.id);
-      case _BinItemType.game: await provider.restoreGame(item.id);
-      case _BinItemType.movieReview: await provider.restoreMovieReview(item.id);
-      case _BinItemType.bookReview: await provider.restoreBookReview(item.id);
-      case _BinItemType.bookExcerpt: await provider.restoreBookExcerpt(item.id);
-      case _BinItemType.gameReview: await provider.restoreGameReview(item.id);
+      case _BinItemType.movie:
+        await provider.restoreMovie(item.id);
+      case _BinItemType.book:
+        await provider.restoreBook(item.id);
+      case _BinItemType.note:
+        await provider.restoreNote(item.id);
+      case _BinItemType.game:
+        await provider.restoreGame(item.id);
+      case _BinItemType.movieReview:
+        await provider.restoreMovieReview(item.id);
+      case _BinItemType.bookReview:
+        await provider.restoreBookReview(item.id);
+      case _BinItemType.bookExcerpt:
+        await provider.restoreBookExcerpt(item.id);
+      case _BinItemType.gameReview:
+        await provider.restoreGameReview(item.id);
     }
     if (mounted) {
       ToastUtil.show(context, '{label}已恢复'.trf({'label': item.typeLabel}));
@@ -2870,33 +4268,54 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
     final confirmed = await appDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface, elevation: 0,
+        backgroundColor: colors.surface,
+        elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('确认删除'.tr, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        title: Text('确认删除'.tr,
+            style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
         content: Text('确定要彻底删除吗？此操作不可恢复。'.tr,
-          style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6))),
+            style: TextStyle(
+                fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6))),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false),
-            style: TextButton.styleFrom(foregroundColor: colors.onSurface.withValues(alpha: 0.6)),
-            child: Text('取消'.tr)),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: colors.error, foregroundColor: colors.onError, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-            child: Text('删除'.tr)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              style: TextButton.styleFrom(
+                  foregroundColor: colors.onSurface.withValues(alpha: 0.6)),
+              child: Text('取消'.tr)),
+          ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.error,
+                  foregroundColor: colors.onError,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8))),
+              child: Text('删除'.tr)),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
     final provider = context.read<AppProvider>();
     switch (item.type) {
-      case _BinItemType.movie: await provider.permanentDeleteMovie(item.id);
-      case _BinItemType.book: await provider.permanentDeleteBook(item.id);
-      case _BinItemType.note: await provider.permanentDeleteNote(item.id);
-      case _BinItemType.game: await provider.permanentDeleteGame(item.id);
-      case _BinItemType.movieReview: await provider.permanentDeleteMovieReview(item.id);
-      case _BinItemType.bookReview: await provider.permanentDeleteBookReview(item.id);
-      case _BinItemType.bookExcerpt: await provider.permanentDeleteBookExcerpt(item.id);
-      case _BinItemType.gameReview: await provider.permanentDeleteGameReview(item.id);
+      case _BinItemType.movie:
+        await provider.permanentDeleteMovie(item.id);
+      case _BinItemType.book:
+        await provider.permanentDeleteBook(item.id);
+      case _BinItemType.note:
+        await provider.permanentDeleteNote(item.id);
+      case _BinItemType.game:
+        await provider.permanentDeleteGame(item.id);
+      case _BinItemType.movieReview:
+        await provider.permanentDeleteMovieReview(item.id);
+      case _BinItemType.bookReview:
+        await provider.permanentDeleteBookReview(item.id);
+      case _BinItemType.bookExcerpt:
+        await provider.permanentDeleteBookExcerpt(item.id);
+      case _BinItemType.gameReview:
+        await provider.permanentDeleteGameReview(item.id);
     }
     if (mounted) {
       ToastUtil.show(context, '已彻底删除'.tr);
@@ -2909,31 +4328,43 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
     appDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface, elevation: 0,
+        backgroundColor: colors.surface,
+        elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: Row(children: [
           const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 20),
           const SizedBox(width: 8),
-          Text('清空回收站'.tr, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface)),
+          Text('清空回收站'.tr,
+              style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
         ]),
         content: Text('所有项目将被彻底删除，此操作不可恢复。'.tr,
-          style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6))),
+            style: TextStyle(
+                fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6))),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx),
-            style: TextButton.styleFrom(foregroundColor: colors.onSurface.withValues(alpha: 0.6)),
-            child: Text('取消'.tr)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: TextButton.styleFrom(
+                  foregroundColor: colors.onSurface.withValues(alpha: 0.6)),
+              child: Text('取消'.tr)),
           ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await context.read<AppProvider>().clearRecycleBin();
-              if (mounted) {
-                ToastUtil.show(context, '回收站已清空'.tr);
-                _loadDeletedItems();
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: colors.error, foregroundColor: colors.onError, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-            child: Text('清空'.tr)),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await context.read<AppProvider>().clearRecycleBin();
+                if (mounted) {
+                  ToastUtil.show(context, '回收站已清空'.tr);
+                  _loadDeletedItems();
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.error,
+                  foregroundColor: colors.onError,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8))),
+              child: Text('清空'.tr)),
         ],
       ),
     );
@@ -3023,7 +4454,8 @@ class _SearchDialogState extends State<_SearchDialog> {
     );
   }
 
-  Widget _toggleBtn(String label, bool selected, VoidCallback onTap, ColorScheme colors) {
+  Widget _toggleBtn(
+      String label, bool selected, VoidCallback onTap, ColorScheme colors) {
     return Material(
       color: selected ? colors.primary : Colors.transparent,
       borderRadius: BorderRadius.circular(8),
@@ -3038,7 +4470,9 @@ class _SearchDialogState extends State<_SearchDialog> {
               Icon(
                 selected ? Icons.search_rounded : Icons.search_outlined,
                 size: 14,
-                color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.5),
+                color: selected
+                    ? colors.onPrimary
+                    : colors.onSurface.withValues(alpha: 0.5),
               ),
               const SizedBox(width: 5),
               Text(
@@ -3046,7 +4480,9 @@ class _SearchDialogState extends State<_SearchDialog> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.55),
+                  color: selected
+                      ? colors.onPrimary
+                      : colors.onSurface.withValues(alpha: 0.55),
                 ),
               ),
             ],
