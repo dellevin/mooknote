@@ -11,24 +11,11 @@ void main() {
       utf8.encode(jsonEncode({
         'code': 0,
         'data': {
-          'schema_version': 4,
-          'rules_version': '1',
+          'schema_version': 5,
           'rules': [
-            {
-              'name': 'movie rule A',
-              'url_pattern': r'https?://movie\.douban\.com/subject/\d+',
-              'script': 'rule-a'
-            },
-            {
-              'name': 'movie rule B',
-              'url_pattern': r'douban\.com/subject/',
-              'script': 'rule-b'
-            },
-            {
-              'name': 'steam only',
-              'url_pattern': r'steampowered\.com/app/',
-              'script': 'steam'
-            }
+            {'name': 'movie rule A', 'script': 'rule-a'},
+            {'name': 'movie rule B', 'script': 'rule-b'},
+            {'name': 'steam rule', 'script': 'steam'}
           ]
         }
       })),
@@ -36,20 +23,19 @@ void main() {
     );
   }
 
-  test('returns every matching cloud rule in configured order', () async {
+  test('returns every cloud rule in configured order', () async {
     final service = QuickAddRuleService(
       client: MockClient((_) async => rulesResponse()),
       apiUrl: 'https://example.test/api/quick-add/rules',
     );
 
-    final rules = await service.getMatchingRules(
-      'https://movie.douban.com/subject/1292052/',
-    );
+    final rules = await service.getRules();
     expect(rules.map((rule) => rule.name), [
       'movie rule A',
       'movie rule B',
+      'steam rule',
     ]);
-    expect(rules.map((rule) => rule.script), ['rule-a', 'rule-b']);
+    expect(rules.map((rule) => rule.script), ['rule-a', 'rule-b', 'steam']);
   });
 
   test('refresh fetches updated cloud rule names', () async {
@@ -59,13 +45,9 @@ void main() {
             utf8.encode(jsonEncode({
               'code': 0,
               'data': {
-                'schema_version': 4,
+                'schema_version': 5,
                 'rules': [
-                  {
-                    'name': ruleName,
-                    'url_pattern': 'example',
-                    'script': 'script',
-                  }
+                  {'name': ruleName, 'script': 'script'}
                 ],
               }
             })),
@@ -74,10 +56,9 @@ void main() {
       apiUrl: 'https://example.test/api/quick-add/rules',
     );
 
-    final first = await service.getMatchingRules('https://example.test/');
+    final first = await service.getRules();
     ruleName = 'new name';
-    final refreshed =
-        await service.refreshMatchingRules('https://example.test/');
+    final refreshed = await service.refreshRules();
 
     expect(first.single.name, 'old name');
     expect(refreshed.single.name, 'new name');
@@ -95,7 +76,7 @@ void main() {
     );
 
     await service.prefetch();
-    await service.getMatchingRules('https://movie.douban.com/subject/1292052/');
+    await service.getRules();
     expect(requestCount, 1);
 
     service.invalidate();
@@ -103,16 +84,13 @@ void main() {
     expect(requestCount, 2);
   });
 
-  test('returns no matching rules for server failure', () async {
+  test('returns no rules for server failure', () async {
     final service = QuickAddRuleService(
       client: MockClient((_) async => http.Response('error', 500)),
       apiUrl: 'https://example.test/api/quick-add/rules',
     );
 
-    expect(
-      await service.getMatchingRules('https://store.steampowered.com/app/1/'),
-      isEmpty,
-    );
+    expect(await service.getRules(), isEmpty);
   });
 
   test('skips malformed cloud rules', () async {
@@ -120,17 +98,10 @@ void main() {
           jsonEncode({
             'code': 0,
             'data': {
-              'schema_version': 4,
+              'schema_version': 5,
               'rules': [
-                {
-                  'name': 'bad regex',
-                  'url_pattern': '[',
-                  'script': 'bad regex'
-                },
-                {
-                  'name': 'missing script',
-                  'url_pattern': 'example',
-                }
+                {'name': 'missing script'},
+                {'name': '', 'script': 'empty name'}
               ]
             }
           }),
@@ -141,9 +112,6 @@ void main() {
       apiUrl: 'https://example.test/api/quick-add/rules',
     );
 
-    expect(
-      await service.getMatchingRules('https://example.test/'),
-      isEmpty,
-    );
+    expect(await service.getRules(), isEmpty);
   });
 }

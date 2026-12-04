@@ -15,11 +15,14 @@ class FileExportHelper {
     List<String>? allowedExtensions,
   }) async {
     final mobile = Platform.isAndroid || Platform.isIOS;
+    // 部分 Android 定制系统（尤其 MIUI）的文档提供器无法正确处理
+    // xlsx 等 Office MIME 过滤。Android 使用 FileType.any，由文件名保留扩展名。
+    final useExtensionFilter = allowedExtensions != null && !Platform.isAndroid;
     final outputPath = await FilePicker.platform.saveFile(
       dialogTitle: dialogTitle,
       fileName: fileName,
-      type: allowedExtensions == null ? FileType.any : FileType.custom,
-      allowedExtensions: allowedExtensions,
+      type: useExtensionFilter ? FileType.custom : FileType.any,
+      allowedExtensions: useExtensionFilter ? allowedExtensions : null,
       // Android/iOS 由插件将 bytes 写入用户选择的文档 URI；桌面端返回路径。
       bytes: mobile ? bytes : null,
     );

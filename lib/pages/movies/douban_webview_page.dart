@@ -38,7 +38,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
   bool _isLoading = true;
   bool _isExtracting = false; // 防止重复提取
   late String _openMode;
-  List<QuickAddCloudRule> _matchingRules = const [];
+  List<QuickAddCloudRule> _cloudRules = const [];
   QuickAddCloudRule? _selectedRule;
   bool _rulesLoaded = false;
 
@@ -46,15 +46,14 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
   void initState() {
     super.initState();
     _openMode = widget.openMode ?? _defaultOpenMode;
-    _loadMatchingRules();
+    _loadCloudRules();
   }
 
-  Future<void> _loadMatchingRules() async {
-    final rules =
-        await QuickAddRuleService.instance.refreshMatchingRules(widget.url);
+  Future<void> _loadCloudRules() async {
+    final rules = await QuickAddRuleService.instance.refreshRules();
     if (mounted) {
       setState(() {
-        _matchingRules = rules;
+        _cloudRules = rules;
         _rulesLoaded = true;
       });
     }
@@ -214,7 +213,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) {
           final colors = Theme.of(context).colorScheme;
-          final rules = _matchingRules;
+          final rules = _cloudRules;
 
           Widget ruleTile({
             required String title,
@@ -347,7 +346,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                                   _selectedRule = null;
                                 });
                                 setSheetState(() {});
-                                await _loadMatchingRules();
+                                await _loadCloudRules();
                                 if (sheetContext.mounted) {
                                   setSheetState(() {});
                                 }
@@ -383,7 +382,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                             Padding(
                               padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
                               child: Text(
-                                '没有匹配的云端规则'.tr,
+                                '暂无云端解析规则'.tr,
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: colors.onSurfaceVariant,

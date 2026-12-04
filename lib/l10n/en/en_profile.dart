@@ -180,6 +180,7 @@ const Map<String, String> enProfile = {
   '此设备不支持': 'Not supported on this device',
   '从系统壁纸自动提取配色': 'Automatically extract colors from the system wallpaper',
   '系统默认': 'System Default',
+  '当前使用：{name}': 'Current: {name}',
   '字体': 'Font',
   '语言': 'Language',
   '缓存分析': 'Cache Analysis',
@@ -239,6 +240,9 @@ const Map<String, String> enProfile = {
   '选择字体文件': 'Select Font Files',
   '选择字体失败: {e}': 'Failed to select fonts: {e}',
   '已选择 {n} 个字体文件': '{n} font files selected',
+  '已添加 {n} 个字体': '{n} fonts added',
+  '不支持的字体格式': 'Unsupported font format',
+  '字体导入失败: {e}': 'Failed to import font: {e}',
   '已应用: {name}': 'Applied: {name}',
   '字体加载失败': 'Failed to load font',
   '加载失败: {e}': 'Failed to load: {e}',
@@ -432,6 +436,7 @@ const Map<String, String> enProfile = {
   '{n} 条记录': '{n} records',
   '已导出到 {path}': 'Exported to {path}',
   '导出失败：{e}': 'Export failed: {e}',
+  '保存导出文件失败：{e}': 'Failed to save export file: {e}',
 
   // ─── 在线带图导出 ─────────────────────────────────────
   '附带封面图片（在线生成）': 'Include cover images (generated online)',
@@ -440,6 +445,7 @@ const Map<String, String> enProfile = {
   '带图导出': 'Export with images',
   '正在打包数据...': 'Packing data...',
   '正在上传 {p}%': 'Uploading {p}%',
+  '正在上传...': 'Uploading...',
   '排队中...': 'Queued...',
   '排队中（第 {n} 位）...': 'Queued (position {n})...',
   '服务器生成中...': 'Generating on server...',

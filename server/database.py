@@ -66,8 +66,7 @@ def init_db():
         default_settings = {
             "enhance_video_value": "",
             "quick_add_rules_v1": json.dumps({
-                "schema_version": 4,
-                "rules_version": "",
+                "schema_version": 5,
                 "rules": [],
             }, ensure_ascii=False),
         }
@@ -78,7 +77,7 @@ def init_db():
                 (key, value, now),
             )
 
-        # 将早期规则迁移为 v4：云端规则与客户端 UA/页面模式完全解耦。
+        # 将早期规则迁移为 v5：规则由用户手动选择，不再按 URL 匹配。
         row = conn.execute(
             "SELECT value FROM kv_settings WHERE key=?", ("quick_add_rules_v1",)
         ).fetchone()
@@ -86,23 +85,22 @@ def init_db():
             old_bundle = json.loads(row["value"]) if row else None
         except (TypeError, ValueError):
             old_bundle = None
-        if isinstance(old_bundle, dict) and old_bundle.get("schema_version") in (1, 2, 3):
+        if isinstance(old_bundle, dict) and old_bundle.get("schema_version") in (1, 2, 3, 4):
             if old_bundle.get("schema_version") == 1:
-                patterns = {
-                    "douban.movie": ("豆瓣影视", r"https?://(?:m\.douban\.com/movie|movie\.douban\.com)/subject/\d+"),
-                    "douban.book": ("豆瓣书籍", r"https?://(?:m\.douban\.com/book|book\.douban\.com)/subject/\d+"),
-                    "douban.game": ("豆瓣游戏", r"https?://(?:m\.douban\.com/game/subject|www\.douban\.com/game)/\d+"),
-                    "fanqie.book": ("番茄阅读", r"https?://(?:www\.)?fanqienovel\.com/"),
-                    "steam.game": ("Steam 游戏", r"https?://store\.steampowered\.com/app/\d+"),
+                names = {
+                    "douban.movie": "豆瓣影视",
+                    "douban.book": "豆瓣书籍",
+                    "douban.game": "豆瓣游戏",
+                    "fanqie.book": "番茄阅读",
+                    "steam.game": "Steam 游戏",
                 }
                 migrated_rules = []
                 for rule_key, rule in (old_bundle.get("rules") or {}).items():
-                    meta = patterns.get(rule_key)
+                    name = names.get(rule_key)
                     script = rule.get("script") if isinstance(rule, dict) else None
-                    if meta and isinstance(script, str) and script.strip():
+                    if name and isinstance(script, str) and script.strip():
                         migrated_rules.append({
-                            "name": meta[0],
-                            "url_pattern": meta[1],
+                            "name": name,
                             "script": script,
                         })
             else:
@@ -114,17 +112,25 @@ def init_db():
                     if isinstance(script, str) and script.strip():
                         migrated_rules.append({
                             "name": rule.get("name", ""),
-                            "url_pattern": rule.get("url_pattern", ""),
                             "script": script,
                         })
             migrated = {
-                "schema_version": 4,
-                "rules_version": old_bundle.get("rules_version", ""),
+                "schema_version": 5,
                 "rules": migrated_rules,
             }
             conn.execute(
                 "UPDATE kv_settings SET value=?, updated_at=? WHERE key=?",
                 (json.dumps(migrated, ensure_ascii=False), now, "quick_add_rules_v1"),
+            )
+        elif (
+            isinstance(old_bundle, dict)
+            and old_bundle.get("schema_version") == 5
+            and "rules_version" in old_bundle
+        ):
+            old_bundle.pop("rules_version", None)
+            conn.execute(
+                "UPDATE kv_settings SET value=?, updated_at=? WHERE key=?",
+                (json.dumps(old_bundle, ensure_ascii=False), now, "quick_add_rules_v1"),
             )
 
         # 带图 Excel 导出任务表：记录谁请求的、状态、结果（文件定期清理，记录保留数天）

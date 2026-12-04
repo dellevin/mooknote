@@ -9,7 +9,7 @@ import '../../widgets/app_back_button.dart';
 
 /// 字体选择页面
 ///
-/// 用户选择字体目录，遍历目录下的字体文件，点击即可加载使用。
+/// 用户从系统文件选择器导入字体到 App 字体库，并在列表中切换使用。
 class FontPickerPage extends StatefulWidget {
   final String? initialFamily;
   const FontPickerPage({super.key, this.initialFamily});
@@ -24,8 +24,7 @@ class _FontPickerPageState extends State<FontPickerPage> {
   List<FontFileInfo> _fonts = [];
   String? _loadingPath;
   String? _selectedFamily;
-  bool _isScanning = false;
-  String? _currentDirPath;
+  bool _isScanning = true;
 
   @override
   void initState() {
@@ -35,9 +34,19 @@ class _FontPickerPageState extends State<FontPickerPage> {
         (widget.initialFamily != null && widget.initialFamily!.isNotEmpty)
             ? widget.initialFamily
             : UserPrefs().fontFamily;
+    _loadCachedFonts();
   }
 
-  /// 使用系统文件选择器选择字体，不读取或扫描其他文件。
+  Future<void> _loadCachedFonts() async {
+    final fonts = await _fontManager.scanCachedFonts();
+    if (!mounted) return;
+    setState(() {
+      _fonts = fonts;
+      _isScanning = false;
+    });
+  }
+
+  /// 使用系统文件选择器选择字体并导入 App 字体库。
   Future<void> _onSelectDirectory() async {
     setState(() => _isScanning = true);
     try {
@@ -48,32 +57,23 @@ class _FontPickerPageState extends State<FontPickerPage> {
         allowMultiple: true,
       );
       if (result == null || result.files.isEmpty) return;
-      final fonts = <FontFileInfo>[];
+
+      var importedCount = 0;
       for (final picked in result.files) {
         final filePath = picked.path;
         if (filePath == null || filePath.isEmpty) continue;
-        final fileName = path.basename(filePath);
-        final rawName = path.basenameWithoutExtension(fileName);
-        final displayName = rawName
-            .replaceAll('_', ' ')
-            .replaceAll('-', ' ')
-            .split(' ')
-            .map((word) => word.isEmpty
-                ? word
-                : '${word[0].toUpperCase()}${word.substring(1).toLowerCase()}')
-            .join(' ');
-        fonts.add(FontFileInfo(
-          path: filePath,
-          fileName: fileName,
-          displayName: displayName,
-        ));
+        final imported = await _fontManager.importFontFile(filePath);
+        if (imported != null) importedCount++;
       }
+
+      final fonts = await _fontManager.scanCachedFonts();
       if (!mounted) return;
-      setState(() {
-        _fonts = fonts;
-        _currentDirPath = '已选择 {n} 个字体文件'.trf({'n': fonts.length});
-      });
-      if (fonts.isEmpty) ToastUtil.show(context, '未找到字体文件'.tr);
+      setState(() => _fonts = fonts);
+      if (importedCount > 0) {
+        ToastUtil.show(context, '已添加 {n} 个字体'.trf({'n': importedCount}));
+      } else {
+        ToastUtil.show(context, _fontManager.lastError ?? '未找到字体文件'.tr);
+      }
     } catch (e) {
       if (mounted) ToastUtil.show(context, '选择字体失败: {e}'.trf({'e': e}));
     } finally {
@@ -108,6 +108,8 @@ class _FontPickerPageState extends State<FontPickerPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final currentFontName =
+        _selectedFamily?.isNotEmpty == true ? _selectedFamily! : '系统默认'.tr;
     return Scaffold(
       backgroundColor: colors.surface,
       appBar: AppBar(
@@ -199,13 +201,15 @@ class _FontPickerPageState extends State<FontPickerPage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            _currentDirPath ?? '点击选择字体文件'.tr,
+                            '当前使用：{name}'.trf({'name': currentFontName}),
                             style: TextStyle(
+                              fontFamily: _selectedFamily?.isNotEmpty == true
+                                  ? _selectedFamily
+                                  : null,
                               fontSize: 13,
                               height: 1.4,
-                              color: _currentDirPath != null
-                                  ? colors.onSurface
-                                  : colors.onSurface.withValues(alpha: 0.3),
+                              fontWeight: FontWeight.w500,
+                              color: colors.onSurface,
                             ),
                           ),
                         ),

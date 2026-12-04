@@ -1805,8 +1805,9 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
             statusText = '正在打包数据...'.tr;
             progressValue = null;
           case ServerExportStage.uploading:
-            statusText = '正在上传 {p}%'.trf({'p': percent});
-            progressValue = percent / 100;
+            statusText =
+                percent > 0 ? '正在上传 {p}%'.trf({'p': percent}) : '正在上传...'.tr;
+            progressValue = percent > 0 ? percent / 100 : null;
           case ServerExportStage.queued:
             statusText = position > 0
                 ? '排队中（第 {n} 位）...'.trf({'n': position})
@@ -1886,17 +1887,25 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
     if (!context.mounted) return;
     if (resultFile != null) {
       final source = resultFile!;
-      final savedPath = await FileExportHelper.saveFile(
-        source: source,
-        fileName: path.basename(source.path),
-        dialogTitle: '保存导出文件'.tr,
-        allowedExtensions: const ['xlsx'],
-      );
       try {
-        await source.delete();
-      } catch (_) {}
-      if (!context.mounted || savedPath == null) return;
-      _showExportResult(context, true, '已导出到 {path}'.trf({'path': savedPath}));
+        final savedPath = await FileExportHelper.saveFile(
+          source: source,
+          fileName: path.basename(source.path),
+          dialogTitle: '保存导出文件'.tr,
+          allowedExtensions: const ['xlsx'],
+        );
+        if (!context.mounted || savedPath == null) return;
+        _showExportResult(
+            context, true, '已导出到 {path}'.trf({'path': savedPath}));
+      } catch (e) {
+        if (context.mounted) {
+          _showExportResult(context, false, '保存导出文件失败：{e}'.trf({'e': e}));
+        }
+      } finally {
+        try {
+          await source.delete();
+        } catch (_) {}
+      }
     } else {
       _showExportResult(
           context, false, '导出失败：{e}'.trf({'e': exportError ?? ''}));

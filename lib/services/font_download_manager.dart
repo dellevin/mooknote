@@ -56,6 +56,54 @@ class FontDownloadManager {
     return fonts;
   }
 
+  /// 扫描 App 私有字体库中的全部字体。
+  Future<List<FontFileInfo>> scanCachedFonts() async {
+    final fontDir = await _getFontDir();
+    return scanFontDirectory(fontDir.path);
+  }
+
+  /// 将用户选择的字体复制进 App 私有字体库，但暂不切换当前字体。
+  Future<FontFileInfo?> importFontFile(String sourcePath) async {
+    lastError = null;
+    final source = File(sourcePath);
+    if (!await source.exists()) {
+      lastError = '字体文件不存在';
+      return null;
+    }
+
+    final ext = path.extension(sourcePath).toLowerCase();
+    if (!_fontExtensions.contains(ext)) {
+      lastError = '不支持的字体格式';
+      return null;
+    }
+
+    try {
+      final bytes = await source.readAsBytes();
+      final invalidReason = _invalidFontReason(bytes);
+      if (invalidReason != null) {
+        lastError = invalidReason;
+        return null;
+      }
+
+      final family = path.basenameWithoutExtension(sourcePath);
+      final fontDir = await _getFontDir();
+      final dest = File(path.join(fontDir.path, '$family$ext'));
+      if (!await dest.exists() ||
+          !await FileSystemEntity.identical(source.path, dest.path)) {
+        await source.copy(dest.path);
+      }
+      return FontFileInfo(
+        path: dest.path,
+        fileName: path.basename(dest.path),
+        displayName: _formatFontName(path.basename(dest.path)),
+      );
+    } catch (e) {
+      lastError = '字体导入失败: $e';
+      debugPrint('[FontDownload] 字体导入失败: $sourcePath, error=$e');
+      return null;
+    }
+  }
+
   /// 从字体文件名生成显示名称
   String _formatFontName(String fileName) {
     // 移除扩展名

@@ -43,7 +43,6 @@ class ServerExportService {
   };
 
   static const _uploadTimeout = Duration(minutes: 10);
-  static const _responseTimeout = Duration(seconds: 60);
   static const _pollTimeout = Duration(minutes: 8);
   static const _pollInterval = Duration(seconds: 2);
   static const _downloadTimeout = Duration(minutes: 5);
@@ -148,50 +147,17 @@ class ServerExportService {
       ..fields['with_reviews'] = withReviews ? '1' : '0'
       ..files.add(await http.MultipartFile.fromPath('file', zipPath));
 
-    // MultipartRequest.finalize() 是字节流，包一层 StreamedRequest 统计已发字节得到上传进度。
-    // 注意：必须先 finalize()——http 1.x 在 finalize() 里才把带 boundary 的
-    // content-type 写进 request.headers，提前复制 headers 会丢 content-type，
-    // 服务端解析不到任何表单字段。
-    final bodyStream = request.finalize();
-    final streamed = http.StreamedRequest('POST', uri);
-    streamed.headers.addAll(request.headers);
-    final total = request.contentLength;
-    streamed.contentLength = total;
-    var sent = 0;
-    Timer? responseTimer;
-    var responseTimedOut = false;
-    bodyStream.listen(
-      (chunk) {
-        sent += chunk.length;
-        streamed.sink.add(chunk);
-        if (total > 0) {
-          onProgress(ServerExportStage.uploading,
-              percent: (sent * 100) ~/ total);
-        }
-      },
-      onDone: () {
-        streamed.sink.close();
-        // 请求体发完后若服务器迟迟不回响应头，说明后端异常——
-        // 主动断开，避免界面一直卡在"正在上传100%"
-        responseTimer = Timer(_responseTimeout, () {
-          responseTimedOut = true;
-          client.close();
-        });
-      },
-      onError: streamed.sink.addError,
-    );
-
+    // 直接交给 package:http 发送 MultipartRequest。不要手动转接到
+    // StreamedRequest：部分 Android 定制系统会在请求体已发送完后卡住流关闭，
+    // 表现为服务端已处理完成，但客户端一直停在“上传 100%”。
+    onProgress(ServerExportStage.uploading);
     final http.StreamedResponse response;
     try {
-      response = await client.send(streamed).timeout(_uploadTimeout);
+      response = await client.send(request).timeout(_uploadTimeout);
     } on TimeoutException {
       throw ServerExportException('上传超时，请检查网络后重试'.tr);
     } catch (_) {
-      throw ServerExportException(
-        responseTimedOut ? '服务器无响应，请稍后重试'.tr : '网络连接失败，请检查网络后重试'.tr,
-      );
-    } finally {
-      responseTimer?.cancel();
+      throw ServerExportException('网络连接失败，请检查网络后重试'.tr);
     }
     final body = await http.Response.fromStream(response);
     final json = _parseJson(utf8.decode(body.bodyBytes));
@@ -261,8 +227,9 @@ class ServerExportService {
       String message = '下载失败（HTTP ${resp.statusCode}）';
       try {
         final json = jsonDecode(utf8.decode(resp.bodyBytes));
-        if (json is Map && json['message'] != null)
+        if (json is Map && json['message'] != null) {
           message = json['message'].toString();
+        }
       } catch (_) {}
       throw ServerExportException(message);
     }

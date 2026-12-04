@@ -223,7 +223,7 @@ const Map<String, String> enMovie = {
   '刷新云端规则': 'Refresh Cloud Rules',
   '本地内置规则': 'Built-in Local Rule',
   '使用 App 内置解析规则': 'Use the parsing rule built into the app',
-  '没有匹配的云端规则': 'No matching cloud rules',
+  '暂无云端解析规则': 'No cloud parsing rules available',
   '当前解析规则未提取到信息': 'The selected rule extracted no information',
   '提取的信息': 'Extracted Info',
   '未提取到': 'Not extracted',

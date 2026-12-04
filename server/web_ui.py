@@ -48,14 +48,16 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <div class="topbar"><button class="menu-btn" onclick="toggleSidebar()">☰</button><h1>MookNote</h1></div>
 <div class="side-mask" id="sideMask" onclick="closeSidebar()"></div>
 <div class="sidebar" id="sidebar">
+<button class="sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" onclick="toggleSidebar()" aria-label="缩窄侧边栏" aria-expanded="true" title="缩窄侧边栏">‹</button>
 <div class="brand"><div><h1>MookNote</h1><p>Admin Console</p></div></div>
 <div class="nav">
-<a href="#" data-nav="exports" onclick="showExports()"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>Excel导出日志</a>
-<a href="#" data-nav="changelog" onclick="showChangelog()"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>软件更新日志</a>
-<a href="#" data-nav="enhance" onclick="showEnhance()"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>增强视校验值设置</a>
-<a href="#" data-nav="quickRules" onclick="showQuickRules()"><svg viewBox="0 0 24 24"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M14 5l-4 14"/></svg>快捷添加解析规则</a>
-<a href="#" data-nav="crashes" onclick="showCrashes()"><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>运行日志上报</a>
-<a href="#" data-nav="feedback" onclick="showFeedback()"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>用户意见反馈</a>
+<a href="#" data-nav="home" onclick="showHome()" title="首页"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></svg><span>首页</span></a>
+<a href="#" data-nav="changelog" onclick="showChangelog()" title="软件更新日志"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span>软件更新日志</span></a>
+<a href="#" data-nav="exports" onclick="showExports()" title="excel导出日志"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg><span>excel导出日志</span></a>
+<a href="#" data-nav="quickRules" onclick="showQuickRules()" title="快捷添加解析规则"><svg viewBox="0 0 24 24"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M14 5l-4 14"/></svg><span>快捷添加解析规则</span></a>
+<a href="#" data-nav="enhance" onclick="showEnhance()" title="增强视频校验值"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg><span>增强视频校验值</span></a>
+<a href="#" data-nav="crashes" onclick="showCrashes()" title="运行日志上报"><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>运行日志上报</span></a>
+<a href="#" data-nav="feedback" onclick="showFeedback()" title="用户一键反馈"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg><span>用户一键反馈</span></a>
 </div>
 <div class="actions">
 <span class="user-name" id="userInfo"></span>
@@ -67,6 +69,22 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 </div>
 <div class="main-wrap">
 <div class="content">
+
+<div id="homeView" style="display:none">
+<div class="home-hero">
+<div class="home-welcome"><div class="home-eyebrow">MOOKNOTE ADMIN</div><h2>欢迎回来，<span id="homeUser">管理员</span></h2><p>从这里快速进入常用的服务端管理功能。</p></div>
+<div class="home-time"><span>当前时间</span><strong id="homeClock">--:--</strong><small id="homeDate">----</small></div>
+</div>
+<div class="home-section-title"><div><h3>快捷入口</h3><p>选择一个模块开始管理</p></div></div>
+<div class="home-shortcuts">
+<button class="home-shortcut" type="button" onclick="showChangelog()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span><span class="home-shortcut-copy"><strong>软件更新日志</strong><small>管理版本发布内容</small></span><span class="home-shortcut-arrow">›</span></button>
+<button class="home-shortcut" type="button" onclick="showExports()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg></span><span class="home-shortcut-copy"><strong>excel导出日志</strong><small>查看导出任务与使用情况</small></span><span class="home-shortcut-arrow">›</span></button>
+<button class="home-shortcut" type="button" onclick="showQuickRules()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M14 5l-4 14"/></svg></span><span class="home-shortcut-copy"><strong>快捷添加解析规则</strong><small>配置 App 云端解析脚本</small></span><span class="home-shortcut-arrow">›</span></button>
+<button class="home-shortcut" type="button" onclick="showEnhance()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span><span class="home-shortcut-copy"><strong>增强视频校验值</strong><small>维护 App 读取的校验内容</small></span><span class="home-shortcut-arrow">›</span></button>
+<button class="home-shortcut" type="button" onclick="showCrashes()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span><span class="home-shortcut-copy"><strong>运行日志上报</strong><small>查看设备运行与崩溃记录</small></span><span class="home-shortcut-arrow">›</span></button>
+<button class="home-shortcut" type="button" onclick="showFeedback()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg></span><span class="home-shortcut-copy"><strong>用户一键反馈</strong><small>处理用户提交的问题与建议</small></span><span class="home-shortcut-arrow">›</span></button>
+</div>
+</div>
 
 <div id="enhanceView" style="display:none">
 <div class="card">
@@ -86,11 +104,10 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 
 <div id="quickRulesView" style="display:none">
 <div class="card">
-<div class="card-header"><div><div class="card-title">快捷添加解析规则</div><div class="card-sub">可为同类链接发布多条云端 JavaScript 规则，由 App 用户选择或按顺序自动尝试</div></div></div>
-<div class="el-form-item"><label>规则版本</label><input class="el-input" id="quickRulesVersion" placeholder="例如 2026.12.03.1"></div>
-<div style="font-size:11px;color:var(--gray);line-height:1.7;margin-bottom:12px">从上到下匹配用户粘贴的原始链接；可配置多条相同 URL 的规则。App 中选择“自动”时按此顺序尝试，也可手动指定其中一条。UA 与网页显示方式由 App 本地独立切换。</div>
-<div id="quickRulesEditors" style="display:flex;flex-direction:column;gap:14px"></div>
-<div style="display:flex;align-items:center;gap:10px;margin-top:14px"><button class="btn" onclick="addQuickRule()">+ 添加规则</button><button class="btn btn-black" onclick="saveQuickRules()">发布规则</button><span id="quickRulesStatus" style="font-size:11px;color:var(--light)"></span></div>
+<div class="card-header"><div><div class="card-title">快捷添加解析规则</div><div class="card-sub">可为同类链接发布多条云端 JavaScript 规则，由 App 用户手动选择使用</div></div><div style="display:flex;gap:8px"><button class="btn btn-xs" onclick="addQuickRule()">+ 添加规则</button><button class="btn btn-black btn-xs" onclick="saveQuickRules()">发布规则</button></div></div>
+<div id="quickRulesStatus" style="font-size:10px;color:var(--light);margin-bottom:12px"></div>
+<div style="font-size:11px;color:var(--gray);line-height:1.7;margin-bottom:12px">列表顺序用于后台管理展示；App 默认使用本地规则，用户可手动选择任意一条云端规则。UA 与网页显示方式由 App 本地独立切换。</div>
+<div id="quickRulesList"></div>
 </div>
 </div>
 
@@ -150,6 +167,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 var token=localStorage.getItem('token'),username=localStorage.getItem('username');
 if(!token){location.href='/admin';return}
 document.getElementById('userInfo').textContent=username||'';
+document.getElementById('homeUser').textContent=username||'管理员';
 
 // ---- 工具函数 ----
 function authHeaders(){return{'Authorization':'Bearer '+token,'Content-Type':'application/json'}}
@@ -198,11 +216,35 @@ function showConfirm(title,msg,onOk){
 }
 
 // ---- 导航 ----
-var _views={changelog:'changelogView',enhance:'enhanceView',quickRules:'quickRulesView',crashes:'crashView',feedback:'feedbackView',exports:'exportView'};
+var _views={home:'homeView',changelog:'changelogView',enhance:'enhanceView',quickRules:'quickRulesView',crashes:'crashView',feedback:'feedbackView',exports:'exportView'};
 function setNavActive(n){document.querySelectorAll('.sidebar .nav a[data-nav]').forEach(function(a){a.classList.toggle('active',a.getAttribute('data-nav')===n)})}
-function toggleSidebar(){var s=document.getElementById('sidebar');s.classList.toggle('open');document.getElementById('sideMask').classList.toggle('show',s.classList.contains('open'))}
+function setSidebarCollapsed(collapsed){
+  document.body.classList.toggle('sidebar-collapsed',collapsed);
+  var btn=document.getElementById('sidebarCollapseBtn');
+  if(btn){
+    btn.textContent=collapsed?'›':'‹';
+    btn.setAttribute('aria-expanded',String(!collapsed));
+    btn.setAttribute('aria-label',collapsed?'展开侧边栏':'缩窄侧边栏');
+    btn.title=collapsed?'展开侧边栏':'缩窄侧边栏';
+  }
+  localStorage.setItem('sidebarCollapsed',collapsed?'1':'0');
+}
+function toggleSidebar(){
+  if(window.matchMedia('(max-width:1000px)').matches){
+    var s=document.getElementById('sidebar');s.classList.toggle('open');
+    document.getElementById('sideMask').classList.toggle('show',s.classList.contains('open'));
+    return;
+  }
+  setSidebarCollapsed(!document.body.classList.contains('sidebar-collapsed'));
+}
 function closeSidebar(){document.getElementById('sidebar').classList.remove('open');document.getElementById('sideMask').classList.remove('show')}
 function showView(id){closeSidebar();Object.values(_views).forEach(function(v){document.getElementById(v).style.display=v===id?'block':'none'})}
+function updateHomeClock(){
+  var now=new Date();
+  document.getElementById('homeClock').textContent=now.toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  document.getElementById('homeDate').textContent=now.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+}
+function showHome(){showView('homeView');setNavActive('home');updateHomeClock()}
 function showChangelog(){showView('changelogView');setNavActive('changelog');loadChangelog()}
 function showEnhance(){showView('enhanceView');setNavActive('enhance');loadEnhanceVideo()}
 function showQuickRules(){showView('quickRulesView');setNavActive('quickRules');loadQuickRules()}
@@ -211,48 +253,69 @@ function showFeedback(){showView('feedbackView');setNavActive('feedback');loadFe
 function showExports(){showView('exportView');setNavActive('exports');loadExportStats();loadExports(1);startExportTimer()}
 
 // ---- 快捷添加解析规则 ----
-function addQuickRule(rule){
-  rule=rule||{};
-  var list=document.getElementById('quickRulesEditors');
-  var item=document.createElement('div');item.className='quick-rule-item card';item.style.cssText='padding:14px;border-radius:10px';
-  item.innerHTML='<div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:10px">'
-    +'<div class="el-form-item" style="flex:1;margin:0"><label>规则名称</label><input class="el-input quick-rule-name" placeholder="例如：豆瓣电影备用规则"></div>'
-    +'<div style="display:flex;gap:5px"><button class="btn btn-xs" data-action="up">上移</button><button class="btn btn-xs" data-action="down">下移</button><button class="btn btn-xs btn-danger" data-action="remove">删除</button></div></div>'
-    +'<div class="el-form-item"><label>用户链接 URL 正则</label><input class="el-input quick-rule-pattern" placeholder="例如：https?://movie\\.douban\\.com/subject/\\d+"></div>'
-    +'<div class="el-form-item" style="margin-bottom:0"><label>JavaScript（返回 JSON.stringify(info)）</label><textarea class="el-input quick-rule-script" rows="12" style="font-family:monospace;resize:vertical" placeholder="(function() { ... return JSON.stringify(info); })()"></textarea></div>';
-  item.querySelector('.quick-rule-name').value=rule.name||'';
-  item.querySelector('.quick-rule-pattern').value=rule.url_pattern||'';
-  item.querySelector('.quick-rule-script').value=rule.script||'';
-  item.querySelector('[data-action="remove"]').onclick=function(){item.remove()};
-  item.querySelector('[data-action="up"]').onclick=function(){var prev=item.previousElementSibling;if(prev)list.insertBefore(item,prev)};
-  item.querySelector('[data-action="down"]').onclick=function(){var next=item.nextElementSibling;if(next)list.insertBefore(next,item)};
-  list.appendChild(item);
+var _quickRules=[];
+function renderQuickRules(){
+  var list=document.getElementById('quickRulesList');
+  if(_quickRules.length===0){list.innerHTML='<div class="empty">暂无解析规则，点击右上角添加</div>';return}
+  var h='<div class="quick-rule-list">';
+  _quickRules.forEach(function(rule,index){
+    var scriptSize=(rule.script||'').length;
+    h+='<div class="quick-rule-row">';
+    h+='<div class="quick-rule-order">'+(index+1)+'</div>';
+    h+='<div class="quick-rule-summary"><div class="quick-rule-name">'+escHtml(rule.name||'未命名规则')+'</div>';
+    h+='<div class="quick-rule-meta">JavaScript · '+scriptSize+' 字符</div></div>';
+    h+='<div class="quick-rule-actions">';
+    h+='<button class="btn btn-xs" onclick="moveQuickRule('+index+',-1)">上移</button>';
+    h+='<button class="btn btn-xs" onclick="moveQuickRule('+index+',1)">下移</button>';
+    h+='<button class="btn btn-xs" onclick="editQuickRule('+index+')">编辑</button>';
+    h+='<button class="btn btn-xs btn-danger" onclick="removeQuickRule('+index+')">删除</button>';
+    h+='</div></div>';
+  });
+  list.innerHTML=h+'</div>';
+}
+function addQuickRule(){editQuickRule(-1)}
+function editQuickRule(index){
+  var rule=index>=0?_quickRules[index]:{name:'',script:''};
+  var html='<div class="el-form-item"><label>规则名称</label><input class="el-input" id="quickRuleName" value="'+escHtml(rule.name||'')+'" placeholder="例如：豆瓣电影备用规则"></div>';
+  html+='<div class="el-form-item" style="margin-bottom:0"><label>JavaScript（返回 JSON.stringify(info)）</label><textarea class="el-input quick-rule-script" id="quickRuleScript" rows="16" placeholder="(function() { ... return JSON.stringify(info); })()">'+escHtml(rule.script||'')+'</textarea></div>';
+  var modal=showModal(index>=0?'编辑解析规则':'添加解析规则','填写规则名称和页面解析脚本。',html,[
+    _btn('取消','btn','',closeModal),
+    _btn('保存','btn-black','',function(){
+      var box=document.querySelector('.modal-box');
+      var name=box.querySelector('#quickRuleName').value.trim();
+      var script=box.querySelector('#quickRuleScript').value.trim();
+      if(!name||!script){showToast('请完整填写规则名称和 JavaScript',false);return}
+      var value={name:name,script:script};
+      if(index>=0)_quickRules[index]=value;else _quickRules.push(value);
+      closeModal();renderQuickRules();showToast(index>=0?'规则已更新':'规则已添加',true);
+    })
+  ]);
+  modal.box.classList.add('quick-rule-modal');
+}
+function moveQuickRule(index,delta){
+  var target=index+delta;if(target<0||target>=_quickRules.length)return;
+  var tmp=_quickRules[index];_quickRules[index]=_quickRules[target];_quickRules[target]=tmp;renderQuickRules();
+}
+function removeQuickRule(index){
+  var rule=_quickRules[index];if(!rule)return;
+  showConfirm('删除解析规则','确定删除“'+escHtml(rule.name)+'”吗？此操作将在发布后对 App 生效。',function(){
+    _quickRules.splice(index,1);renderQuickRules();showToast('规则已删除，请发布后生效',true);
+  });
 }
 function loadQuickRules(){
   apiFetch('/api/admin/quick-add/rules').then(function(d){
     var b=d.bundle||{};
-    document.getElementById('quickRulesVersion').value=b.rules_version||'';
-    var list=document.getElementById('quickRulesEditors');list.innerHTML='';
     var rules=Array.isArray(b.rules)?b.rules:[];
-    rules.forEach(function(rule){addQuickRule(rule)});
-    if(rules.length===0)addQuickRule();
+    _quickRules=rules.map(function(rule){return{name:rule.name||'',script:rule.script||''}});
+    renderQuickRules();
     document.getElementById('quickRulesStatus').textContent=d.updated_at?'上次发布：'+d.updated_at:'尚未发布';
   }).catch(function(){});
 }
 function saveQuickRules(){
-  var version=document.getElementById('quickRulesVersion').value.trim();
-  var rules=[];
-  document.querySelectorAll('.quick-rule-item').forEach(function(item){
-    var name=item.querySelector('.quick-rule-name').value.trim();
-    var pattern=item.querySelector('.quick-rule-pattern').value.trim();
-    var script=item.querySelector('.quick-rule-script').value.trim();
-    if(name||pattern||script)rules.push({name:name,url_pattern:pattern,script:script});
-  });
-  if(!version){showToast('请填写规则版本',false);return}
-  if(rules.length===0){showToast('至少填写一条规则',false);return}
+  if(_quickRules.length===0){showToast('至少需要一条规则',false);return}
   apiFetch('/api/admin/quick-add/rules',{
     method:'PUT',
-    body:JSON.stringify({schema_version:4,rules_version:version,rules:rules})
+    body:JSON.stringify({schema_version:5,rules:_quickRules})
   }).then(function(d){
     document.getElementById('quickRulesStatus').textContent='已发布：'+(d.updated_at||'');
     showToast('解析规则已发布',true);
@@ -373,7 +436,18 @@ function loadChangelog(){
     l.innerHTML=h;
   }).catch(function(){});
 }
-function addChangelog(){editChangelog(0,'','',0,[])}
+function addChangelog(){
+  apiFetch('/api/admin/changelog').then(function(d){
+    var maxOrder=null;
+    (d.items||[]).forEach(function(item){
+      var value=Number(item.sort_order);
+      if(Number.isFinite(value)&&(maxOrder===null||value>maxOrder))maxOrder=value;
+    });
+    var now=new Date();
+    var currentMonth=now.getFullYear()+'年'+(now.getMonth()+1)+'月';
+    editChangelog(0,'',currentMonth,(maxOrder===null?0:maxOrder)+1,[]);
+  }).catch(function(){});
+}
 function editChangelog(id,ver,date,order,feats){
   if(typeof feats==='string')feats=JSON.parse(decodeURIComponent(feats));
   var monthVal='';var mt=date.match(/(\d{4})年(\d{1,2})月/);if(mt)monthVal=mt[1]+'-'+mt[2].padStart(2,'0');
@@ -593,7 +667,9 @@ function delFeedback(id){
 }
 
 // ---- 初始化 ----
-showExports();
+setSidebarCollapsed(localStorage.getItem('sidebarCollapsed')==='1');
+showHome();
+setInterval(updateHomeClock,1000);
 
 function loadEnhanceVideo(){
   apiFetch('/api/admin/enhance-video').then(function(d){
@@ -612,8 +688,9 @@ function saveEnhanceVideo(){
   }).catch(function(e){showToast('保存失败: '+e,'error')});
 }
 
-window.showChangelog=showChangelog;window.saveEnhanceVideo=saveEnhanceVideo;window.showEnhance=showEnhance;
+window.showHome=showHome;window.showChangelog=showChangelog;window.saveEnhanceVideo=saveEnhanceVideo;window.showEnhance=showEnhance;
 window.showQuickRules=showQuickRules;window.saveQuickRules=saveQuickRules;window.addQuickRule=addQuickRule;
+window.editQuickRule=editQuickRule;window.moveQuickRule=moveQuickRule;window.removeQuickRule=removeQuickRule;
 window.showExports=showExports;window.loadExports=loadExports;window.showExportError=showExportError;
 window.changePassword=changePassword;window.logout=logout;window.closeModal=closeModal;
 window.editChangelog=editChangelog;window.addChangelog=addChangelog;window.delChangelog=delChangelog;

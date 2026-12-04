@@ -42,10 +42,11 @@ class QuickAddRulesApiTest(unittest.TestCase):
         response = self.client.get("/api/quick-add/rules")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["code"], 0)
-        self.assertEqual(response.json["data"]["schema_version"], 4)
+        self.assertEqual(response.json["data"]["schema_version"], 5)
+        self.assertNotIn("rules_version", response.json["data"])
         self.assertEqual(response.json["data"]["rules"], [])
 
-    def test_admin_publishes_multiple_ordered_rules_for_same_url(self):
+    def test_admin_publishes_multiple_ordered_rules(self):
         first_script = "return JSON.stringify({title: ''});"
         second_script = """(function() {
           let title = document.querySelector('h1.primary');
@@ -53,17 +54,14 @@ class QuickAddRulesApiTest(unittest.TestCase):
           return JSON.stringify({title: title ? title.textContent.trim() : ''});
         })()"""
         payload = {
-            "schema_version": 4,
-            "rules_version": "2026.12.03.1",
+            "schema_version": 5,
             "rules": [
                 {
                     "name": "豆瓣电影规则 A",
-                    "url_pattern": r"movie\.douban\.com/subject/\d+",
                     "script": first_script,
                 },
                 {
                     "name": "豆瓣电影规则 B",
-                    "url_pattern": r"douban\.com/subject/",
                     "script": second_script,
                 },
             ],
@@ -74,11 +72,13 @@ class QuickAddRulesApiTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
         public = self.client.get("/api/quick-add/rules").json
+        self.assertNotIn("rules_version", public["data"])
         rules = public["data"]["rules"]
         self.assertEqual(
             [rule["name"] for rule in rules],
             ["豆瓣电影规则 A", "豆瓣电影规则 B"],
         )
+        self.assertNotIn("url_pattern", rules[0])
         self.assertNotIn("open_mode", rules[0])
         self.assertIn("if (!title)", rules[1]["script"])
 
@@ -103,7 +103,26 @@ class QuickAddRulesApiTest(unittest.TestCase):
         database.init_db()
         rule = self.client.get("/api/quick-add/rules").json["data"]["rules"][0]
         self.assertEqual(rule["name"], "旧规则")
+        self.assertNotIn("url_pattern", rule)
         self.assertNotIn("open_mode", rule)
+
+    def test_v5_rules_remove_legacy_rules_version(self):
+        old_bundle = {
+            "schema_version": 5,
+            "rules_version": "legacy",
+            "rules": [{"name": "规则", "script": "(function(){})()"}],
+        }
+        with database.get_db() as conn:
+            conn.execute(
+                "UPDATE kv_settings SET value=? WHERE key=?",
+                (json.dumps(old_bundle), "quick_add_rules_v1"),
+            )
+            conn.commit()
+
+        database.init_db()
+        bundle = self.client.get("/api/quick-add/rules").json["data"]
+        self.assertNotIn("rules_version", bundle)
+        self.assertEqual(bundle["rules"][0]["name"], "规则")
 
     def test_admin_rejects_old_schema(self):
         payload = {
@@ -120,12 +139,11 @@ class QuickAddRulesApiTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_admin_rejects_invalid_url_regex(self):
+    def test_admin_ignores_legacy_url_pattern(self):
         payload = {
-            "schema_version": 4,
-            "rules_version": "1",
+            "schema_version": 5,
             "rules": [{
-                "name": "错误规则",
+                "name": "规则",
                 "url_pattern": "[",
                 "script": "(function(){})()",
             }],
@@ -133,7 +151,9 @@ class QuickAddRulesApiTest(unittest.TestCase):
         response = self.client.put(
             "/api/admin/quick-add/rules", json=payload, headers=self.headers
         )
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 200)
+        rule = self.client.get("/api/quick-add/rules").json["data"]["rules"][0]
+        self.assertNotIn("url_pattern", rule)
 
     def test_admin_endpoint_requires_login(self):
         response = self.client.get("/api/admin/quick-add/rules")
@@ -143,6 +163,30 @@ class QuickAddRulesApiTest(unittest.TestCase):
         self.assertIn("window.showQuickRules=showQuickRules", DASHBOARD_HTML)
         self.assertIn("window.saveQuickRules=saveQuickRules", DASHBOARD_HTML)
         self.assertIn("window.addQuickRule=addQuickRule", DASHBOARD_HTML)
+        self.assertIn("window.editQuickRule=editQuickRule", DASHBOARD_HTML)
+        self.assertIn('id="quickRulesList"', DASHBOARD_HTML)
+        self.assertNotIn("quickRulesVersion", DASHBOARD_HTML)
+        self.assertNotIn("rules_version", DASHBOARD_HTML)
+        self.assertIn('id="sidebarCollapseBtn"', DASHBOARD_HTML)
+        self.assertIn('id="homeView"', DASHBOARD_HTML)
+        self.assertIn("window.showHome=showHome", DASHBOARD_HTML)
+        self.assertEqual(DASHBOARD_HTML.count('class="home-shortcut"'), 6)
+        self.assertIn("var currentMonth=now.getFullYear()+'年'+(now.getMonth()+1)+'月'", DASHBOARD_HTML)
+        self.assertIn("(maxOrder===null?0:maxOrder)+1", DASHBOARD_HTML)
+        self.assertIn("setSidebarCollapsed(localStorage.getItem('sidebarCollapsed')==='1');\nshowHome();", DASHBOARD_HTML)
+        self.assertIn("sidebar-collapsed", DASHBOARD_HTML)
+        sidebar_labels = [
+            "首页",
+            "软件更新日志",
+            "excel导出日志",
+            "快捷添加解析规则",
+            "增强视频校验值",
+            "运行日志上报",
+            "用户一键反馈",
+        ]
+        positions = [DASHBOARD_HTML.index(f"<span>{label}</span>") for label in sidebar_labels]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotIn("quickRulesEditors", DASHBOARD_HTML)
         self.assertNotIn("quick-rule-mode", DASHBOARD_HTML)
 
     def test_dashboard_and_stylesheets_are_served(self):
