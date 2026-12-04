@@ -89,6 +89,20 @@ class WebDAVService {
   Map<String, String>? _cachedConfig;
   final Map<String, String> _digestChallenges = {};
   bool _isSyncing = false;
+  static const int _jianguoyunRequestIntervalMs = 3100;
+  int _jianguoyunNextRequestAt = 0;
+
+  Future<void> _throttleJianguoyun(Uri uri) async {
+    if (uri.host.toLowerCase() != 'dav.jianguoyun.com') return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final slot = now > _jianguoyunNextRequestAt
+        ? now
+        : _jianguoyunNextRequestAt;
+    _jianguoyunNextRequestAt = slot + _jianguoyunRequestIntervalMs;
+    if (slot > now) {
+      await Future.delayed(Duration(milliseconds: slot - now));
+    }
+  }
 
   /// 获取配置
   Future<Map<String, String>?> getConfig() async {
@@ -904,6 +918,7 @@ class WebDAVService {
         ? null
         : _buildDigestHeader(
             cachedChallenge, method, uri, username, password);
+    await _throttleJianguoyun(uri);
     var response = await client
         .send(buildRequest(cachedAuth))
         .timeout(timeout ?? _shortTimeout);
@@ -916,6 +931,7 @@ class WebDAVService {
         _digestChallenges[authKey] = challenge;
         final digest = _buildDigestHeader(challenge, method, uri, username, password);
         if (digest != null) {
+          await _throttleJianguoyun(uri);
           response = await client.send(buildRequest(digest)).timeout(timeout ?? _shortTimeout);
         }
       }

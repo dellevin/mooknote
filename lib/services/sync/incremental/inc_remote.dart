@@ -50,15 +50,24 @@ class IncRemote {
   String _deltaUrl(String name) => '$base/delta/$name';
 
   /// 防缓存：反代/CDN 可能缓存 GET/HEAD/PROPFIND 响应，导致读到旧的
-  /// manifest 或 delta 列表（同步"成功"但实际没拉到新数据）
-  static String _noCache(String url) =>
-      '$url?_ts=${DateTime.now().millisecondsSinceEpoch}';
+  /// manifest 或 delta 列表。坚果云不接受文件 URL 查询参数。
+  static String _noCache(String url) {
+    if (Uri.parse(url).host.toLowerCase() == 'dav.jianguoyun.com') return url;
+    return '$url?_ts=${DateTime.now().millisecondsSinceEpoch}';
+  }
 
   /// 获取全局 manifest。
   /// 404 返回 null（允许调用方建立首个基线）；其他失败抛异常，
   /// 防止把网络故障误判为"无基线"从而覆盖云端数据。
   Future<Manifest?> getManifest() async {
-    final resp = await _session.requestBytes(method: 'GET', url: _noCache(_manifestUrl));
+    final requestUrl = _noCache(_manifestUrl);
+    var resp = await _session.requestBytes(method: 'GET', url: requestUrl);
+    if (requestUrl != _manifestUrl &&
+        resp.statusCode != 200 &&
+        resp.statusCode != 404) {
+      // 其他 WebDAV 服务也可能拒绝查询参数，去掉防缓存参数重试。
+      resp = await _session.requestBytes(method: 'GET', url: _manifestUrl);
+    }
     if (resp.statusCode == 404) return null;
     if (resp.statusCode != 200) {
       throw Exception('manifest 获取失败: HTTP ${resp.statusCode}');
