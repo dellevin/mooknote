@@ -105,9 +105,9 @@ $env:FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
 
 - **main.dart** — App entry; initializes `UserPrefs`, installs global HTTP proxy overrides, `AppProvider`, auto-backup, usage stats, and sync validation on startup. Applies dynamic_color (Monet), frosted-glass theme, window_manager, media_kit
 - **models/data_models.dart** — All data models in one file (28 classes): `Movie`, `Book`, `Note`, `Game`, reviews (`MovieReview`/`BookReview`/`GameReview`), `MoviePoster`, `MovieEpisode`, `BookChapter`, `BookExcerpt`, `GameScreenshot`, `GameCompletion`, `GameLevel`, `Playlist`/`PlaylistItem`, `Person` + `MoviePerson`/`BookPerson`/`GamePerson`, `MovieCharacter`/`BookCharacter`/`GameCharacter`, `GalleryItem`, `CustomFieldDef`/`CustomModule`/`CustomModuleDesign`/`CustomModuleItem`. Each has `fromJson`/`toJson`/`copyWith`
-- **providers/app_provider.dart** — Single `AppProvider` (ChangeNotifier) holds all app state. Manages the four media type lists (movies, books, games, notes, playlists, people), theme mode, tab indices, drawer state, per-type UI preferences. Uses DAO pattern; `_useRemote` flag switches between local SQLite and remote server
+- **providers/app_provider.dart** — Single `AppProvider` (ChangeNotifier) holds all app state. Manages the four media type lists (movies, books, games, notes, playlists, people), theme mode, tab indices, drawer state, per-type UI preferences. Uses DAO pattern backed by local SQLite (sqflite)
 - **data/** — DAO layer + database:
-  - `database_helper.dart` — SQLite (sqflite), **version 59**, migration chain in `_onUpgrade`
+  - `database_helper.dart` — SQLite (sqflite), **version 62**, migration chain in `_onUpgrade`
   - Per-entity DAOs: `movie/`, `book/`, `game/`, `note/`, `person/`, `character/`, `tag/`, `gallery/` (含 `image_asset_dao` 图片自定义名), `playlist/`, `custom_module/` (CRUD operations)
 - **pages/** — UI by feature domain:
   - `movies/`, `book/`, `game/`, `note/` — detail/form/list pages per media type; detail pages each have 4 style builders (标准/毛玻璃/浅色极简/豆瓣) dispatched by global `UserPrefs.detailPageStyle`, modules ordered by `getDetailModules(type)`
@@ -120,7 +120,7 @@ $env:FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
   - `bangumi_service.dart` / `tmdb_service.dart` — 在线数据源 API 客户端
   - `api_proxy_client.dart` — 按用户配置构造带 `findProxy` 的 http.Client（仅 API 请求）
   - `http_proxy_overrides.dart` — 全局 `HttpOverrides`，按 host 分流代理，让 `Image.network` 等内部 HttpClient 也走代理
-  - `server_export_service.dart`, `changelog_service.dart`, `font_download_manager.dart`, `log_service.dart`, `report_service.dart`, `app_icon_channel.dart`, `media_scan_channel.dart`, `system_settings_channel.dart`
+  - `server_export_service.dart`, `changelog_service.dart`, `font_download_manager.dart`, `log_service.dart`, `report_service.dart`, `app_icon_channel.dart`, `lan_multicast_channel.dart`
 - **utils/** — `image_path_helper.dart`, `responsive.dart`, `toast_util.dart`, `slide_up_page_route.dart`, `theme/app_theme.dart`, `user_prefs.dart`, `server_config.dart`, `excel_exporter.dart`, `image_saver.dart`, `douban_parser.dart`, `steam_parser.dart`, `image_picker_helper.dart`
 - **l10n/** — 轻量自建 i18n：`app_strings.dart` 聚合 `en/en_*.dart` 各域英文 Map
 - **widgets/** — Shared widgets (list items, star rating, `custom_drawer`, `bottom_nav_bar` dock, app shell, frosted background, shimmer skeleton, master-detail scaffold, `add_sheet`)
@@ -137,8 +137,8 @@ Provider pattern. A single `AppProvider` (ChangeNotifier) is provided at the roo
 ### Data Layer
 
 - **Local**: SQLite via sqflite (`DatabaseHelper` singleton, DB name: `mooknote.db`; FFI on Windows)
-- **Remote**: Optional server sync via `ServerSyncService` / `ServerDataService`. Controlled by `UserPrefs.syncEnabled` + activation code
-- **DAO pattern**: Each entity has its own DAO operating locally or remotely based on the `_useRemote` flag in `AppProvider`
+- **Sync**: optional cloud sync via `services/cloud/` (token-gated by `CloudAuthService`), plus WebDAV full/incremental sync and LAN device sync under `services/sync/`
+- **DAO pattern**: each entity has its own DAO operating on the local SQLite database
 - **Soft delete**: Models have `isDeleted`; recycle bin page manages restores
 
 ### Image Storage
@@ -159,4 +159,4 @@ Python Flask backend (auth, admin API, sync API, web UI) for user stats and sync
 - `copyWith` uses a `_CopyWithNullSentinel` pattern to distinguish "not passed" from "passed null" for nullable fields
 - Route transitions use custom `SlideUpPageRoute` (bottom-to-top slide)
 - **SQL compatibility**: user devices may run old SQLite. Avoid 3.30+ syntax (e.g. `NULLS LAST` froze sorting on device); use `col IS NULL, col DESC` for null ordering instead.
-- DB migrations in `DatabaseHelper._onUpgrade` — always add new migration blocks with version checks (`if (oldVersion < N)`), and bump the version constant (currently 55)
+- DB migrations in `DatabaseHelper._onUpgrade` — always add new migration blocks with version checks (`if (oldVersion < N)`), and bump the version constant (currently 62)
