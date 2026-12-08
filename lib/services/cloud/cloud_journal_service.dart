@@ -97,7 +97,7 @@ class CloudJournalService {
     return result;
   }
 
-  /// 当月记录。mode：0=创建日期，1=观看/阅读日期
+  /// 当月记录。mode：0=创建日期，1=观看/阅读/通关日期，2=观看/阅读/购买日期
   Future<List<JournalEvent>> fetchMonth(int year, int month, int mode) =>
       _get('/month', {'year': '$year', 'month': '$month', 'mode': '$mode'});
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../providers/app_provider.dart';
 import '../utils/user_prefs.dart';
+import '../utils/status_labels.dart';
 import '../utils/slide_up_page_route.dart';
 import '../widgets/app_overlay.dart';
 import '../widgets/custom_module_icon.dart';
@@ -10,27 +11,32 @@ import '../pages/quick_add/quick_add_page.dart';
 
 /// 新增记录弹窗 — 供底部导航栏和 NavigationRail 共用
 
+String _currentStatus(AppProvider provider, String type) {
+  final index = switch (type) {
+    'movie' => provider.movieStatusIndex,
+    'book' => provider.bookStatusIndex,
+    'game' => provider.gameStatusIndex,
+    _ => 0,
+  };
+  final statuses = StatusLabels.orderedKeys(type);
+  return statuses[index.clamp(0, statuses.length - 1)];
+}
+
 void showQuickAddSheet(BuildContext context, AppProvider provider) {
   final currentTab = provider.mainTabIndex;
   switch (currentTab) {
     case 0:
-      final statusMap = {0: 'watched', 1: 'watching', 2: 'want_to_watch', 3: 'abandoned'};
-      final currentStatus =
-          statusMap[provider.movieStatusIndex] ?? 'want_to_watch';
+      final currentStatus = _currentStatus(provider, 'movie');
       Navigator.pushNamed(context, '/movie-form',
           arguments: {'initialStatus': currentStatus});
     case 1:
-      final statusMap = {0: 'read', 1: 'reading', 2: 'want_to_read', 3: 'abandoned'};
-      final currentStatus =
-          statusMap[provider.bookStatusIndex] ?? 'want_to_read';
+      final currentStatus = _currentStatus(provider, 'book');
       Navigator.pushNamed(context, '/book-form',
           arguments: {'initialStatus': currentStatus});
     case 2:
       Navigator.pushNamed(context, '/note-form');
     case 3:
-      final statusMap = {0: 'completed', 1: 'playing', 2: 'want_to_play', 3: 'abandoned'};
-      final currentStatus =
-          statusMap[provider.gameStatusIndex] ?? 'want_to_play';
+      final currentStatus = _currentStatus(provider, 'game');
       Navigator.pushNamed(context, '/game-form',
           arguments: {'initialStatus': currentStatus});
     default:
@@ -53,8 +59,7 @@ void showAddSheet(BuildContext context, AppProvider provider) {
       subtitle: '记录你看过的电影'.tr,
       onTap: () {
         Navigator.pop(outerContext);
-        final statusMap = {0: 'watched', 1: 'watching', 2: 'want_to_watch', 3: 'abandoned'};
-        final s = statusMap[provider.movieStatusIndex] ?? 'want_to_watch';
+        final s = _currentStatus(provider, 'movie');
         Navigator.pushNamed(outerContext, '/movie-form',
             arguments: {'initialStatus': s});
       },
@@ -77,8 +82,7 @@ void showAddSheet(BuildContext context, AppProvider provider) {
       subtitle: '记录你读过的书'.tr,
       onTap: () {
         Navigator.pop(outerContext);
-        final statusMap = {0: 'read', 1: 'reading', 2: 'want_to_read', 3: 'abandoned'};
-        final s = statusMap[provider.bookStatusIndex] ?? 'want_to_read';
+        final s = _currentStatus(provider, 'book');
         Navigator.pushNamed(outerContext, '/book-form',
             arguments: {'initialStatus': s});
       },
@@ -101,8 +105,7 @@ void showAddSheet(BuildContext context, AppProvider provider) {
       subtitle: '记录你玩过的游戏'.tr,
       onTap: () {
         Navigator.pop(outerContext);
-        final statusMap = {0: 'completed', 1: 'playing', 2: 'want_to_play', 3: 'abandoned'};
-        final s = statusMap[provider.gameStatusIndex] ?? 'want_to_play';
+        final s = _currentStatus(provider, 'game');
         Navigator.pushNamed(outerContext, '/game-form',
             arguments: {'initialStatus': s});
       },

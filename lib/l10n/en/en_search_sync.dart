@@ -349,8 +349,8 @@ const Map<String, String> enSearchSync = {
   '上传': 'Upload',
   '下载': 'Download',
   '支持的服务': 'Supported services',
-  '坚果云、Nextcloud、AList 等 WebDAV 服务':
-      'WebDAV services such as Jianguoyun, Nextcloud and AList',
+  '坚果云、Nextcloud、OpenList 等 WebDAV 服务':
+      'WebDAV services such as Jianguoyun, Nextcloud and OpenList',
   '服务器地址需包含 https://': 'The server URL must include https://',
   '首次同步可能需要较长时间': 'The first sync may take a while',
 

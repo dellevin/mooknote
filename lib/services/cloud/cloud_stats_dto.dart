@@ -37,6 +37,7 @@ class CloudTopRatedItem {
 class CloudStatsOverview {
   final int movieCount;
   final int bookCount;
+  final int gameCount;
   final int noteCount;
   final int completed;
   final double completionRate;
@@ -48,6 +49,7 @@ class CloudStatsOverview {
   const CloudStatsOverview({
     required this.movieCount,
     required this.bookCount,
+    required this.gameCount,
     required this.noteCount,
     required this.completed,
     required this.completionRate,
@@ -60,6 +62,7 @@ class CloudStatsOverview {
   factory CloudStatsOverview.fromJson(Map<String, dynamic> j) => CloudStatsOverview(
         movieCount: (j['movieCount'] as num?)?.toInt() ?? 0,
         bookCount: (j['bookCount'] as num?)?.toInt() ?? 0,
+        gameCount: (j['gameCount'] as num?)?.toInt() ?? 0,
         noteCount: (j['noteCount'] as num?)?.toInt() ?? 0,
         completed: (j['completed'] as num?)?.toInt() ?? 0,
         completionRate: (j['completionRate'] as num?)?.toDouble() ?? 0,
@@ -110,6 +113,7 @@ class CloudStatsRange {
   final double ratingAvg;
   final List<int> trendMovie;
   final List<int> trendBook;
+  final List<int> trendGame;
   final List<int> trendNote;
   final List<int> weekday;
   final List<int> cumulative;
@@ -131,6 +135,7 @@ class CloudStatsRange {
     required this.ratingAvg,
     required this.trendMovie,
     required this.trendBook,
+    required this.trendGame,
     required this.trendNote,
     required this.weekday,
     required this.cumulative,
@@ -184,6 +189,7 @@ class CloudStatsRange {
       ratingAvg: (ratingDist['avg'] as num?)?.toDouble() ?? 0,
       trendMovie: _intList(trend['movie']),
       trendBook: _intList(trend['book']),
+      trendGame: _intList(trend['game']),
       trendNote: _intList(trend['note']),
       weekday: _intList(j['weekday']),
       cumulative: _intList(j['cumulative']),
@@ -221,6 +227,7 @@ class CloudStatsAggregate {
         overview: const CloudStatsOverview(
             movieCount: 0,
             bookCount: 0,
+            gameCount: 0,
             noteCount: 0,
             completed: 0,
             completionRate: 0,
@@ -243,6 +250,7 @@ class CloudStatsAggregate {
         ratingAvg: 0,
         trendMovie: const [],
         trendBook: const [],
+        trendGame: const [],
         trendNote: const [],
         weekday: const [],
         cumulative: const [],

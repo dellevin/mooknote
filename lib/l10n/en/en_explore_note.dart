@@ -13,6 +13,7 @@ const Map<String, String> enExploreNote = {
   '本年': 'This Year',
   '完成率': 'Completion Rate',
   '已看+已读': 'Watched + Read',
+  '已看+已读+已通关': 'Watched + Read + Completed',
   '{period}新增': 'New {period}',
   '平均评分': 'Average Rating',
   '记录天数': 'Days Tracked',
@@ -109,8 +110,10 @@ const Map<String, String> enExploreNote = {
   // ── 日历 ──
   '创建日期': 'Date Created',
   '观看/阅读': 'Watched/Read',
+  '观看/阅读/购买': 'Watched/Read/Purchased',
   '按影视、书籍、游戏的录入时间归格': 'Grouped by when movies, books, and games were added',
   '按观看、读完、通关的实际日期归格': 'Grouped by the actual watch, finish, or completion date',
+  '按观看、读完、购买的实际日期归格': 'Grouped by the actual watch, finish, or purchase date',
   '日期类型': 'Date Type',
   '书影日历': 'Media Calendar',
   '搜索影视、书籍或游戏': 'Search movies, books or games',

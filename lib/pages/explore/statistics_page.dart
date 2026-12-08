@@ -27,6 +27,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   bool get _showMovies => UserPrefs().showMovieTab;
   bool get _showBooks => UserPrefs().showBookTab;
+  bool get _showGames => UserPrefs().showGameTab;
   bool get _showNotes => UserPrefs().showNoteTab;
 
   // ── 云端聚合结果（仅云模式使用；本地模式仍读 AppProvider 实体）──
@@ -123,7 +124,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
       _rangeMovies = _filterItemsByRange(fm, _movieDate);
       _rangeBooks = _filterItemsByRange(fb, _bookDate);
       _rangeNotes = _filterItemsByRange(fn, _noteDate);
-      _rangeGames = _filterItemsByRange(fg, (g) => g.createdAt);
+      _rangeGames = _filterItemsByRange(fg, _gameDate);
     }
     return (_rangeMovies!, _rangeBooks!, _rangeNotes!, _rangeGames!);
   }
@@ -132,6 +133,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
   DateTime _movieDate(dynamic m) => (m as Movie).watchDate ?? m.createdAt;
   /// 书籍用开始阅读日期优先，无则创建日期
   DateTime _bookDate(dynamic b) => (b as Book).startDate ?? b.createdAt;
+  /// 游戏用创建日期
+  DateTime _gameDate(dynamic g) => (g as Game).createdAt;
   /// 笔记用创建日期
   DateTime _noteDate(dynamic n) => (n as Note).createdAt;
 
@@ -245,15 +248,15 @@ class _StatisticsPageState extends State<StatisticsPage> {
   List<Widget> _buildSections(
       List<Movie> rfm, List<Book> rfb, List<Note> rfn, List<Game> rfg) {
     return [
-      _buildOverview(rfm, rfb, rfn),
-      _buildHabitsInsight(rfm, rfb, rfn),
-      _buildGenreRadar(rfm, rfb),
+      _buildOverview(rfm, rfb, rfn, rfg),
+      _buildHabitsInsight(rfm, rfb, rfn, rfg),
+      _buildGenreRadar(rfm, rfb, rfg),
       if (_showMovies || _showBooks) _buildTop5Section(rfm, rfb),
       _buildTopRated(rfm, rfb, rfg),
-      _buildRatingDistribution(rfm, rfb),
-      _buildTrendChart(rfm, rfb, rfn),
-      _buildWeekdayDistribution(rfm, rfb, rfn),
-      _buildCumulativeGrowth(rfm, rfb, rfn),
+      _buildRatingDistribution(rfm, rfb, rfg),
+      _buildTrendChart(rfm, rfb, rfn, rfg),
+      _buildWeekdayDistribution(rfm, rfb, rfn, rfg),
+      _buildCumulativeGrowth(rfm, rfb, rfn, rfg),
       _buildTagCloud(rfm, rfb, rfn, rfg),
     ];
   }
@@ -312,7 +315,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
       children: [
         Row(
           children: [
-            Expanded(child: _buildOverviewCard('完成率'.tr, o.completionRate == 0 ? '-' : '${(o.completionRate * 100).toStringAsFixed(0)}%', Icons.check_circle_outline, colors.primary, subtitle: o.completionRate > 0 ? '已看+已读'.tr : null)),
+            Expanded(child: _buildOverviewCard('完成率'.tr, o.completionRate == 0 ? '-' : '${(o.completionRate * 100).toStringAsFixed(0)}%', Icons.check_circle_outline, colors.primary, subtitle: o.completionRate > 0 ? '已看+已读+已通关'.tr : null)),
             const SizedBox(width: 10),
             Expanded(child: _buildOverviewCard('{period}新增'.trf({'period': periodLabel}), '${o.periodCount}', Icons.trending_up, const Color(0xFF66BB6A), subtitle: diff >= 0 ? '↑$diff' : '↓${diff.abs()}')),
           ],
@@ -359,8 +362,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final colors = Theme.of(context).colorScheme;
     final movieGenres = s.movieGenres;
     final bookGenres = s.bookGenres;
+    final gameGenres = s.gameGenres;
     final allGenres = <String, int>{...movieGenres};
     for (final e in bookGenres.entries) {
+      allGenres[e.key] = (allGenres[e.key] ?? 0) + e.value;
+    }
+    for (final e in gameGenres.entries) {
       allGenres[e.key] = (allGenres[e.key] ?? 0) + e.value;
     }
     final top6 = allGenres.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
@@ -392,6 +399,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       fillColor: const Color(0xFF7E57C2).withValues(alpha: 0.15),
                       borderWidth: 2,
                     ),
+                  if (gameGenres.isNotEmpty)
+                    RadarDataSet(
+                      dataEntries: top.map((e) => RadarEntry(value: (gameGenres[e.key] ?? 0) / math.max(1, maxVal))).toList(),
+                      borderColor: const Color(0xFFFF9800),
+                      fillColor: const Color(0xFFFF9800).withValues(alpha: 0.15),
+                      borderWidth: 2,
+                    ),
                 ],
                 radarBorderData: BorderSide(color: colors.outlineVariant, width: 0.5),
                 gridBorderData: BorderSide(color: colors.outlineVariant, width: 0.5),
@@ -412,7 +426,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 _buildLegend(const Color(0xFF4A90D9), '影视'.tr),
                 const SizedBox(width: 16),
               ],
-              if (bookGenres.isNotEmpty) _buildLegend(const Color(0xFF7E57C2), '书籍'.tr),
+              if (bookGenres.isNotEmpty) ...[
+                _buildLegend(const Color(0xFF7E57C2), '书籍'.tr),
+                const SizedBox(width: 16),
+              ],
+              if (gameGenres.isNotEmpty) _buildLegend(const Color(0xFFFF9800), '游戏'.tr),
             ],
           ),
         ],
@@ -582,11 +600,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final colors = Theme.of(context).colorScheme;
     final movieData = s.trendMovie;
     final bookData = s.trendBook;
+    final gameData = s.trendGame;
     final noteData = s.trendNote;
     if (movieData.isEmpty) return const SizedBox.shrink();
     final pointCount = movieData.length;
     final xLabels = _cloudTrendLabels();
-    final allValues = [...movieData, ...bookData, ...noteData];
+    final allValues = [...movieData, ...bookData, ...gameData, ...noteData];
     final maxVal = allValues.isEmpty ? 1 : allValues.reduce((a, b) => a > b ? a : b);
     final safeMax = maxVal == 0 ? 1 : maxVal;
     final title = _timeRange == 0 ? '周趋势'.tr : _timeRange == 1 ? '月趋势'.tr : '年度趋势'.tr;
@@ -604,6 +623,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 lineBarsData: [
                   if (_showMovies) _buildLineData(movieData, const Color(0xFF4A90D9)),
                   if (_showBooks) _buildLineData(bookData, const Color(0xFF7E57C2)),
+                  if (_showGames) _buildLineData(gameData, const Color(0xFFFF9800)),
                   if (_showNotes) _buildLineData(noteData, const Color(0xFF66BB6A)),
                 ],
                 titlesData: FlTitlesData(
@@ -642,6 +662,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       final labels = <String>[];
                       if (_showMovies) labels.add('影视');
                       if (_showBooks) labels.add('书籍');
+                      if (_showGames) labels.add('游戏');
                       if (_showNotes) labels.add('笔记');
                       if (sp.barIndex >= labels.length) return null;
                       return LineTooltipItem('${labels[sp.barIndex].tr} ${sp.y.toInt()}', TextStyle(color: colors.onInverseSurface, fontSize: 12, fontWeight: FontWeight.w600));
@@ -661,6 +682,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
               ],
               if (_showBooks) ...[
                 _buildLegend(const Color(0xFF7E57C2), '书籍'.tr),
+                const SizedBox(width: 16),
+              ],
+              if (_showGames) ...[
+                _buildLegend(const Color(0xFFFF9800), '游戏'.tr),
                 const SizedBox(width: 16),
               ],
               if (_showNotes) _buildLegend(const Color(0xFF66BB6A), '笔记'.tr),
@@ -867,15 +892,16 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   // ─── 1. 总览 ──────────────────────────────────────────────────────
 
-  Widget _buildOverview(List<Movie> movies, List<Book> books, List<Note> notes) {
+  Widget _buildOverview(List<Movie> movies, List<Book> books, List<Note> notes, List<Game> games) {
     final colors = Theme.of(context).colorScheme;
     final completed = movies.where((m) => m.status == 'watched').length +
-        books.where((b) => b.status == 'read').length;
-    final totalWithStatus = movies.length + books.length;
+        books.where((b) => b.status == 'read').length +
+        games.where((g) => g.status == 'completed').length;
+    final totalWithStatus = movies.length + books.length + games.length;
     final completionRate = totalWithStatus > 0 ? completed / totalWithStatus : 0.0;
 
     final now = DateTime.now();
-    final thisPeriod = movies.length + books.length + notes.length;
+    final thisPeriod = movies.length + books.length + games.length + notes.length;
 
     // 上期数据
     int lastPeriod;
@@ -883,28 +909,29 @@ class _StatisticsPageState extends State<StatisticsPage> {
       // 上周
       final start = DateTime(now.year, now.month, now.day - 13);
       final end = DateTime(now.year, now.month, now.day - 7);
-      lastPeriod = _countInDateRange(movies, books, notes, start, end);
+      lastPeriod = _countInDateRange(movies, books, games, notes, start, end);
     } else if (_timeRange == 1) {
       // 上月
       final start = DateTime(now.year, now.month, now.day - 59);
       final end = DateTime(now.year, now.month, now.day - 30);
-      lastPeriod = _countInDateRange(movies, books, notes, start, end);
+      lastPeriod = _countInDateRange(movies, books, games, notes, start, end);
     } else {
       // 去年同期
       final start = DateTime(now.year - 1, now.month, now.day);
       final end = now;
-      lastPeriod = _countInDateRangeFull(movies, books, notes, start, end);
+      lastPeriod = _countInDateRangeFull(movies, books, games, notes, start, end);
     }
     final diff = thisPeriod - lastPeriod;
 
     // 平均评分
-    final allRatings = [...movies, ...books].map((e) => (e as dynamic).rating as double?).where((r) => r != null && r > 0).toList();
+    final allRatings = [...movies, ...books, ...games].map((e) => (e as dynamic).rating as double?).where((r) => r != null && r > 0).toList();
     final avgRating = allRatings.isNotEmpty ? allRatings.reduce((a, b) => a! + b!)! / allRatings.length : 0.0;
 
     // 记录天数
     final allDates = [
       ...movies.map(_movieDate),
       ...books.map(_bookDate),
+      ...games.map(_gameDate),
       ...notes.map(_noteDate),
     ];
     final daysTracked = allDates.isNotEmpty ? now.difference(allDates.reduce((a, b) => a.isBefore(b) ? a : b)).inDays + 1 : 0;
@@ -915,7 +942,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
       children: [
         Row(
           children: [
-            Expanded(child: _buildOverviewCard('完成率'.tr, completionRate == 0 ? '-' : '${(completionRate * 100).toStringAsFixed(0)}%', Icons.check_circle_outline, colors.primary, subtitle: completionRate > 0 ? '已看+已读'.tr : null)),
+            Expanded(child: _buildOverviewCard('完成率'.tr, completionRate == 0 ? '-' : '${(completionRate * 100).toStringAsFixed(0)}%', Icons.check_circle_outline, colors.primary, subtitle: completionRate > 0 ? '已看+已读+已通关'.tr : null)),
             const SizedBox(width: 10),
             Expanded(child: _buildOverviewCard('{period}新增'.trf({'period': periodLabel}), '$thisPeriod', Icons.trending_up, const Color(0xFF66BB6A), subtitle: diff >= 0 ? '↑$diff' : '↓${diff.abs()}')),
           ],
@@ -932,15 +959,17 @@ class _StatisticsPageState extends State<StatisticsPage> {
     );
   }
 
-  int _countInDateRange(List<Movie> movies, List<Book> books, List<Note> notes, DateTime start, DateTime end) {
+  int _countInDateRange(List<Movie> movies, List<Book> books, List<Game> games, List<Note> notes, DateTime start, DateTime end) {
     return movies.where((m) { final d = _movieDate(m); return !d.isBefore(start) && d.isBefore(end); }).length +
         books.where((b) { final d = _bookDate(b); return !d.isBefore(start) && d.isBefore(end); }).length +
+        games.where((g) { final d = _gameDate(g); return !d.isBefore(start) && d.isBefore(end); }).length +
         notes.where((n) { final d = _noteDate(n); return !d.isBefore(start) && d.isBefore(end); }).length;
   }
 
-  int _countInDateRangeFull(List<Movie> movies, List<Book> books, List<Note> notes, DateTime start, DateTime end) {
+  int _countInDateRangeFull(List<Movie> movies, List<Book> books, List<Game> games, List<Note> notes, DateTime start, DateTime end) {
     return movies.where((m) { final d = _movieDate(m); return !d.isBefore(start) && d.isBefore(end); }).length +
         books.where((b) { final d = _bookDate(b); return !d.isBefore(start) && d.isBefore(end); }).length +
+        games.where((g) { final d = _gameDate(g); return !d.isBefore(start) && d.isBefore(end); }).length +
         notes.where((n) { final d = _noteDate(n); return !d.isBefore(start) && d.isBefore(end); }).length;
   }
 
@@ -994,11 +1023,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   // ─── 习惯洞察 ──────────────────────────────────────────────────
 
-  Widget _buildHabitsInsight(List<Movie> movies, List<Book> books, List<Note> notes) {
+  Widget _buildHabitsInsight(List<Movie> movies, List<Book> books, List<Note> notes, List<Game> games) {
     final colors = Theme.of(context).colorScheme;
     final allDates = [
       ...movies.map(_movieDate),
       ...books.map(_bookDate),
+      ...games.map(_gameDate),
       ...notes.map(_noteDate),
     ]..sort();
     if (allDates.isEmpty) return const SizedBox.shrink();
@@ -1072,16 +1102,19 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   // ─── 4. 类型偏好雷达图 ──────────────────────────────────────────
 
-  Widget _buildGenreRadar(List<Movie> movies, List<Book> books) {
+  Widget _buildGenreRadar(List<Movie> movies, List<Book> books, List<Game> games) {
     final colors = Theme.of(context).colorScheme;
     final movieGenres = <String, int>{};
     final bookGenres = <String, int>{};
+    final gameGenres = <String, int>{};
     for (final m in movies) { for (final g in m.genres) { movieGenres[g] = (movieGenres[g] ?? 0) + 1; } }
     for (final b in books) { for (final g in b.genres) { bookGenres[g] = (bookGenres[g] ?? 0) + 1; } }
+    for (final game in games) { for (final g in game.genres) { gameGenres[g] = (gameGenres[g] ?? 0) + 1; } }
 
     final allGenres = <String, int>{};
     allGenres.addAll(movieGenres);
     for (final e in bookGenres.entries) { allGenres[e.key] = (allGenres[e.key] ?? 0) + e.value; }
+    for (final e in gameGenres.entries) { allGenres[e.key] = (allGenres[e.key] ?? 0) + e.value; }
     final sorted = allGenres.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final top6 = sorted.take(6).toList();
     if (top6.length < 3) return const SizedBox.shrink();
@@ -1112,6 +1145,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       fillColor: const Color(0xFF7E57C2).withValues(alpha: 0.15),
                       borderWidth: 2,
                     ),
+                  if (gameGenres.isNotEmpty)
+                    RadarDataSet(
+                      dataEntries: top6.map((e) => RadarEntry(value: (gameGenres[e.key] ?? 0) / math.max(1, maxVal))).toList(),
+                      borderColor: const Color(0xFFFF9800),
+                      fillColor: const Color(0xFFFF9800).withValues(alpha: 0.15),
+                      borderWidth: 2,
+                    ),
                 ],
                 radarBorderData: BorderSide(color: colors.outlineVariant, width: 0.5),
                 gridBorderData: BorderSide(color: colors.outlineVariant, width: 0.5),
@@ -1132,7 +1172,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 _buildLegend(const Color(0xFF4A90D9), '影视'.tr),
                 const SizedBox(width: 16),
               ],
-              if (bookGenres.isNotEmpty) _buildLegend(const Color(0xFF7E57C2), '书籍'.tr),
+              if (bookGenres.isNotEmpty) ...[
+                _buildLegend(const Color(0xFF7E57C2), '书籍'.tr),
+                const SizedBox(width: 16),
+              ],
+              if (gameGenres.isNotEmpty) _buildLegend(const Color(0xFFFF9800), '游戏'.tr),
             ],
           ),
         ],
@@ -1255,11 +1299,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   // ─── 7. 评分分布 ──────────────────────────────────────────────────
 
-  Widget _buildRatingDistribution(List<Movie> movies, List<Book> books) {
+  Widget _buildRatingDistribution(List<Movie> movies, List<Book> books, List<Game> games) {
     final colors = Theme.of(context).colorScheme;
     final allRatings = <double>[];
     for (final m in movies) { if (m.rating != null) allRatings.add(m.rating!); }
     for (final b in books) { if (b.rating != null) allRatings.add(b.rating!); }
+    for (final g in games) { if (g.rating != null) allRatings.add(g.rating!); }
     if (allRatings.isEmpty) return const SizedBox.shrink();
 
     final avg = allRatings.reduce((a, b) => a + b) / allRatings.length;
@@ -1339,14 +1384,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   // ─── 8. 趋势图（周/月/年自适应）──────────────────────────────────
 
-  Widget _buildTrendChart(List<Movie> movies, List<Book> books, List<Note> notes) {
+  Widget _buildTrendChart(List<Movie> movies, List<Book> books, List<Note> notes, List<Game> games) {
     final colors = Theme.of(context).colorScheme;
     final now = DateTime.now();
 
     // 根据时间范围生成不同的数据点和标签
     late List<String> xLabels;
     late int pointCount;
-    late List<int> movieData, bookData, noteData;
+    late List<int> movieData, bookData, gameData, noteData;
 
     if (_timeRange == 0) {
       // 周：7天
@@ -1366,6 +1411,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
       noteData = List.generate(7, (i) {
         final d = DateTime(now.year, now.month, now.day - (6 - i));
         return notes.where((n) { final dt = _noteDate(n); return dt.year == d.year && dt.month == d.month && dt.day == d.day; }).length;
+      });
+      gameData = List.generate(7, (i) {
+        final d = DateTime(now.year, now.month, now.day - (6 - i));
+        return games.where((g) { final dt = _gameDate(g); return dt.year == d.year && dt.month == d.month && dt.day == d.day; }).length;
       });
     } else if (_timeRange == 1) {
       // 月：最近30天，按5天一组
@@ -1389,6 +1438,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
         final end = DateTime(now.year, now.month, now.day - (29 - (i + 1) * 5));
         return notes.where((n) { final dt = _noteDate(n); return !dt.isBefore(start) && dt.isBefore(end); }).length;
       });
+      gameData = List.generate(6, (i) {
+        final start = DateTime(now.year, now.month, now.day - (29 - i * 5));
+        final end = DateTime(now.year, now.month, now.day - (29 - (i + 1) * 5));
+        return games.where((g) { final dt = _gameDate(g); return !dt.isBefore(start) && dt.isBefore(end); }).length;
+      });
     } else {
       // 年：12个月
       pointCount = 12;
@@ -1408,9 +1462,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
         final d = DateTime(now.year, now.month - (11 - i), 1);
         return notes.where((n) { final dt = _noteDate(n); return dt.year == d.year && dt.month == d.month; }).length;
       });
+      gameData = List.generate(12, (i) {
+        final d = DateTime(now.year, now.month - (11 - i), 1);
+        return games.where((g) { final dt = _gameDate(g); return dt.year == d.year && dt.month == d.month; }).length;
+      });
     }
 
-    final allValues = [...movieData, ...bookData, ...noteData];
+    final allValues = [...movieData, ...bookData, ...gameData, ...noteData];
     final maxVal = allValues.isEmpty ? 1 : allValues.reduce((a, b) => a > b ? a : b);
     final safeMax = maxVal == 0 ? 1 : maxVal;
 
@@ -1429,6 +1487,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 lineBarsData: [
                   if (_showMovies) _buildLineData(movieData, const Color(0xFF4A90D9)),
                   if (_showBooks) _buildLineData(bookData, const Color(0xFF7E57C2)),
+                  if (_showGames) _buildLineData(gameData, const Color(0xFFFF9800)),
                   if (_showNotes) _buildLineData(noteData, const Color(0xFF66BB6A)),
                 ],
                 titlesData: FlTitlesData(
@@ -1467,6 +1526,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       final labels = <String>[];
                       if (_showMovies) labels.add('影视');
                       if (_showBooks) labels.add('书籍');
+                      if (_showGames) labels.add('游戏');
                       if (_showNotes) labels.add('笔记');
                       if (s.barIndex >= labels.length) return null;
                       return LineTooltipItem('${labels[s.barIndex].tr} ${s.y.toInt()}', TextStyle(color: colors.onInverseSurface, fontSize: 12, fontWeight: FontWeight.w600));
@@ -1486,6 +1546,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
               ],
               if (_showBooks) ...[
                 _buildLegend(const Color(0xFF7E57C2), '书籍'.tr),
+                const SizedBox(width: 16),
+              ],
+              if (_showGames) ...[
+                _buildLegend(const Color(0xFFFF9800), '游戏'.tr),
                 const SizedBox(width: 16),
               ],
               if (_showNotes) _buildLegend(const Color(0xFF66BB6A), '笔记'.tr),
@@ -1521,11 +1585,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   // ─── 9. 星期分布 ──────────────────────────────────────────────────
 
-  Widget _buildWeekdayDistribution(List<Movie> movies, List<Book> books, List<Note> notes) {
+  Widget _buildWeekdayDistribution(List<Movie> movies, List<Book> books, List<Note> notes, List<Game> games) {
     final colors = Theme.of(context).colorScheme;
     final allDates = [
       ...movies.map(_movieDate),
       ...books.map(_bookDate),
+      ...games.map(_gameDate),
       ...notes.map(_noteDate),
     ];
     if (allDates.isEmpty) return const SizedBox.shrink();
@@ -1576,11 +1641,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   // ─── 10. 累计增长 ──────────────────────────────────────────────────
 
-  Widget _buildCumulativeGrowth(List<Movie> movies, List<Book> books, List<Note> notes) {
+  Widget _buildCumulativeGrowth(List<Movie> movies, List<Book> books, List<Note> notes, List<Game> games) {
     final colors = Theme.of(context).colorScheme;
     final allItems = [
       ...movies.map(_movieDate),
       ...books.map(_bookDate),
+      ...games.map(_gameDate),
       ...notes.map(_noteDate),
     ];
     if (allItems.isEmpty) return const SizedBox.shrink();

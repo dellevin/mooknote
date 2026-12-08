@@ -107,7 +107,7 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
   String get _movieSubtitle {
     final parts = <String>[];
     if (_userPrefs.movieWallMode) {
-      parts.add('影视墙'.tr);
+      parts.add('不进行区分'.tr);
     } else {
       parts.add(_userPrefs.movieDisplayMode == 1 ? '分类状态'.tr : '观看状态'.tr);
       if (_userPrefs.movieDisplayMode == 0) {
@@ -126,7 +126,7 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
   String get _bookSubtitle {
     final parts = <String>[];
     if (_userPrefs.bookshelfMode) {
-      parts.add('书架'.tr);
+      parts.add('不进行区分'.tr);
     } else {
       parts.add(_userPrefs.bookDisplayMode == 1 ? '分类状态'.tr : '阅读状态'.tr);
       if (_userPrefs.bookDisplayMode == 0) {
@@ -152,7 +152,7 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
   String get _gameSubtitle {
     final parts = <String>[];
     if (_userPrefs.gameWallMode) {
-      parts.add('游戏墙'.tr);
+      parts.add('不进行区分'.tr);
     } else {
       parts.add('游玩状态'.tr);
       parts.add(['胶囊'.tr, '下划线'.tr, '芯片'.tr, '下拉'.tr, '模块内点击'.tr][_userPrefs.gameStatusBarStyle]);

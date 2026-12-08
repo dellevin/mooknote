@@ -72,7 +72,6 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
   List<MovieEpisode> _episodes = [];
   List<BookChapter> _chapters = [];
   List<GameLevel> _levels = [];
-  Map<String, List<GameCompletion>> _completionMap = {};
   // 纯本地模式的一次性全量事件（无需周期缓存）
   List<JournalEvent> _localAll = const [];
 
@@ -250,8 +249,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                 const SizedBox(height: 8),
                 optionTile(
                   icon: Icons.history_rounded,
-                  title: '观看/阅读'.tr,
-                  subtitle: '按观看、读完、通关的实际日期归格'.tr,
+                  title: '观看/阅读/购买'.tr,
+                  subtitle: '按观看、读完、购买的实际日期归格'.tr,
                   selected: _dateMode == 1,
                   onTap: () {
                     Navigator.pop(sheetContext);
@@ -441,18 +440,11 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
       provider.getAllMovieEpisodes(),
       provider.getAllBookChapters(),
       provider.getAllGameLevels(),
-      if (_dateMode == 1)
-        provider.getGameCompletionsMap()
-      else
-        Future.value(<String, List<GameCompletion>>{}),
     ]);
     if (!mounted) return;
     _episodes = results[0] as List<MovieEpisode>;
     _chapters = results[1] as List<BookChapter>;
     _levels = results[2] as List<GameLevel>;
-    if (_dateMode == 1) {
-      _completionMap = results[3] as Map<String, List<GameCompletion>>;
-    }
   }
 
   /// 纯本地模式：一次性全量收集
@@ -573,9 +565,23 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
       final gameById = {for (final g in provider.games) g.id: g};
       for (final g in provider.games) {
         if (g.isDeleted) continue;
-        if (byCreate) {
+        ev(
+          date: byCreate ? g.createdAt : g.purchaseDate,
+          type: 'game',
+          parentId: g.id,
+          title: g.title,
+          cover: g.coverPath,
+          rating: g.rating,
+          creators: g.developer,
+        );
+      }
+      if (byCreate) {
+        for (final l in _levels) {
+          if (!l.cleared) continue;
+          final g = gameById[l.gameId];
+          if (g == null || g.isDeleted) continue;
           ev(
-            date: g.createdAt,
+            date: l.createdAt,
             type: 'game',
             parentId: g.id,
             title: g.title,
@@ -584,38 +590,6 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             creators: g.developer,
           );
         }
-      }
-      if (!byCreate) {
-        // 观看模式：每条通关记录各占一格
-        for (final entry in _completionMap.entries) {
-          final g = gameById[entry.key];
-          if (g == null || g.isDeleted) continue;
-          for (final c in entry.value) {
-            ev(
-              date: c.completionDate,
-              type: 'game',
-              parentId: g.id,
-              title: g.title,
-              cover: g.coverPath,
-              rating: g.rating,
-              creators: g.developer,
-            );
-          }
-        }
-      }
-      for (final l in _levels) {
-        if (!l.cleared) continue;
-        final g = gameById[l.gameId];
-        if (g == null || g.isDeleted) continue;
-        ev(
-          date: byCreate ? l.createdAt : l.clearDate,
-          type: 'game',
-          parentId: g.id,
-          title: g.title,
-          cover: g.coverPath,
-          rating: g.rating,
-          creators: g.developer,
-        );
       }
     }
     return out;
@@ -642,18 +616,20 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
     }
   }
 
+  int get _cloudDateMode => _dateMode == 1 ? 2 : 0;
+
   Future<void> _ensureMonthVisible(int y, int m) async {
     if (!_anyCloud) return;
     final key = _monthKey(y, m);
     if (_periodCache.containsKey(key) || _loadingKeys.contains(key)) return;
-    await _loadPeriod(key, () => CloudJournalService.instance.fetchMonth(y, m, _dateMode));
+    await _loadPeriod(key, () => CloudJournalService.instance.fetchMonth(y, m, _cloudDateMode));
   }
 
   Future<void> _ensureYearVisible(int y) async {
     if (!_anyCloud) return;
     final key = _yearKey(y);
     if (_periodCache.containsKey(key) || _loadingKeys.contains(key)) return;
-    await _loadPeriod(key, () => CloudJournalService.instance.fetchYear(y, _dateMode));
+    await _loadPeriod(key, () => CloudJournalService.instance.fetchYear(y, _cloudDateMode));
   }
 
   Future<void> _loadPeriod(

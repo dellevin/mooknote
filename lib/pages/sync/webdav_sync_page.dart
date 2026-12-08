@@ -1345,7 +1345,7 @@ class _WebDAVSyncPageState extends State<WebDAVSyncPage> {
                   color: colors.onSurface.withValues(alpha: 0.4),
                   letterSpacing: 0.5)),
           const SizedBox(height: 10),
-          _tip(colors, '坚果云、Nextcloud、AList 等 WebDAV 服务'.tr),
+          _tip(colors, '坚果云、Nextcloud、OpenList 等 WebDAV 服务'.tr),
           _tip(colors, '服务器地址需包含 https://'.tr),
           _tip(colors, '首次同步可能需要较长时间'.tr),
         ],

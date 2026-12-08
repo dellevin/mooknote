@@ -209,12 +209,12 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         colors: colors,
       ),
       _optionRow(
-        label: '显示模式'.tr,
+        label: '分类模式'.tr,
         selected: _movieWallMode ? 2 : _movieDisplayMode,
         options: [
           (0, Icons.visibility_outlined, '观看状态'.tr),
           (1, Icons.category_outlined, '分类状态'.tr),
-          (2, Icons.movie_outlined, '影视墙'.tr),
+          (2, Icons.movie_outlined, '不进行区分'.tr),
         ],
         onChanged: (v) {
           if (v == 2) {
@@ -241,7 +241,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
           colors: colors,
         ),
       _optionRow(
-        label: '布局样式'.tr,
+        label: '列表页布局样式'.tr,
         selected: _movieLayout,
         options: [
           (0, Icons.grid_view_outlined, '海报网格'.tr),
@@ -362,12 +362,12 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         colors: colors,
       ),
       _optionRow(
-        label: '显示模式'.tr,
+        label: '分类模式'.tr,
         selected: _bookshelfMode ? 2 : _bookDisplayMode,
         options: [
           (0, Icons.auto_stories_outlined, '阅读状态'.tr),
           (1, Icons.category_outlined, '分类状态'.tr),
-          (2, Icons.menu_book_outlined, '书架'.tr),
+          (2, Icons.menu_book_outlined, '不进行区分'.tr),
         ],
         onChanged: (v) {
           if (v == 2) {
@@ -394,7 +394,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
           colors: colors,
         ),
       _optionRow(
-        label: '布局样式'.tr,
+        label: '列表页布局样式'.tr,
         selected: _bookLayout,
         options: [
           (0, Icons.grid_view_outlined, '海报网格'.tr),
@@ -515,11 +515,11 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         colors: colors,
       ),
       _optionRow(
-        label: '显示模式'.tr,
+        label: '分类模式'.tr,
         selected: _gameWallMode ? 1 : 0,
         options: [
           (0, Icons.sports_esports_outlined, '游玩状态'.tr),
-          (1, Icons.grid_view_outlined, '游戏墙'.tr),
+          (1, Icons.grid_view_outlined, '不进行区分'.tr),
         ],
         onChanged: (v) => _setWallMode('game', v == 1),
         colors: colors,
@@ -539,7 +539,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
           colors: colors,
         ),
       _optionRow(
-        label: '布局样式'.tr,
+        label: '列表页布局样式'.tr,
         selected: _gameLayout,
         options: [
           (0, Icons.grid_view_outlined, '海报网格'.tr),

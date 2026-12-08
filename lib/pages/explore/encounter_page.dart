@@ -18,6 +18,7 @@ class EncounterPage extends StatefulWidget {
 class _EncounterPageState extends State<EncounterPage> {
   bool get _anyCloud => UserPrefs().cloudMovieMode ||
       UserPrefs().cloudBookMode ||
+      UserPrefs().cloudGameMode ||
       UserPrefs().cloudNoteMode;
 
   bool _cloudLoading = false;
@@ -100,6 +101,7 @@ class _EncounterPageState extends State<EncounterPage> {
               now,
               (_cloud['movieCount'] ?? 0) +
                   (_cloud['bookCount'] ?? 0) +
+                  (_cloud['gameCount'] ?? 0) +
                   (_cloud['noteCount'] ?? 0),
               _cloud['noteWords'] ?? 0,
               _cloud['imageCount'] ?? 0,
@@ -108,6 +110,7 @@ class _EncounterPageState extends State<EncounterPage> {
               builder: (context, provider, child) {
                 final movies = provider.movies.where((m) => !m.isDeleted).toList();
                 final books = provider.books.where((b) => !b.isDeleted).toList();
+                final games = provider.games.where((g) => !g.isDeleted).toList();
                 final notes = provider.notes.where((n) => !n.isDeleted).toList();
 
                 final noteWords = notes.fold<int>(0, (sum, n) => sum + n.content.length);
@@ -118,6 +121,9 @@ class _EncounterPageState extends State<EncounterPage> {
                 for (final b in books) {
                   if (b.coverPath != null && b.coverPath!.isNotEmpty) imageCount++;
                 }
+                for (final g in games) {
+                  if (g.coverPath != null && g.coverPath!.isNotEmpty) imageCount++;
+                }
                 for (final n in notes) {
                   imageCount += n.images.length;
                 }
@@ -127,7 +133,7 @@ class _EncounterPageState extends State<EncounterPage> {
                   days,
                   firstUse,
                   now,
-                  movies.length + books.length + notes.length,
+                  movies.length + books.length + games.length + notes.length,
                   noteWords,
                   imageCount,
                 );

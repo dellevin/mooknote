@@ -104,7 +104,7 @@ class CloudExploreService {
     return data.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
-  /// 相遇统计：影视/书籍/笔记记录数、笔记总字数、图片总数。
+  /// 相遇统计：影视/书籍/游戏/笔记记录数、笔记总字数、图片总数。
   /// 后端 SUM(...) 返回 Long，会被 Jackson 序列化为字符串（如 "239"），
   /// COUNT(*) 的 Integer 仍是数字，两种都要兼容，直接 as num 会抛 TypeError。
   Future<Map<String, int>> fetchEncounter() async {
