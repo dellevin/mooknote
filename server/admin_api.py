@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 from flask import request, jsonify
 from auth import login_required
-from database import get_db
+from database import feedback_rows_with_messages, get_db
 
 
 def register_admin_routes(app):
@@ -266,10 +266,11 @@ def register_admin_routes(app):
         sql += " ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 300"
         with get_db() as conn:
             rows = conn.execute(sql, args).fetchall()
+            items = feedback_rows_with_messages(conn, rows)
             counts = conn.execute(
                 "SELECT status, COUNT(*) AS c FROM feedback GROUP BY status").fetchall()
         return jsonify({
-            "items": [dict(r) for r in rows],
+            "items": items,
             "counts": {r["status"]: r["c"] for r in counts},
         })
 
@@ -278,17 +279,58 @@ def register_admin_routes(app):
     def admin_feedback_update(item_id):
         data = request.get_json(silent=True) or {}
         status = (data.get("status") or "").strip()
-        reply = (data.get("reply") or "").strip()[:2000]
         if status not in ("pending", "done"):
             return jsonify({"error": "invalid status"}), 400
         now = datetime.now(timezone.utc).isoformat()
         with get_db() as conn:
-            conn.execute(
-                "UPDATE feedback SET status=?, reply=?, updated_at=? WHERE id=?",
-                (status, reply, now, item_id),
-            )
+            if "reply" in data:
+                reply = (data.get("reply") or "").strip()[:2000]
+                conn.execute(
+                    "UPDATE feedback SET status=?, reply=?, updated_at=? WHERE id=?",
+                    (status, reply, now, item_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE feedback SET status=?, updated_at=? WHERE id=?",
+                    (status, now, item_id),
+                )
             conn.commit()
         return jsonify({"status": "ok"})
+
+    @app.route("/api/admin/feedback/<int:item_id>/messages", methods=["POST"])
+    @login_required
+    def admin_feedback_message(item_id):
+        data = request.get_json(silent=True) or {}
+        content = (data.get("content") or "").strip()[:2000]
+        if not content:
+            return jsonify({"error": "content is required"}), 400
+        now = datetime.now(timezone.utc).isoformat()
+        with get_db() as conn:
+            feedback = conn.execute(
+                "SELECT id FROM feedback WHERE id=?", (item_id,)
+            ).fetchone()
+            if feedback is None:
+                return jsonify({"error": "feedback not found"}), 404
+            cursor = conn.execute(
+                "INSERT INTO feedback_messages (feedback_id, sender, content, created_at) "
+                "VALUES (?, 'developer', ?, ?)",
+                (item_id, content, now),
+            )
+            conn.execute(
+                "UPDATE feedback SET reply=?, updated_at=? WHERE id=?",
+                (content, now, item_id),
+            )
+            conn.commit()
+        return jsonify({
+            "status": "ok",
+            "message": {
+                "id": cursor.lastrowid,
+                "feedback_id": item_id,
+                "sender": "developer",
+                "content": content,
+                "created_at": now,
+            },
+        })
 
     @app.route("/api/admin/feedback/<int:item_id>", methods=["DELETE"])
     @login_required

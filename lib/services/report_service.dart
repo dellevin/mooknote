@@ -171,7 +171,28 @@ class ReportService {
     }
   }
 
-  /// 拉取自己的反馈与管理员回复
+  /// 在已有反馈会话中继续发送消息
+  Future<bool> sendFeedbackMessage(int feedbackId, String content) async {
+    final deviceId = UserPrefs().deviceId;
+    if (deviceId.isEmpty || content.trim().isEmpty) return false;
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('${ServerConfig.apiBase}/feedback/$feedbackId/messages'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'device_hash': deviceId,
+              'content': content.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      return resp.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 拉取自己的反馈会话
   Future<List<Map<String, dynamic>>> fetchMyFeedback() async {
     final deviceId = UserPrefs().deviceId;
     if (deviceId.isEmpty) return [];

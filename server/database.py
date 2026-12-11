@@ -12,6 +12,27 @@ def get_db() -> sqlite3.Connection:
     return conn
 
 
+def feedback_rows_with_messages(conn, rows):
+    """将反馈行转换为字典，并附加按时间排序的完整对话。"""
+    items = [dict(row) for row in rows]
+    if not items:
+        return items
+    ids = [item["id"] for item in items]
+    placeholders = ",".join("?" for _ in ids)
+    messages = conn.execute(
+        f"SELECT id, feedback_id, sender, content, created_at "
+        f"FROM feedback_messages WHERE feedback_id IN ({placeholders}) "
+        "ORDER BY created_at ASC, id ASC",
+        ids,
+    ).fetchall()
+    grouped = {item_id: [] for item_id in ids}
+    for message in messages:
+        grouped[message["feedback_id"]].append(dict(message))
+    for item in items:
+        item["messages"] = grouped[item["id"]]
+    return items
+
+
 def init_db():
     with get_db() as conn:
         # WAL 模式持久化在 DB 文件中，只需初始化时设置一次
@@ -190,6 +211,43 @@ def init_db():
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status, created_at)")
+
+        # 反馈对话消息：用户和开发者可围绕同一条反馈持续交流
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS feedback_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                feedback_id INTEGER NOT NULL,
+                sender TEXT NOT NULL CHECK(sender IN ('user', 'developer')),
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(feedback_id) REFERENCES feedback(id) ON DELETE CASCADE
+            )
+        """)
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_feedback_message_time "
+            "ON feedback_messages(feedback_id, created_at, id)"
+        )
+
+        # 兼容旧数据：原反馈内容和单次管理员回复转为会话中的消息。
+        conn.execute("""
+            INSERT INTO feedback_messages (feedback_id, sender, content, created_at)
+            SELECT f.id, 'user', f.content, f.created_at
+            FROM feedback f
+            WHERE TRIM(f.content) <> ''
+              AND NOT EXISTS (
+                  SELECT 1 FROM feedback_messages m WHERE m.feedback_id=f.id
+              )
+        """)
+        conn.execute("""
+            INSERT INTO feedback_messages (feedback_id, sender, content, created_at)
+            SELECT f.id, 'developer', f.reply, f.updated_at
+            FROM feedback f
+            WHERE TRIM(f.reply) <> ''
+              AND NOT EXISTS (
+                  SELECT 1 FROM feedback_messages m
+                  WHERE m.feedback_id=f.id AND m.sender='developer'
+              )
+        """)
 
         conn.commit()
 

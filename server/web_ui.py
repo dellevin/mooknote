@@ -102,7 +102,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 
 <div id="feedbackView" style="display:none">
 <div class="card" style="display:flex;flex-direction:column;height:calc(100vh - 112px)">
-<div class="card-header"><div><div class="card-title">意见反馈</div><div class="card-sub">App 端用户提交，可回复（用户在 App 内查看回复）</div></div>
+<div class="card-header"><div><div class="card-title">意见反馈</div><div class="card-sub">与 App 用户持续对话，反馈状态由管理员手动更新</div></div>
 <div class="date-preset" id="fbTabs">
 <button onclick="filterFeedback('')" data-status="" class="active">全部</button>
 <button onclick="filterFeedback('pending')" data-status="pending">待处理</button>
@@ -591,6 +591,13 @@ function filterFeedback(s){
   document.querySelectorAll('#fbTabs button').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-status')===s)});
   loadFeedback();
 }
+function feedbackMessages(f){
+  var messages=f.messages||[];
+  if(messages.length)return messages;
+  messages=[{sender:'user',content:f.content||'',created_at:f.created_at}];
+  if(f.reply)messages.push({sender:'developer',content:f.reply,created_at:f.updated_at});
+  return messages;
+}
 function loadFeedback(){
   apiFetch('/api/admin/feedback'+(_fbStatus?('?status='+_fbStatus):'')).then(function(d){
     if(d.counts){
@@ -605,18 +612,18 @@ function loadFeedback(){
     if(!d.items||d.items.length===0){l.innerHTML='<div class="empty">暂无反馈</div>';return}
     var h='';
     d.items.forEach(function(f){
-      var pend=f.status==='pending';
+      var pend=f.status==='pending',messages=feedbackMessages(f),last=messages[messages.length-1]||{};
       h+='<div class="cl-item">';
       h+='<div class="cl-head"><div class="cl-meta">';
       h+='<span style="font-size:10px;padding:2px 8px;border-radius:99px;flex-shrink:0;'+(pend?'background:#FFF3E0;color:#E65100':'background:#E8F5E9;color:#2E7D32')+'">'+(pend?'待处理':'已处理')+'</span>';
-      h+='<span style="font-size:11px;color:var(--light)">'+escHtml(f.app_version||'')+(f.device_type?' · '+escHtml(f.device_type):'')+' · '+fmtDate(f.created_at)+'</span>';
+      h+='<span style="font-size:11px;color:var(--light)">'+escHtml(f.app_version||'')+(f.device_type?' · '+escHtml(f.device_type):'')+' · '+fmtDate(f.updated_at||f.created_at)+'</span>';
       h+='</div><div class="cl-actions">';
-      h+='<button class="btn btn-xs" onclick="replyFeedback('+f.id+')">回复</button>';
+      h+='<button class="btn btn-xs" onclick="replyFeedback('+f.id+')">查看对话 · '+messages.length+'</button>';
       h+='<button class="btn btn-xs btn-danger" onclick="delFeedback('+f.id+')">删除</button>';
       h+='</div></div>';
-      h+='<div style="font-size:13px;color:var(--black);line-height:1.6;white-space:pre-wrap;word-break:break-word">'+escHtml(f.content)+'</div>';
+      h+='<div style="font-size:13px;color:var(--black);line-height:1.6;white-space:pre-wrap;word-break:break-word">'+escHtml(last.content||'')+'</div>';
+      h+='<div style="font-size:10px;color:var(--light);margin-top:5px">'+(last.sender==='developer'?'开发者':'用户')+' · '+fmtDate(last.created_at)+'</div>';
       if(f.contact)h+='<div style="font-size:11px;color:var(--light);margin-top:6px">联系方式：'+escHtml(f.contact)+'</div>';
-      if(f.reply)h+='<div style="margin-top:8px;padding:8px 12px;background:var(--accent-soft);border-left:2px solid var(--accent);border-radius:0 8px 8px 0;font-size:12px;color:var(--gray);white-space:pre-wrap">'+escHtml(f.reply)+'</div>';
       h+='</div>';
     });
     l.innerHTML=h;
@@ -626,19 +633,44 @@ function replyFeedback(id){
   apiFetch('/api/admin/feedback').then(function(d){
     var f=null;(d.items||[]).forEach(function(x){if(x.id===id)f=x});
     if(!f){showToast('未找到该反馈',false);return}
-    var html='<div style="font-size:12px;color:var(--gray);padding:10px 12px;background:var(--bg);border-radius:var(--radius-sm);margin-bottom:12px;white-space:pre-wrap">'+escHtml(f.content)+'</div>';
-    html+='<div class="el-form-item"><label>回复内容（用户在 App 内可见）</label><textarea class="el-input" id="fbReply" rows="4" style="resize:vertical">'+escHtml(f.reply||'')+'</textarea></div>';
-    html+='<div class="el-form-item"><label>状态</label><select class="el-input" id="fbStatus">'
+    var messages=feedbackMessages(f);
+    var html='<div id="fbConversation" style="max-height:42vh;overflow-y:auto;padding:4px 2px 12px;margin-bottom:12px">';
+    messages.forEach(function(m){
+      var dev=m.sender==='developer';
+      html+='<div style="display:flex;justify-content:'+(dev?'flex-end':'flex-start')+';margin-bottom:10px"><div style="max-width:82%">';
+      html+='<div style="font-size:10px;color:var(--light);margin:0 4px 3px;text-align:'+(dev?'right':'left')+'">'+(dev?'开发者':'用户')+' · '+fmtDate(m.created_at)+'</div>';
+      html+='<div style="padding:9px 12px;border-radius:'+(dev?'12px 12px 3px 12px':'12px 12px 12px 3px')+';background:'+(dev?'var(--accent)':'var(--bg)')+';color:'+(dev?'#fff':'var(--black)')+';font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word">'+escHtml(m.content||'')+'</div>';
+      html+='</div></div>';
+    });
+    html+='</div>';
+    html+='<div class="el-form-item"><label>继续回复</label><textarea class="el-input" id="fbReply" rows="4" maxlength="2000" style="resize:vertical" placeholder="输入回复内容…"></textarea></div>';
+    html+='<div class="el-form-item"><label>状态（手动更新）</label><select class="el-input" id="fbStatus">'
       +'<option value="pending"'+(f.status==='pending'?' selected':'')+'>待处理</option>'
       +'<option value="done"'+(f.status==='done'?' selected':'')+'>已处理</option></select></div>';
-    showModal('回复反馈','',html,[
-      _btn('取消','btn','',closeModal),
-      _btn('保存','btn-black','',function(){
-        var box=document.querySelector('.modal-box');
-        apiFetch('/api/admin/feedback/'+id,{method:'PUT',body:JSON.stringify({status:box.querySelector('#fbStatus').value,reply:box.querySelector('#fbReply').value.trim()})})
-          .then(function(){closeModal();loadFeedback();showToast('已保存',true)}).catch(function(){});
+    showModal('反馈对话','<span id="fbMessageCount">'+messages.length+'</span> 条消息',html,[
+      _btn('关闭','btn','',closeModal),
+      _btn('更新状态','btn','',function(){
+        var box=document.querySelector('.modal-box'),status=box.querySelector('#fbStatus').value;
+        apiFetch('/api/admin/feedback/'+id,{method:'PUT',body:JSON.stringify({status:status})})
+          .then(function(){loadFeedback();showToast('状态已更新',true)}).catch(function(){});
+      }),
+      _btn('发送回复','btn-black','',function(){
+        var box=document.querySelector('.modal-box'),input=box.querySelector('#fbReply'),content=input.value.trim();
+        if(!content){showToast('请输入回复内容',false);return}
+        apiFetch('/api/admin/feedback/'+id+'/messages',{method:'POST',body:JSON.stringify({content:content})})
+          .then(function(d){
+            var m=d.message||{},area=box.querySelector('#fbConversation');
+            var bubble='<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><div style="max-width:82%">'
+              +'<div style="font-size:10px;color:var(--light);margin:0 4px 3px;text-align:right">开发者 · '+fmtDate(m.created_at)+'</div>'
+              +'<div style="padding:9px 12px;border-radius:12px 12px 3px 12px;background:var(--accent);color:#fff;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word">'+escHtml(m.content||content)+'</div></div></div>';
+            area.insertAdjacentHTML('beforeend',bubble);area.scrollTop=area.scrollHeight;
+            input.value='';messages.push(m);
+            var count=box.querySelector('#fbMessageCount');if(count)count.textContent=messages.length;
+            loadFeedback();showToast('回复已发送',true);
+          }).catch(function(){});
       })
     ]);
+    var area=document.querySelector('.modal-box #fbConversation');if(area)area.scrollTop=area.scrollHeight;
   }).catch(function(){});
 }
 function delFeedback(id){

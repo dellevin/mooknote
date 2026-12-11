@@ -342,8 +342,7 @@ class _MyFeedbackSheetState extends State<_MyFeedbackSheet> {
                     onRefresh: _load,
                     child: _items.isEmpty
                         ? ListView(
-                            physics:
-                                const AlwaysScrollableScrollPhysics(),
+                            physics: const AlwaysScrollableScrollPhysics(),
                             children: [
                               const SizedBox(height: 90),
                               Center(
@@ -365,14 +364,24 @@ class _MyFeedbackSheetState extends State<_MyFeedbackSheet> {
                             ],
                           )
                         : ListView.builder(
-                            physics:
-                                const AlwaysScrollableScrollPhysics(),
-                            padding:
-                                const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                             itemCount: _items.length,
                             itemBuilder: (ctx, i) => Padding(
                               padding: const EdgeInsets.only(bottom: 10),
-                              child: _FeedbackItem(item: _items[i]),
+                              child: _FeedbackItem(
+                                item: _items[i],
+                                onTap: () async {
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => _FeedbackConversationPage(
+                                        initialItem: _items[i],
+                                      ),
+                                    ),
+                                  );
+                                  _load();
+                                },
+                              ),
                             ),
                           ),
                   ),
@@ -383,100 +392,456 @@ class _MyFeedbackSheetState extends State<_MyFeedbackSheet> {
   }
 }
 
-/// 单条反馈卡片：状态徽章 + 内容 + 开发者回复
+/// 单条反馈会话卡片：展示首条反馈、消息统计和会话时间。
 class _FeedbackItem extends StatelessWidget {
   final Map<String, dynamic> item;
-  const _FeedbackItem({required this.item});
-
-  String _fmtTime(String? iso) {
-    if (iso == null || iso.isEmpty) return '';
-    final dt = DateTime.tryParse(iso)?.toLocal();
-    if (dt == null) return iso.substring(0, iso.length.clamp(0, 16));
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${dt.year}-${two(dt.month)}-${two(dt.day)} '
-        '${two(dt.hour)}:${two(dt.minute)}';
-  }
+  final VoidCallback onTap;
+  const _FeedbackItem({required this.item, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final pending = item['status'] == 'pending';
-    final reply = (item['reply'] as String? ?? '').trim();
-    // 状态色与徽章页分组色板一致
+    final messages = _feedbackMessages(item);
+    final userMessages =
+        messages.where((message) => message['sender'] == 'user').toList();
+    final developerCount =
+        messages.where((message) => message['sender'] == 'developer').length;
+    final firstMessage = userMessages.isEmpty ? null : userMessages.first;
+    final latestReply = messages.length > 1 ? messages.last : null;
     final statusColor =
         pending ? const Color(0xFFFFB300) : const Color(0xFF66BB6A);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHigh.withValues(alpha: 0.5),
+    return Material(
+      color: colors.surfaceContainerHigh.withValues(alpha: 0.5),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  pending ? '待处理'.tr : '已处理'.tr,
-                  style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: statusColor),
-                ),
-              ),
-              const Spacer(),
-              Text(_fmtTime(item['created_at'] as String?),
-                  style: TextStyle(
-                      fontSize: 10,
-                      color: colors.onSurface.withValues(alpha: 0.35))),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(item['content'] as String? ?? '',
-              style: TextStyle(
-                  fontSize: 13, height: 1.6, color: colors.onSurface)),
-          if (reply.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      Icon(Icons.reply, size: 12, color: colors.primary),
-                      const SizedBox(width: 4),
-                      Text('开发者回复'.tr,
-                          style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: colors.primary)),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(reply,
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      pending ? '待处理'.tr : '已处理'.tr,
                       style: TextStyle(
-                          fontSize: 12,
-                          height: 1.5,
-                          color: colors.onSurface.withValues(alpha: 0.8))),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: statusColor,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '{n} 条消息'.trf({'n': '${messages.length}'}),
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: colors.onSurface.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 16,
+                    color: colors.onSurface.withValues(alpha: 0.3),
+                  ),
                 ],
               ),
+              const SizedBox(height: 9),
+              Text(
+                firstMessage?['content']?.toString() ?? '',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.55,
+                  color: colors.onSurface,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: [
+                  _FeedbackCountLabel(
+                    icon: Icons.person_outline_rounded,
+                    text: '用户发送 {n} 条'.trf({'n': '${userMessages.length}'}),
+                  ),
+                  _FeedbackCountLabel(
+                    icon: Icons.support_agent_rounded,
+                    text: '开发者回复 {n} 条'.trf({'n': '$developerCount'}),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Divider(height: 1, color: colors.outlineVariant),
+              const SizedBox(height: 9),
+              Text(
+                '创建时间：{time}'.trf({
+                  'time': _formatFeedbackTime(item['created_at']?.toString()),
+                }),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: colors.onSurface.withValues(alpha: 0.4),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '最新回复：{time}'.trf({
+                  'time': latestReply == null
+                      ? '暂无回复'.tr
+                      : _formatFeedbackTime(
+                          latestReply['created_at']?.toString(),
+                        ),
+                }),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: colors.onSurface.withValues(alpha: 0.4),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedbackCountLabel extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const _FeedbackCountLabel({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          icon,
+          size: 13,
+          color: colors.onSurface.withValues(alpha: 0.45),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+            color: colors.onSurface.withValues(alpha: 0.5),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FeedbackConversationPage extends StatefulWidget {
+  final Map<String, dynamic> initialItem;
+  const _FeedbackConversationPage({required this.initialItem});
+
+  @override
+  State<_FeedbackConversationPage> createState() =>
+      _FeedbackConversationPageState();
+}
+
+class _FeedbackConversationPageState extends State<_FeedbackConversationPage> {
+  final _replyCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
+  late Map<String, dynamic> _item;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _item = Map<String, dynamic>.from(widget.initialItem);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEnd());
+  }
+
+  @override
+  void dispose() {
+    _replyCtrl.dispose();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final items = await ReportService.instance.fetchMyFeedback();
+    if (!mounted) return;
+    final id = _item['id'];
+    for (final item in items) {
+      if (item['id'] == id) {
+        setState(() => _item = item);
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEnd());
+        break;
+      }
+    }
+  }
+
+  Future<void> _send() async {
+    final content = _replyCtrl.text.trim();
+    if (content.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    final ok = await ReportService.instance
+        .sendFeedbackMessage(_item['id'] as int, content);
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (!ok) {
+      ToastUtil.show(context, '发送失败，请稍后重试'.tr);
+      return;
+    }
+    _replyCtrl.clear();
+    await _reload();
+  }
+
+  void _scrollToEnd() {
+    if (!_scrollCtrl.hasClients) return;
+    _scrollCtrl.animateTo(
+      _scrollCtrl.position.maxScrollExtent,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final messages = _feedbackMessages(_item);
+    final pending = _item['status'] == 'pending';
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: Text('反馈对话'.tr),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Center(
+              child: Text(
+                pending ? '待处理'.tr : '已处理'.tr,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: pending
+                      ? const Color(0xFFE49B00)
+                      : const Color(0xFF43A047),
+                ),
+              ),
             ),
-          ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _reload,
+              child: ListView.builder(
+                controller: _scrollCtrl,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+                itemCount: messages.length,
+                itemBuilder: (context, index) => _FeedbackMessageBubble(
+                  message: messages[index],
+                ),
+              ),
+            ),
+          ),
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              12,
+              10,
+              12,
+              10 + MediaQuery.paddingOf(context).bottom,
+            ),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(
+                top: BorderSide(color: colors.outlineVariant, width: 0.6),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _replyCtrl,
+                    minLines: 1,
+                    maxLines: 5,
+                    maxLength: 2000,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.4,
+                      color: colors.onSurface,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: '输入回复内容…'.tr,
+                      counterText: '',
+                      filled: true,
+                      fillColor: colors.surfaceContainerHigh,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide(
+                          color: colors.primary.withValues(alpha: 0.35),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 42,
+                  height: 42,
+                  child: IconButton(
+                    onPressed: _sending ? null : _send,
+                    tooltip: '发送'.tr,
+                    style: IconButton.styleFrom(
+                      foregroundColor: colors.primary,
+                      disabledForegroundColor:
+                          colors.onSurface.withValues(alpha: 0.25),
+                    ),
+                    icon: _sending
+                        ? SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colors.primary,
+                            ),
+                          )
+                        : const Icon(Icons.send_rounded, size: 21),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
+}
+
+class _FeedbackMessageBubble extends StatelessWidget {
+  final Map<String, dynamic> message;
+  const _FeedbackMessageBubble({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final mine = message['sender'] == 'user';
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+        ),
+        margin: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment:
+              mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                mine ? '我'.tr : '开发者'.tr,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: colors.onSurface.withValues(alpha: 0.4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+              decoration: BoxDecoration(
+                color: mine ? colors.primary : colors.surfaceContainerHigh,
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(14),
+                  topRight: const Radius.circular(14),
+                  bottomLeft: Radius.circular(mine ? 14 : 4),
+                  bottomRight: Radius.circular(mine ? 4 : 14),
+                ),
+              ),
+              child: Text(
+                message['content']?.toString() ?? '',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.55,
+                  color: mine ? colors.onPrimary : colors.onSurface,
+                ),
+              ),
+            ),
+            const SizedBox(height: 3),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                _formatFeedbackTime(message['created_at']?.toString()),
+                style: TextStyle(
+                  fontSize: 9,
+                  color: colors.onSurface.withValues(alpha: 0.3),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+List<Map<String, dynamic>> _feedbackMessages(Map<String, dynamic> item) {
+  final raw = item['messages'];
+  if (raw is List && raw.isNotEmpty) {
+    return raw
+        .whereType<Map>()
+        .map((message) => Map<String, dynamic>.from(message))
+        .toList();
+  }
+  final messages = <Map<String, dynamic>>[
+    {
+      'sender': 'user',
+      'content': item['content']?.toString() ?? '',
+      'created_at': item['created_at'],
+    },
+  ];
+  final reply = item['reply']?.toString().trim() ?? '';
+  if (reply.isNotEmpty) {
+    messages.add({
+      'sender': 'developer',
+      'content': reply,
+      'created_at': item['updated_at'],
+    });
+  }
+  return messages;
+}
+
+String _formatFeedbackTime(String? iso) {
+  if (iso == null || iso.isEmpty) return '';
+  final dt = DateTime.tryParse(iso)?.toLocal();
+  if (dt == null) return iso.substring(0, iso.length.clamp(0, 16));
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${dt.year}-${two(dt.month)}-${two(dt.day)} '
+      '${two(dt.hour)}:${two(dt.minute)}';
 }

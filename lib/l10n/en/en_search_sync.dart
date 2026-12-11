@@ -280,6 +280,14 @@ const Map<String, String> enSearchSync = {
 
   // ── 快捷添加 ──
   '快捷添加': 'Quick Add',
+  '粘贴链接，快速添加': 'Paste a link to quick add',
+  '打开网页后，可选择添加类型和解析规则':
+      'Open the page, then choose an entry type and parsing rule',
+  '粘贴网页链接': 'Paste a web page link',
+  '打开网页': 'Open Page',
+  '支持豆瓣影视 / 书籍 / 游戏、番茄阅读和 Steam 商店链接':
+      'Supports Douban movies / books / games, Fanqie Reader, and Steam store links',
+  '正在打开...': 'Opening...',
   '豆瓣': 'Douban',
   '输入豆瓣链接，自动解析并填充信息': 'Enter a Douban link to auto-parse and fill in info',
   '番茄阅读': 'Fanqie Reading',

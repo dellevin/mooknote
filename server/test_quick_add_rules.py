@@ -10,6 +10,7 @@ import database
 from admin_api import register_admin_routes
 from auth import make_token
 from sync_api import register_sync_routes
+from report_api import register_report_routes
 from web_ui import DASHBOARD_HTML, register_web_routes
 
 
@@ -22,6 +23,7 @@ class QuickAddRulesApiTest(unittest.TestCase):
 
         self.app = Flask(__name__)
         register_sync_routes(self.app, start_cleaner=False)
+        register_report_routes(self.app)
         register_admin_routes(self.app)
         register_web_routes(self.app)
         self.client = self.app.test_client()
@@ -176,6 +178,93 @@ class QuickAddRulesApiTest(unittest.TestCase):
                 "SELECT 1 FROM kv_settings WHERE key=?", ("enhance_video_value",)
             ).fetchone()
         self.assertIsNone(row)
+
+    def test_feedback_supports_multiple_user_and_developer_messages(self):
+        created = self.client.post(
+            "/api/feedback",
+            json={"device_hash": "device-a", "content": "初始问题"},
+        )
+        self.assertEqual(created.status_code, 200)
+        feedback_id = created.json["id"]
+
+        first = self.client.get(
+            "/api/feedback", query_string={"device_hash": "device-a"}
+        ).json["items"][0]
+        self.assertEqual(
+            [(m["sender"], m["content"]) for m in first["messages"]],
+            [("user", "初始问题")],
+        )
+
+        admin_reply = self.client.post(
+            f"/api/admin/feedback/{feedback_id}/messages",
+            json={"content": "第一次回复", "status": "done"},
+            headers=self.headers,
+        )
+        self.assertEqual(admin_reply.status_code, 200)
+        after_reply = self.client.get(
+            "/api/feedback", query_string={"device_hash": "device-a"}
+        ).json["items"][0]
+        self.assertEqual(after_reply["status"], "pending")
+
+        status_update = self.client.put(
+            f"/api/admin/feedback/{feedback_id}",
+            json={"status": "done"},
+            headers=self.headers,
+        )
+        self.assertEqual(status_update.status_code, 200)
+
+        user_reply = self.client.post(
+            f"/api/feedback/{feedback_id}/messages",
+            json={"device_hash": "device-a", "content": "继续追问"},
+        )
+        self.assertEqual(user_reply.status_code, 200)
+
+        admin_second_reply = self.client.post(
+            f"/api/admin/feedback/{feedback_id}/messages",
+            json={"content": "第二次回复", "status": "done"},
+            headers=self.headers,
+        )
+        self.assertEqual(admin_second_reply.status_code, 200)
+
+        item = self.client.get(
+            "/api/feedback", query_string={"device_hash": "device-a"}
+        ).json["items"][0]
+        self.assertEqual(item["status"], "done")
+        self.assertEqual(
+            [(m["sender"], m["content"]) for m in item["messages"]],
+            [
+                ("user", "初始问题"),
+                ("developer", "第一次回复"),
+                ("user", "继续追问"),
+                ("developer", "第二次回复"),
+            ],
+        )
+
+        forbidden = self.client.post(
+            f"/api/feedback/{feedback_id}/messages",
+            json={"device_hash": "device-b", "content": "越权回复"},
+        )
+        self.assertEqual(forbidden.status_code, 404)
+
+    def test_legacy_feedback_reply_migrates_to_messages(self):
+        with database.get_db() as conn:
+            conn.execute(
+                "INSERT INTO feedback "
+                "(device_hash, content, contact, app_version, device_type, status, reply, created_at, updated_at) "
+                "VALUES (?, ?, '', '', '', 'done', ?, ?, ?)",
+                ("legacy-hash", "旧反馈", "旧回复", "2026-01-01", "2026-01-02"),
+            )
+            conn.commit()
+
+        database.init_db()
+        with database.get_db() as conn:
+            messages = conn.execute(
+                "SELECT sender, content FROM feedback_messages ORDER BY id"
+            ).fetchall()
+        self.assertEqual(
+            [(m["sender"], m["content"]) for m in messages],
+            [("user", "旧反馈"), ("developer", "旧回复")],
+        )
 
     def test_dashboard_exports_quick_rule_handlers(self):
         self.assertIn("window.showQuickRules=showQuickRules", DASHBOARD_HTML)

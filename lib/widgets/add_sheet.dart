@@ -68,7 +68,7 @@ void showAddSheet(BuildContext context, AppProvider provider) {
         Navigator.push(
           outerContext,
           SlideUpPageRoute(
-              page: const QuickAddPage(initialCategory: 'movie')),
+              page: const QuickAddPage()),
         );
       },
     ));
@@ -91,7 +91,7 @@ void showAddSheet(BuildContext context, AppProvider provider) {
         Navigator.push(
           outerContext,
           SlideUpPageRoute(
-              page: const QuickAddPage(initialCategory: 'book')),
+              page: const QuickAddPage()),
         );
       },
     ));
@@ -114,7 +114,7 @@ void showAddSheet(BuildContext context, AppProvider provider) {
         Navigator.push(
           outerContext,
           SlideUpPageRoute(
-              page: const QuickAddPage(initialCategory: 'game')),
+              page: const QuickAddPage()),
         );
       },
     ));

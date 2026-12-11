@@ -56,30 +56,76 @@ def register_report_routes(app):
         h = _hash_device(device_hash)
         from database import get_db
         with get_db() as conn:
-            conn.execute(
+            now = _now_iso()
+            cursor = conn.execute(
                 "INSERT INTO feedback (device_hash, content, contact, app_version, device_type, status, created_at, updated_at) "
                 "VALUES (?,?,?,?,?,'pending',?,?)",
                 (h, content,
                  (data.get("contact") or "").strip()[:100],
                  (data.get("app_version") or "")[:30],
                  (data.get("device_type") or "")[:20],
-                 _now_iso(), _now_iso()),
+                 now, now),
+            )
+            conn.execute(
+                "INSERT INTO feedback_messages (feedback_id, sender, content, created_at) "
+                "VALUES (?, 'user', ?, ?)",
+                (cursor.lastrowid, content, now),
             )
             conn.commit()
-        return jsonify({"status": "ok"})
+        return jsonify({"status": "ok", "id": cursor.lastrowid})
 
     @app.route("/api/feedback", methods=["GET"])
     def feedback_mine():
-        """App 端拉取自己的反馈与管理员回复"""
+        """App 端拉取自己的反馈会话"""
         device_hash = (request.args.get("device_hash") or "").strip()
         if not device_hash:
             return jsonify({"error": "device_hash is required"}), 400
         h = _hash_device(device_hash)
-        from database import get_db
+        from database import feedback_rows_with_messages, get_db
         with get_db() as conn:
             rows = conn.execute(
                 "SELECT id, content, contact, app_version, status, reply, created_at, updated_at "
-                "FROM feedback WHERE device_hash=? ORDER BY created_at DESC LIMIT 50",
+                "FROM feedback WHERE device_hash=? ORDER BY updated_at DESC LIMIT 50",
                 (h,),
             ).fetchall()
-        return jsonify({"items": [dict(r) for r in rows]})
+            items = feedback_rows_with_messages(conn, rows)
+        return jsonify({"items": items})
+
+    @app.route("/api/feedback/<int:item_id>/messages", methods=["POST"])
+    def feedback_message_submit(item_id):
+        """用户在自己的反馈会话中继续回复。"""
+        data = request.get_json(silent=True) or {}
+        device_hash = (data.get("device_hash") or "").strip()
+        content = (data.get("content") or "").strip()[:2000]
+        if not device_hash or not content:
+            return jsonify({"error": "device_hash and content are required"}), 400
+        h = _hash_device(device_hash)
+        from database import get_db
+        with get_db() as conn:
+            feedback = conn.execute(
+                "SELECT id FROM feedback WHERE id=? AND device_hash=?",
+                (item_id, h),
+            ).fetchone()
+            if feedback is None:
+                return jsonify({"error": "feedback not found"}), 404
+            now = _now_iso()
+            cursor = conn.execute(
+                "INSERT INTO feedback_messages (feedback_id, sender, content, created_at) "
+                "VALUES (?, 'user', ?, ?)",
+                (item_id, content, now),
+            )
+            conn.execute(
+                "UPDATE feedback SET updated_at=? WHERE id=?",
+                (now, item_id),
+            )
+            conn.commit()
+        return jsonify({
+            "status": "ok",
+            "message": {
+                "id": cursor.lastrowid,
+                "feedback_id": item_id,
+                "sender": "user",
+                "content": content,
+                "created_at": now,
+            },
+        })

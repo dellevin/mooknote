@@ -744,7 +744,14 @@ class _CustomDrawerState extends State<CustomDrawer> {
     }
 
     toolItems.add((
-      const Icon(Icons.dashboard_customize_outlined, size: 20),
+      SizedBox(
+        width: 20,
+        height: 20,
+        child: Transform.scale(
+          scale: 1.25,
+          child: _assetSvgIcon('assets/svg/zi_ding_yi_fen_lei.svg', 20, colors.onSurface),
+        ),
+      ),
       '自定义详情页',
       const DetailPageManagePage(),
     ));
