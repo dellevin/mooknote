@@ -125,36 +125,6 @@ def register_admin_routes(app):
             conn.commit()
         return jsonify({"status": "ok"})
 
-    # ─── 增强视频校验值管理 ────────────────────────────────────
-    @app.route("/api/admin/enhance-video", methods=["GET"])
-    @login_required
-    def get_enhance_video():
-        with get_db() as conn:
-            row = conn.execute(
-                "SELECT value, updated_at FROM kv_settings WHERE key=?", ("enhance_video_value",)
-            ).fetchone()
-        return jsonify({
-            "value": row["value"] if row else "",
-            "updated_at": row["updated_at"] if row else None,
-        })
-
-    @app.route("/api/admin/enhance-video", methods=["PUT"])
-    @login_required
-    def update_enhance_video():
-        data = request.get_json(silent=True) or {}
-        value = data.get("value", "")
-        if not isinstance(value, str):
-            return jsonify({"error": "value must be string"}), 400
-        now = datetime.now(timezone.utc).isoformat()
-        with get_db() as conn:
-            conn.execute(
-                "INSERT INTO kv_settings (key, value, updated_at) VALUES (?,?,?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
-                ("enhance_video_value", value, now),
-            )
-            conn.commit()
-        return jsonify({"status": "ok"})
-
     # ─── 快捷添加解析规则管理 ──────────────────────────────────
     @app.route("/api/admin/quick-add/rules", methods=["GET"])
     @login_required

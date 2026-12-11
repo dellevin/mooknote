@@ -159,6 +159,24 @@ class QuickAddRulesApiTest(unittest.TestCase):
         response = self.client.get("/api/admin/quick-add/rules")
         self.assertEqual(response.status_code, 401)
 
+    def test_enhance_video_routes_and_legacy_setting_removed(self):
+        self.assertEqual(self.client.get("/api/enhance-video").status_code, 404)
+        self.assertEqual(self.client.get("/api/admin/enhance-video").status_code, 404)
+        self.assertEqual(self.client.put("/api/admin/enhance-video", json={"value": "x"}).status_code, 404)
+
+        with database.get_db() as conn:
+            conn.execute(
+                "INSERT INTO kv_settings (key, value, updated_at) VALUES (?, ?, ?)",
+                ("enhance_video_value", "legacy", "2026-01-01T00:00:00+00:00"),
+            )
+            conn.commit()
+        database.init_db()
+        with database.get_db() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM kv_settings WHERE key=?", ("enhance_video_value",)
+            ).fetchone()
+        self.assertIsNone(row)
+
     def test_dashboard_exports_quick_rule_handlers(self):
         self.assertIn("window.showQuickRules=showQuickRules", DASHBOARD_HTML)
         self.assertIn("window.saveQuickRules=saveQuickRules", DASHBOARD_HTML)
@@ -170,7 +188,11 @@ class QuickAddRulesApiTest(unittest.TestCase):
         self.assertIn('id="sidebarCollapseBtn"', DASHBOARD_HTML)
         self.assertIn('id="homeView"', DASHBOARD_HTML)
         self.assertIn("window.showHome=showHome", DASHBOARD_HTML)
-        self.assertEqual(DASHBOARD_HTML.count('class="home-shortcut"'), 6)
+        self.assertEqual(DASHBOARD_HTML.count('class="home-shortcut"'), 5)
+        self.assertNotIn("增强视频校验值", DASHBOARD_HTML)
+        self.assertNotIn("enhance-video", DASHBOARD_HTML)
+        self.assertNotIn("showEnhance", DASHBOARD_HTML)
+        self.assertNotIn("enhanceView", DASHBOARD_HTML)
         self.assertIn("var currentMonth=now.getFullYear()+'年'+(now.getMonth()+1)+'月'", DASHBOARD_HTML)
         self.assertIn("(maxOrder===null?0:maxOrder)+1", DASHBOARD_HTML)
         self.assertIn("setSidebarCollapsed(localStorage.getItem('sidebarCollapsed')==='1');\nshowHome();", DASHBOARD_HTML)
@@ -180,7 +202,6 @@ class QuickAddRulesApiTest(unittest.TestCase):
             "软件更新日志",
             "excel导出日志",
             "快捷添加解析规则",
-            "增强视频校验值",
             "运行日志上报",
             "用户一键反馈",
         ]

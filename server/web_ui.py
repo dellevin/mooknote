@@ -55,7 +55,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <a href="#" data-nav="changelog" onclick="showChangelog()" title="软件更新日志"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span>软件更新日志</span></a>
 <a href="#" data-nav="exports" onclick="showExports()" title="excel导出日志"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg><span>excel导出日志</span></a>
 <a href="#" data-nav="quickRules" onclick="showQuickRules()" title="快捷添加解析规则"><svg viewBox="0 0 24 24"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M14 5l-4 14"/></svg><span>快捷添加解析规则</span></a>
-<a href="#" data-nav="enhance" onclick="showEnhance()" title="增强视频校验值"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg><span>增强视频校验值</span></a>
 <a href="#" data-nav="crashes" onclick="showCrashes()" title="运行日志上报"><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>运行日志上报</span></a>
 <a href="#" data-nav="feedback" onclick="showFeedback()" title="用户一键反馈"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg><span>用户一键反馈</span></a>
 </div>
@@ -80,25 +79,8 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <button class="home-shortcut" type="button" onclick="showChangelog()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span><span class="home-shortcut-copy"><strong>软件更新日志</strong><small>管理版本发布内容</small></span><span class="home-shortcut-arrow">›</span></button>
 <button class="home-shortcut" type="button" onclick="showExports()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg></span><span class="home-shortcut-copy"><strong>excel导出日志</strong><small>查看导出任务与使用情况</small></span><span class="home-shortcut-arrow">›</span></button>
 <button class="home-shortcut" type="button" onclick="showQuickRules()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M14 5l-4 14"/></svg></span><span class="home-shortcut-copy"><strong>快捷添加解析规则</strong><small>配置 App 云端解析脚本</small></span><span class="home-shortcut-arrow">›</span></button>
-<button class="home-shortcut" type="button" onclick="showEnhance()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span><span class="home-shortcut-copy"><strong>增强视频校验值</strong><small>维护 App 读取的校验内容</small></span><span class="home-shortcut-arrow">›</span></button>
 <button class="home-shortcut" type="button" onclick="showCrashes()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span><span class="home-shortcut-copy"><strong>运行日志上报</strong><small>查看设备运行与崩溃记录</small></span><span class="home-shortcut-arrow">›</span></button>
 <button class="home-shortcut" type="button" onclick="showFeedback()"><span class="home-shortcut-icon"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg></span><span class="home-shortcut-copy"><strong>用户一键反馈</strong><small>处理用户提交的问题与建议</small></span><span class="home-shortcut-arrow">›</span></button>
-</div>
-</div>
-
-<div id="enhanceView" style="display:none">
-<div class="card">
-<div class="card-header"><div><div class="card-title">增强视频校验值</div><div class="card-sub">App 端通过 /api/enhance-video 读取此值用于校验</div></div></div>
-<div style="display:flex;flex-direction:column;gap:14px">
-<div>
-<label style="display:block;font-size:12px;color:var(--gray);margin-bottom:6px">校验值（可填任意内容：数字、文字等）</label>
-<textarea id="enhanceVideoInput" rows="4" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:14px;font-family:inherit;color:var(--black);background:var(--white);outline:none;resize:vertical" placeholder="在此输入校验值..."></textarea>
-</div>
-<div style="display:flex;align-items:center;gap:10px">
-<button class="btn btn-black" onclick="saveEnhanceVideo()">保存</button>
-<span id="enhanceVideoStatus" style="font-size:11px;color:var(--light)"></span>
-</div>
-</div>
 </div>
 </div>
 
@@ -216,7 +198,7 @@ function showConfirm(title,msg,onOk){
 }
 
 // ---- 导航 ----
-var _views={home:'homeView',changelog:'changelogView',enhance:'enhanceView',quickRules:'quickRulesView',crashes:'crashView',feedback:'feedbackView',exports:'exportView'};
+var _views={home:'homeView',changelog:'changelogView',quickRules:'quickRulesView',crashes:'crashView',feedback:'feedbackView',exports:'exportView'};
 function setNavActive(n){document.querySelectorAll('.sidebar .nav a[data-nav]').forEach(function(a){a.classList.toggle('active',a.getAttribute('data-nav')===n)})}
 function setSidebarCollapsed(collapsed){
   document.body.classList.toggle('sidebar-collapsed',collapsed);
@@ -246,7 +228,6 @@ function updateHomeClock(){
 }
 function showHome(){showView('homeView');setNavActive('home');updateHomeClock()}
 function showChangelog(){showView('changelogView');setNavActive('changelog');loadChangelog()}
-function showEnhance(){showView('enhanceView');setNavActive('enhance');loadEnhanceVideo()}
 function showQuickRules(){showView('quickRulesView');setNavActive('quickRules');loadQuickRules()}
 function showCrashes(){showView('crashView');setNavActive('crashes');loadCrashes()}
 function showFeedback(){showView('feedbackView');setNavActive('feedback');loadFeedback()}
@@ -671,24 +652,7 @@ setSidebarCollapsed(localStorage.getItem('sidebarCollapsed')==='1');
 showHome();
 setInterval(updateHomeClock,1000);
 
-function loadEnhanceVideo(){
-  apiFetch('/api/admin/enhance-video').then(function(d){
-    document.getElementById('enhanceVideoInput').value=d.value||'';
-    var s=document.getElementById('enhanceVideoStatus');
-    if(d.updated_at){
-      try{var dt=new Date(d.updated_at);if(isNaN(dt.getTime()))dt=new Date(d.updated_at+'Z');s.textContent='上次更新: '+fmtDate(d.updated_at)}catch(e){s.textContent=''}
-    }else{s.textContent='未设置'}
-  }).catch(function(e){showToast('加载失败: '+e,'error')});
-}
-function saveEnhanceVideo(){
-  var value=document.getElementById('enhanceVideoInput').value;
-  apiFetch('/api/admin/enhance-video',{method:'PUT',body:JSON.stringify({value:value})}).then(function(){
-    showToast('保存成功','success');
-    loadEnhanceVideo();
-  }).catch(function(e){showToast('保存失败: '+e,'error')});
-}
-
-window.showHome=showHome;window.showChangelog=showChangelog;window.saveEnhanceVideo=saveEnhanceVideo;window.showEnhance=showEnhance;
+window.showHome=showHome;window.showChangelog=showChangelog;
 window.showQuickRules=showQuickRules;window.saveQuickRules=saveQuickRules;window.addQuickRule=addQuickRule;
 window.editQuickRule=editQuickRule;window.moveQuickRule=moveQuickRule;window.removeQuickRule=removeQuickRule;
 window.showExports=showExports;window.loadExports=loadExports;window.showExportError=showExportError;

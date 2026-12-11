@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:media_kit/media_kit.dart';
 import 'pages/home/home_page.dart';
 import 'pages/sync/cloud_account_page.dart';
 import 'utils/theme/app_theme.dart';
@@ -45,7 +44,6 @@ Future<void>? _umengPreInitFuture;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
   await UserPrefs.init();
   // 安装全局代理 override：让 Image.network 等内部 HttpClient 也按 host 走代理
   installHttpProxyOverrides(

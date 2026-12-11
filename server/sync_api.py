@@ -33,17 +33,6 @@ def register_sync_routes(app, start_cleaner=True):
     if start_cleaner:
         threading.Thread(target=_cleaner_loop, daemon=True).start()
 
-    # ─── 增强视频校验值 ──────────────────────────────────────────
-    @app.route("/api/enhance-video", methods=["GET"])
-    def enhance_video():
-        from database import get_db
-        with get_db() as conn:
-            row = conn.execute(
-                "SELECT value FROM kv_settings WHERE key=?", ("enhance_video_value",)
-            ).fetchone()
-        value = row["value"] if row else ""
-        return jsonify({"code": 0, "data": value})
-
     # ─── 快捷添加解析规则 ────────────────────────────────────────
     @app.route("/api/quick-add/rules", methods=["GET"])
     def quick_add_rules():

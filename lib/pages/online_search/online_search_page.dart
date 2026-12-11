@@ -91,7 +91,6 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
     final q = _searchController.text.trim();
     if (q.isEmpty) return;
     _focusNode.unfocus();
-    _tryUnlockPlayback(q);
     setState(() {
       _query = q;
       _hasSearched = true;
@@ -116,78 +115,12 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
     }
   }
 
-  Future<void> _tryUnlockPlayback(String query) async {
-    try {
-      const url = '${ServerConfig.baseUrl}/api/enhance-video';
-      final resp =
-          await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
-      if (!mounted) return;
-      if (resp.statusCode == 200) {
-        final json_ = json.decode(utf8.decode(resp.bodyBytes));
-        if (json_['code'] == 0 && json_['data'] == query) {
-          await UserPrefs().setPlaybackUnlockTime(DateTime.now().toIso8601String());
-          if (!mounted) return;
-          _showUnlockDialog();
-        }
-      }
-    } catch (_) {}
-  }
-
-  void _showUnlockDialog() {
-    final colors = Theme.of(context).colorScheme;
-    appDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.check_circle_rounded,
-              size: 52,
-              color: Color(0xFF16A34A),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              '播放功能已解锁'.tr,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: colors.onSurface,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '有效期 7 天，可前往影视详情页观看'.tr,
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.onSurface.withValues(alpha: 0.5),
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('知道了'.tr,
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: colors.primary)),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _searchMovies(String keyword, int page) async {
     final callSeq = ++_movieCallSeq;
     final token = UserPrefs().movieSearchToken;
     if (token.isEmpty) {
-      if (mounted && callSeq == _movieCallSeq) ToastUtil.show(context, '请先在设置中配置影视搜索 Token'.tr);
+      if (mounted && callSeq == _movieCallSeq)
+        ToastUtil.show(context, '请先在设置中配置影视搜索 Token'.tr);
       return;
     }
 
@@ -221,7 +154,8 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
             }
             _movieTotal = (data['data']['total'] as num?)?.toInt() ?? 0;
             _moviePage = (data['data']['page'] as num?)?.toInt() ?? page;
-            _moviePageCount = (data['data']['pagecount'] as num?)?.toInt() ?? page;
+            _moviePageCount =
+                (data['data']['pagecount'] as num?)?.toInt() ?? page;
           });
         } else if (data['code'] == 401 ||
             data['code'] == 403 ||
@@ -283,7 +217,8 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
               [];
           setState(() {
             _bookList = list;
-            _bookTotal = (data['data']['count'] as num?)?.toInt() ?? list.length;
+            _bookTotal =
+                (data['data']['count'] as num?)?.toInt() ?? list.length;
           });
         } else if (data['code'] == 401 ||
             data['code'] == 403 ||
@@ -594,8 +529,7 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
             SizedBox(
               width: 100,
               child: CoverNetworkImage(
-                  url: pic.toString(),
-                  placeholder: _posterPlaceholder(colors)),
+                  url: pic.toString(), placeholder: _posterPlaceholder(colors)),
             ),
             // 信息
             Expanded(
@@ -939,7 +873,8 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
 
   Widget _buildHistoryPanel(ColorScheme colors) {
     if (_history.isEmpty) {
-      return _buildEmptyState(colors, '搜索你想看的影视/书籍作品'.tr, Icons.manage_search_outlined);
+      return _buildEmptyState(
+          colors, '搜索你想看的影视/书籍作品'.tr, Icons.manage_search_outlined);
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -984,8 +919,8 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
                                   horizontal: 16, vertical: 8),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8))),
-                          child:
-                              Text('取消'.tr, style: const TextStyle(fontSize: 14)),
+                          child: Text('取消'.tr,
+                              style: const TextStyle(fontSize: 14)),
                         ),
                         ElevatedButton(
                           onPressed: () {
@@ -1003,8 +938,8 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
                                   horizontal: 16, vertical: 8),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8))),
-                          child:
-                              Text('清空'.tr, style: const TextStyle(fontSize: 14)),
+                          child: Text('清空'.tr,
+                              style: const TextStyle(fontSize: 14)),
                         ),
                       ],
                     );

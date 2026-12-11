@@ -53,7 +53,6 @@ String? _describeKey(String key) {
     'movieSearchToken': '影视搜索 API token',
     'bookSearchToken': '读书搜索 API token',
     'lastSearchTab': '搜索页上次选中标签',
-    'playbackUnlockTime': '播放功能解锁时间',
     'dismissedVersion': '已忽略更新的版本号',
     'dismissedUpdateUntil': '更新弹窗 snooze 截止时间戳（毫秒）',
     'lastFontDir': '上次字体下载目录',
@@ -162,8 +161,7 @@ class _PrefsEditorPageState extends State<PrefsEditorPage> {
       return;
     }
 
-    final controller =
-        TextEditingController(text: _valueOf(key));
+    final controller = TextEditingController(text: _valueOf(key));
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -232,11 +230,9 @@ class _PrefsEditorPageState extends State<PrefsEditorPage> {
         content: Text(key, style: const TextStyle(fontSize: 13)),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text('取消'.tr)),
+              onPressed: () => Navigator.pop(ctx, false), child: Text('取消'.tr)),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text('删除'.tr)),
+              onPressed: () => Navigator.pop(ctx, true), child: Text('删除'.tr)),
         ],
       ),
     );
@@ -270,8 +266,8 @@ class _PrefsEditorPageState extends State<PrefsEditorPage> {
                 hintText: '搜索键名'.tr,
                 isDense: true,
                 prefixIcon: const Icon(Icons.search, size: 18),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10)),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onChanged: (v) => setState(() => _filter = v),
             ),
@@ -325,8 +321,8 @@ class _PrefsEditorPageState extends State<PrefsEditorPage> {
                             padding: const EdgeInsets.only(left: 4),
                             child: Icon(Icons.error_outline,
                                 size: 14,
-                                color: colors.onSurface
-                                    .withValues(alpha: 0.35)),
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.35)),
                           ),
                         ),
                     ],
@@ -351,8 +347,8 @@ class _PrefsEditorPageState extends State<PrefsEditorPage> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(type,
-                            style: TextStyle(
-                                fontSize: 10, color: colors.primary)),
+                            style:
+                                TextStyle(fontSize: 10, color: colors.primary)),
                       ),
                       IconButton(
                         icon: Icon(Icons.delete_outline,

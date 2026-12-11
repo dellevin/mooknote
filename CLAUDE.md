@@ -103,7 +103,7 @@ $env:FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
 
 ### App Structure (lib/)
 
-- **main.dart** — App entry; initializes `UserPrefs`, installs global HTTP proxy overrides, `AppProvider`, auto-backup, usage stats, and sync validation on startup. Applies dynamic_color (Monet), frosted-glass theme, window_manager, media_kit
+- **main.dart** — App entry; initializes `UserPrefs`, installs global HTTP proxy overrides, `AppProvider`, auto-backup, usage stats, and sync validation on startup. Applies dynamic_color (Monet), frosted-glass theme, window_manager
 - **models/data_models.dart** — All data models in one file (28 classes): `Movie`, `Book`, `Note`, `Game`, reviews (`MovieReview`/`BookReview`/`GameReview`), `MoviePoster`, `MovieEpisode`, `BookChapter`, `BookExcerpt`, `GameScreenshot`, `GameCompletion`, `GameLevel`, `Playlist`/`PlaylistItem`, `Person` + `MoviePerson`/`BookPerson`/`GamePerson`, `MovieCharacter`/`BookCharacter`/`GameCharacter`, `GalleryItem`, `CustomFieldDef`/`CustomModule`/`CustomModuleDesign`/`CustomModuleItem`. Each has `fromJson`/`toJson`/`copyWith`
 - **providers/app_provider.dart** — Single `AppProvider` (ChangeNotifier) holds all app state. Manages the four media type lists (movies, books, games, notes, playlists, people), theme mode, tab indices, drawer state, per-type UI preferences. Uses DAO pattern backed by local SQLite (sqflite)
 - **data/** — DAO layer + database:

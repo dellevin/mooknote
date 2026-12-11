@@ -82,7 +82,7 @@ class LogService {
       return false; // 不拦截，继续走默认处理
     };
 
-    // 捕获 package:logging 输出（media_kit 等插件的日志通道）
+    // 捕获 package:logging 输出（第三方插件的日志通道）
     Logger.root.level = Level.ALL;
     Logger.root.onRecord.listen((record) {
       var msg = '[${record.loggerName}] ${record.message}';

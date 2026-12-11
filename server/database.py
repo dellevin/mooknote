@@ -64,7 +64,6 @@ def init_db():
             )
         """)
         default_settings = {
-            "enhance_video_value": "",
             "quick_add_rules_v1": json.dumps({
                 "schema_version": 5,
                 "rules": [],
@@ -76,6 +75,9 @@ def init_db():
                 "INSERT OR IGNORE INTO kv_settings (key, value, updated_at) VALUES (?, ?, ?)",
                 (key, value, now),
             )
+
+        # 清理已下线的增强视频校验值
+        conn.execute("DELETE FROM kv_settings WHERE key='enhance_video_value'")
 
         # 将早期规则迁移为 v5：规则由用户手动选择，不再按 URL 匹配。
         row = conn.execute(

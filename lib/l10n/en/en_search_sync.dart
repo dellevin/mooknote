@@ -29,8 +29,6 @@ const Map<String, String> enSearchSync = {
 
   // ── 在线搜索 online_search_page ──
   '在线搜索': 'Online Search',
-  '播放功能已解锁': 'Playback unlocked',
-  '有效期 7 天，可前往影视详情页观看': 'Valid for 7 days. Go to a movie detail page to watch',
   '知道了': 'Got it',
   '请先在设置中配置影视搜索 Token': 'Configure the movie search Token in Settings first',
   '搜索超时，请稍后重试': 'Search timed out, please try again later',
@@ -224,8 +222,6 @@ const Map<String, String> enSearchSync = {
   // ── 在线影视详情 ──
   '加载失败': 'Load failed',
   '网络错误': 'Network error',
-  '播放失败': 'Playback failed',
-  '播放速度': 'Playback speed',
   '已添加到{status}': 'Added to {status}',
   '添加到': 'Add to',
   '已存在同名影视「{title}」，请选择继续新增或覆盖旧数据。':
@@ -238,14 +234,11 @@ const Map<String, String> enSearchSync = {
   '正在添加，请稍候': 'Adding, please wait',
   '网络较慢时可能需要更长时间': 'This may take longer on a slow network',
   '取消添加': 'Cancel adding',
-  '关闭播放器': 'Close player',
-  '倍速': 'Speed',
   '重试': 'Retry',
   '评分来源于网络资源收集，并非官方评分':
       'Ratings are collected from online sources and are not official ratings',
   '概要': 'Overview',
   '演职人员': 'Cast & Crew',
-  '在线播放': 'Watch Online',
   '已在本地 · {label}': 'In local library · {label}',
   '导演': 'Director',
   '主演': 'Starring',
@@ -254,10 +247,6 @@ const Map<String, String> enSearchSync = {
   '上映': 'Released',
   '收起': 'Collapse',
   '展开全文': 'Read more',
-  '播放功能未解锁': 'Playback is not unlocked',
-  '请在增强搜索中输入验证码以解锁（7天有效）':
-      'Enter the verification code in Enhanced Search to unlock (valid for 7 days)',
-  '暂无播放资源': 'No playback sources available',
   '暂无演职信息': 'No cast information',
 
   // ── 在线书籍详情 ──

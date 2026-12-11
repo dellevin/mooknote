@@ -39,9 +39,6 @@ dependencies:
   font_awesome_flutter: ^10.7.0
   lpinyin: ^2.0.3
   scrollable_positioned_list: ^0.3.8
-  media_kit: ^1.1.11
-  media_kit_video: ^1.2.5
-  media_kit_libs_video: ^1.0.5
   crop_your_image: ^2.0.1
   logging: ^1.3.0
 
