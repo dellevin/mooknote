@@ -1407,6 +1407,7 @@ class BookExcerpt {
   final String content; // 摘抄内容
   final String comment; // 摘抄的评论/感悟
   final bool isDeleted;
+  final DateTime excerptAt;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -1417,11 +1418,14 @@ class BookExcerpt {
     required this.content,
     this.comment = '',
     this.isDeleted = false,
+    required this.excerptAt,
     required this.createdAt,
     required this.updatedAt,
   });
 
   factory BookExcerpt.fromJson(Map<String, dynamic> json) {
+    final createdAt =
+        _safeParseDate(json['created_at'], fallback: DateTime.now())!;
     return BookExcerpt(
       id: json['id']?.toString() ?? '',
       bookId: json['book_id']?.toString() ?? '',
@@ -1429,7 +1433,8 @@ class BookExcerpt {
       content: json['content'] ?? '',
       comment: json['comment'] ?? '',
       isDeleted: json['is_deleted'] == 1 || json['is_deleted'] == true,
-      createdAt: _safeParseDate(json['created_at'], fallback: DateTime.now())!,
+      excerptAt: _safeParseDate(json['excerpt_at'], fallback: createdAt)!,
+      createdAt: createdAt,
       updatedAt: _safeParseDate(json['updated_at'], fallback: DateTime.now())!,
     );
   }
@@ -1442,6 +1447,7 @@ class BookExcerpt {
       'content': content,
       'comment': comment,
       'is_deleted': isDeleted ? 1 : 0,
+      'excerpt_at': excerptAt.toUtc().toIso8601String(),
       'created_at': createdAt.toUtc().toIso8601String(),
       'updated_at': updatedAt.toUtc().toIso8601String(),
     };
@@ -1455,6 +1461,7 @@ class BookExcerpt {
     String? content,
     String? comment,
     bool? isDeleted,
+    DateTime? excerptAt,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -1465,6 +1472,7 @@ class BookExcerpt {
       content: content ?? this.content,
       comment: comment ?? this.comment,
       isDeleted: isDeleted ?? this.isDeleted,
+      excerptAt: excerptAt ?? this.excerptAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -2594,6 +2602,393 @@ class CustomModuleItem {
       status:
           status is _CopyWithNullSentinel ? this.status : (status as String?),
       data: data ?? this.data,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
+    );
+  }
+}
+
+// ========== 自定义详情页方案 ==========
+
+/// 自定义详情页支持的媒体类型。
+abstract final class DetailPageMediaType {
+  static const String movie = 'movie';
+  static const String book = 'book';
+  static const String game = 'game';
+
+  static const List<String> values = [movie, book, game];
+
+  static bool isSupported(String value) => values.contains(value);
+}
+
+/// 自定义详情页模块的稳定 ID。
+abstract final class DetailPageModuleId {
+  static const String header = 'header';
+  static const String credits = 'credits';
+  static const String genres = 'genres';
+  static const String characters = 'characters';
+  static const String people = 'people';
+  static const String summary = 'summary';
+  static const String reviews = 'reviews';
+  static const String extra = 'extra';
+
+  static const List<String> values = [
+    header,
+    credits,
+    genres,
+    characters,
+    people,
+    summary,
+    reviews,
+    extra,
+  ];
+
+  static bool isSupported(String value) => values.contains(value);
+}
+
+/// 自定义详情页模块样式协议。
+abstract final class DetailPageModuleStyle {
+  static const String standard = 'standard';
+  static const String minimal = 'minimal';
+  static const String douban = 'douban';
+  static const String immersive = 'immersive';
+  static const String magazine = 'magazine';
+  static const String outline = 'outline';
+  static const String card = 'card';
+  static const String people = 'people';
+  static const String focus = 'focus';
+  static const String iconTags = 'icon_tags';
+  static const String reading = 'reading';
+  static const String expandable = 'expandable';
+  static const String list = 'list';
+  static const String grid = 'grid';
+  static const String waterfall = 'waterfall';
+
+  /// 通用内容模块样式；影视头图与演职员/类型另有专属样式。
+  static const List<String> values = [standard, minimal, douban];
+  static const List<String> movieHeaderValues = [
+    ...values,
+    immersive,
+    magazine,
+  ];
+  static const List<String> movieCreditsValues = [
+    ...values,
+    outline,
+    card,
+    people,
+    focus,
+  ];
+  static const List<String> movieGenresValues = [
+    ...values,
+    outline,
+    card,
+    iconTags,
+  ];
+  static const List<String> movieSummaryValues = [
+    ...values,
+    outline,
+    card,
+    reading,
+    expandable,
+  ];
+  static const List<String> movieCharacterValues = [
+    ...values,
+    list,
+    grid,
+  ];
+  static const List<String> moviePeopleValues = [
+    ...values,
+    list,
+    grid,
+  ];
+  static const List<String> movieReviewValues = [
+    ...values,
+    outline,
+    card,
+  ];
+  static const List<String> movieExtraValues = [
+    standard,
+    minimal,
+    outline,
+  ];
+  static const List<String> movieProgressValues = [
+    standard,
+    grid,
+    card,
+  ];
+  static const List<String> moviePosterValues = [
+    grid,
+    minimal,
+    card,
+    waterfall,
+  ];
+  static const List<String> bookHeaderValues = movieHeaderValues;
+  static const List<String> gameHeaderValues = movieHeaderValues;
+  static const List<String> bookCreditsValues = [
+    ...values,
+    outline,
+    card,
+    focus,
+  ];
+  static const List<String> gameCreditsValues = bookCreditsValues;
+  static const List<String> bookGenresValues = movieGenresValues;
+  static const List<String> gameGenresValues = movieGenresValues;
+  static const List<String> bookSummaryValues = movieSummaryValues;
+  static const List<String> gameSummaryValues = movieSummaryValues;
+  static const List<String> bookCharacterValues = movieCharacterValues;
+  static const List<String> gameCharacterValues = movieCharacterValues;
+  static const List<String> bookPeopleValues = moviePeopleValues;
+  static const List<String> gamePeopleValues = moviePeopleValues;
+  static const List<String> bookReviewValues = movieReviewValues;
+  static const List<String> gameReviewValues = movieReviewValues;
+  static const List<String> bookExtraValues = movieExtraValues;
+  static const List<String> gameExtraValues = movieExtraValues;
+  static const List<String> bookProgressValues = movieProgressValues;
+  static const List<String> gameProgressValues = movieProgressValues;
+  static const List<String> bookExcerptValues = [standard, minimal, card];
+  static const List<String> gameScreenshotValues = moviePosterValues;
+  static const List<String> _allValues = [
+    ...movieHeaderValues,
+    outline,
+    card,
+    people,
+    focus,
+    iconTags,
+    reading,
+    expandable,
+    list,
+    grid,
+    waterfall,
+  ];
+
+  static String normalize(String? value) =>
+      _allValues.contains(value) ? value! : standard;
+}
+
+/// 方案级内容区布局，与单个模块的视觉样式相互独立。
+abstract final class DetailPageContentLayout {
+  static const String vertical = 'vertical';
+  static const String tabs = 'tabs';
+
+  static const List<String> values = [vertical, tabs];
+
+  static String normalize(String? value) =>
+      values.contains(value) ? value! : vertical;
+}
+
+/// 自定义详情页中的单个模块配置；数组位置即显示顺序。
+class DetailPageModuleConfig {
+  final String id;
+  final bool visible;
+  final String style;
+
+  /// null 表示沿用全局角色/影评预览数量；0 表示全部；正整数表示前 N 条。
+  final int? previewCount;
+
+  /// 一个模块内部子项的独立样式，例如 Tab 模式下的分集与海报墙。
+  final Map<String, String> childStyles;
+
+  DetailPageModuleConfig({
+    required this.id,
+    this.visible = true,
+    String style = DetailPageModuleStyle.standard,
+    int? previewCount,
+    Map<String, String> childStyles = const {},
+  })  : style = DetailPageModuleStyle.normalize(style),
+        previewCount =
+            previewCount != null && previewCount >= 0 ? previewCount : null,
+        childStyles = Map.unmodifiable({
+          for (final entry in childStyles.entries)
+            entry.key: DetailPageModuleStyle.normalize(entry.value),
+        });
+
+  factory DetailPageModuleConfig.fromJson(Map<String, dynamic> json) {
+    final rawCount = json['preview_count'];
+    final parsedCount =
+        rawCount is int ? rawCount : int.tryParse(rawCount?.toString() ?? '');
+    final rawChildStyles = json['child_styles'];
+    return DetailPageModuleConfig(
+      id: json['id']?.toString() ?? '',
+      visible: json['visible'] != false && json['visible'] != 0,
+      style: json['style']?.toString() ?? DetailPageModuleStyle.standard,
+      previewCount:
+          parsedCount != null && parsedCount >= 0 ? parsedCount : null,
+      childStyles: rawChildStyles is Map
+          ? {
+              for (final entry in rawChildStyles.entries)
+                entry.key.toString(): entry.value?.toString() ?? '',
+            }
+          : const {},
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'visible': visible,
+        'style': style,
+        if (previewCount != null) 'preview_count': previewCount,
+        if (childStyles.isNotEmpty) 'child_styles': childStyles,
+      };
+
+  DetailPageModuleConfig copyWith({
+    String? id,
+    bool? visible,
+    String? style,
+    int? previewCount,
+    Map<String, String>? childStyles,
+  }) {
+    return DetailPageModuleConfig(
+      id: id ?? this.id,
+      visible: visible ?? this.visible,
+      style: style ?? this.style,
+      previewCount: previewCount ?? this.previewCount,
+      childStyles: childStyles ?? this.childStyles,
+    );
+  }
+}
+
+/// 影视、书籍或游戏的一套自定义详情页方案。
+class DetailPageDesign {
+  final String id;
+  final String mediaType;
+  final String name;
+  final List<DetailPageModuleConfig> modules;
+  final String contentLayout;
+  final bool isActive;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final bool isDeleted;
+
+  DetailPageDesign({
+    required this.id,
+    required this.mediaType,
+    required this.name,
+    List<DetailPageModuleConfig> modules = const [],
+    String contentLayout = DetailPageContentLayout.vertical,
+    this.isActive = false,
+    required this.createdAt,
+    required this.updatedAt,
+    this.isDeleted = false,
+  })  : modules = normalizeModules(modules),
+        contentLayout = DetailPageContentLayout.normalize(contentLayout) {
+    if (!DetailPageMediaType.isSupported(mediaType)) {
+      throw ArgumentError.value(
+          mediaType, 'mediaType', 'Unsupported media type');
+    }
+  }
+
+  /// 从默认、浅色极简或豆瓣起始模板创建完整方案。
+  factory DetailPageDesign.template({
+    required String id,
+    required String mediaType,
+    required String name,
+    required String style,
+    required DateTime createdAt,
+    DateTime? updatedAt,
+  }) {
+    final normalizedStyle = DetailPageModuleStyle.normalize(style);
+    return DetailPageDesign(
+      id: id,
+      mediaType: mediaType,
+      name: name,
+      modules: [
+        for (final moduleId in DetailPageModuleId.values)
+          DetailPageModuleConfig(id: moduleId, style: normalizedStyle),
+      ],
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? createdAt,
+    );
+  }
+
+  factory DetailPageDesign.fromJson(Map<String, dynamic> json) {
+    final modules = <DetailPageModuleConfig>[];
+    final rawModules = json['modules_json'];
+    if (rawModules is String && rawModules.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawModules);
+        if (decoded is List) {
+          for (final item in decoded) {
+            try {
+              modules.add(DetailPageModuleConfig.fromJson(
+                Map<String, dynamic>.from(item as Map),
+              ));
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    } else if (rawModules is List) {
+      for (final item in rawModules) {
+        try {
+          modules.add(DetailPageModuleConfig.fromJson(
+            Map<String, dynamic>.from(item as Map),
+          ));
+        } catch (_) {}
+      }
+    }
+    return DetailPageDesign(
+      id: json['id'] ?? '',
+      mediaType: json['media_type']?.toString() ?? '',
+      name: json['name'] ?? '',
+      modules: modules,
+      contentLayout: json['content_layout']?.toString() ??
+          json['contentLayout']?.toString() ??
+          DetailPageContentLayout.vertical,
+      isActive: json['is_active'] == 1 || json['is_active'] == true,
+      createdAt: _safeParseDate(json['created_at'], fallback: DateTime.now())!,
+      updatedAt: _safeParseDate(json['updated_at'], fallback: DateTime.now())!,
+      isDeleted: json['is_deleted'] == 1 || json['is_deleted'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'media_type': mediaType,
+        'name': name,
+        'modules_json': jsonEncode(modules.map((m) => m.toJson()).toList()),
+        'content_layout': contentLayout,
+        'is_active': isActive ? 1 : 0,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'updated_at': updatedAt.toUtc().toIso8601String(),
+        'is_deleted': isDeleted ? 1 : 0,
+      };
+
+  /// 保留首个同 ID 模块和未知模块，并在末尾补齐缺少的标准模块。
+  static List<DetailPageModuleConfig> normalizeModules(
+    Iterable<DetailPageModuleConfig> modules,
+  ) {
+    final normalized = <DetailPageModuleConfig>[];
+    final seenIds = <String>{};
+    for (final module in modules) {
+      if (module.id.isEmpty || !seenIds.add(module.id)) continue;
+      normalized.add(module);
+    }
+    for (final id in DetailPageModuleId.values) {
+      if (seenIds.add(id)) {
+        normalized.add(DetailPageModuleConfig(id: id));
+      }
+    }
+    return normalized;
+  }
+
+  DetailPageDesign copyWith({
+    String? id,
+    String? mediaType,
+    String? name,
+    List<DetailPageModuleConfig>? modules,
+    String? contentLayout,
+    bool? isActive,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    bool? isDeleted,
+  }) {
+    return DetailPageDesign(
+      id: id ?? this.id,
+      mediaType: mediaType ?? this.mediaType,
+      name: name ?? this.name,
+      modules: modules ?? this.modules,
+      contentLayout: contentLayout ?? this.contentLayout,
+      isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isDeleted: isDeleted ?? this.isDeleted,

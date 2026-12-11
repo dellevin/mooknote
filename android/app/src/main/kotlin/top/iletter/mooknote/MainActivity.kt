@@ -11,6 +11,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.umeng.commonsdk.UMConfigure
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,6 +22,7 @@ import java.util.Collections
 class MainActivity : FlutterActivity() {
 
     private val CHANNEL = "top.iletter.mooknote/icon"
+    private val UMENG_PRIVACY_CHANNEL = "top.iletter.mooknote/umeng_privacy"
     private val IMAGE_SAVE_CHANNEL = "top.iletter.mooknote/image_save"
     private val IMAGE_SAVE_REQUEST_CODE = 8472
     private val LAN_SYNC_CHANNEL = "top.iletter.mooknote/lan_sync"
@@ -30,6 +32,39 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UMENG_PRIVACY_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "preInit" -> {
+                    val appKey = call.argument<String>("appKey")
+                    val channel = call.argument<String>("channel")
+                    if (appKey.isNullOrBlank() || channel.isNullOrBlank()) {
+                        result.error("INVALID_ARGUMENT", "appKey and channel are required", null)
+                    } else {
+                        try {
+                            UMConfigure.preInit(applicationContext, appKey, channel)
+                            result.success(null)
+                        } catch (e: Exception) {
+                            result.error("UMENG_PRE_INIT_FAILED", e.message, null)
+                        }
+                    }
+                }
+                "submitPolicyGrantResult" -> {
+                    val granted = call.argument<Boolean>("granted")
+                    if (granted == null) {
+                        result.error("INVALID_ARGUMENT", "granted is required", null)
+                    } else {
+                        try {
+                            UMConfigure.submitPolicyGrantResult(applicationContext, granted)
+                            result.success(null)
+                        } catch (e: Exception) {
+                            result.error("UMENG_POLICY_RESULT_FAILED", e.message, null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {

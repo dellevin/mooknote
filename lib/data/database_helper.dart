@@ -8,6 +8,7 @@ import '../models/data_models.dart';
 
 /// 数据库帮助类 - 管理数据库的创建和版本控制
 class DatabaseHelper {
+  static const int databaseVersion = 65;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
   static Completer<void>? _reopenCompleter;
@@ -81,7 +82,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 62,
+      version: databaseVersion,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -635,6 +636,52 @@ class DatabaseHelper {
             "ALTER TABLE people ADD COLUMN photo_paths TEXT NOT NULL DEFAULT '[]'");
       }
     }
+    if (oldVersion < 63) {
+      await _createDetailPageDesignsTable(db);
+    }
+    if (oldVersion < 64) {
+      final cols = await db.rawQuery('PRAGMA table_info(detail_page_designs)');
+      if (cols.isEmpty) {
+        await _createDetailPageDesignsTable(db);
+      } else if (!cols.any((c) => c['name'] == 'content_layout')) {
+        await db.execute(
+            "ALTER TABLE detail_page_designs ADD COLUMN content_layout TEXT NOT NULL DEFAULT 'vertical'");
+      }
+    }
+    if (oldVersion < 65) {
+      final cols = await db.rawQuery('PRAGMA table_info(book_excerpts)');
+      if (cols.isNotEmpty && !cols.any((c) => c['name'] == 'excerpt_at')) {
+        await db
+            .execute('ALTER TABLE book_excerpts ADD COLUMN excerpt_at TEXT');
+        await db.execute(
+            'UPDATE book_excerpts SET excerpt_at = created_at WHERE excerpt_at IS NULL');
+      }
+    }
+  }
+
+  /// 自定义详情页方案表（v63 建立，v64 增加内容区布局）
+  Future<void> _createDetailPageDesignsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS detail_page_designs (
+        id TEXT PRIMARY KEY,
+        media_type TEXT NOT NULL,
+        name TEXT NOT NULL,
+        modules_json TEXT NOT NULL,
+        content_layout TEXT NOT NULL DEFAULT 'vertical',
+        is_active INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        is_deleted INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_detail_page_designs_media_type '
+        'ON detail_page_designs(media_type)');
+    // Partial indexes are supported by SQLite 3.8.0 and later.
+    await db.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_detail_page_designs_active '
+        'ON detail_page_designs(media_type) '
+        'WHERE is_active = 1 AND is_deleted = 0');
   }
 
   /// 游戏通关记录表（v51，onCreate 与迁移共用）
@@ -993,6 +1040,7 @@ class DatabaseHelper {
         chapter TEXT,
         content TEXT NOT NULL,
         comment TEXT,
+        excerpt_at TEXT,
         is_deleted INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -1292,6 +1340,7 @@ class DatabaseHelper {
         chapter TEXT,
         content TEXT NOT NULL,
         comment TEXT,
+        excerpt_at TEXT,
         is_deleted INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -1618,6 +1667,9 @@ class DatabaseHelper {
 
     // 图片元数据表（图库重命名）
     await _createImageAssetsTable(db);
+
+    // 自定义详情页方案表
+    await _createDetailPageDesignsTable(db);
   }
 
   /// 补齐角色表缺失的列（早期 v40 迭代建表时可能未包含）

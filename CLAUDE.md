@@ -107,10 +107,11 @@ $env:FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
 - **models/data_models.dart** — All data models in one file (28 classes): `Movie`, `Book`, `Note`, `Game`, reviews (`MovieReview`/`BookReview`/`GameReview`), `MoviePoster`, `MovieEpisode`, `BookChapter`, `BookExcerpt`, `GameScreenshot`, `GameCompletion`, `GameLevel`, `Playlist`/`PlaylistItem`, `Person` + `MoviePerson`/`BookPerson`/`GamePerson`, `MovieCharacter`/`BookCharacter`/`GameCharacter`, `GalleryItem`, `CustomFieldDef`/`CustomModule`/`CustomModuleDesign`/`CustomModuleItem`. Each has `fromJson`/`toJson`/`copyWith`
 - **providers/app_provider.dart** — Single `AppProvider` (ChangeNotifier) holds all app state. Manages the four media type lists (movies, books, games, notes, playlists, people), theme mode, tab indices, drawer state, per-type UI preferences. Uses DAO pattern backed by local SQLite (sqflite)
 - **data/** — DAO layer + database:
-  - `database_helper.dart` — SQLite (sqflite), **version 62**, migration chain in `_onUpgrade`
-  - Per-entity DAOs: `movie/`, `book/`, `game/`, `note/`, `person/`, `character/`, `tag/`, `gallery/` (含 `image_asset_dao` 图片自定义名), `playlist/`, `custom_module/` (CRUD operations)
+  - `database_helper.dart` — SQLite (sqflite), **version 64**, migration chain in `_onUpgrade`
+  - Per-entity DAOs: `movie/`, `book/`, `game/`, `note/`, `person/`, `character/`, `tag/`, `gallery/` (含 `image_asset_dao` 图片自定义名), `playlist/`, `custom_module/`, `detail_page/` (CRUD operations and per-type active design)
 - **pages/** — UI by feature domain:
-  - `movies/`, `book/`, `game/`, `note/` — detail/form/list pages per media type; detail pages each have 4 style builders (标准/毛玻璃/浅色极简/豆瓣) dispatched by global `UserPrefs.detailPageStyle`, modules ordered by `getDetailModules(type)`
+  - `movies/`, `book/`, `game/`, `note/` — detail/form/list pages per media type; detail pages each have 4 legacy style builders (标准/毛玻璃/浅色极简/豆瓣), with per-type `detailPageStyleForType` fallback and `getDetailModules(type)`; an active custom detail-page design overrides legacy module order/visibility and can mix standard/minimal/douban module styles
+  - `detail_page/` — 自定义详情页方案总览、类型方案列表和模块编辑器（头部固定顶部，七内容模块可排序/显隐/选择样式）
   - `custom_module/` — 自定义分类 (module manage, form designer, entry form/detail, tab page)
   - `online_search/` — `search_hub_page` 统一入口 + `online_search_page` (自建影视/书籍资源)、`tmdb_*`、`bangumi_*` (含人物收藏/关联 sheet)、`enhanced_search_settings_page`、各数据源 settings 页
   - `explore/` — `statistics_page`、`media_calendar_page`、`media_journal_page` + `journal_poster_page` (碎阅/海报)、`reviewed_page` (已阅)、`stroll_page` (漫步)、`encounter_page` (相遇)、`gallery_*`、`person_list_page`
@@ -159,4 +160,4 @@ Python Flask backend (auth, admin API, sync API, web UI) for user stats and sync
 - `copyWith` uses a `_CopyWithNullSentinel` pattern to distinguish "not passed" from "passed null" for nullable fields
 - Route transitions use custom `SlideUpPageRoute` (bottom-to-top slide)
 - **SQL compatibility**: user devices may run old SQLite. Avoid 3.30+ syntax (e.g. `NULLS LAST` froze sorting on device); use `col IS NULL, col DESC` for null ordering instead.
-- DB migrations in `DatabaseHelper._onUpgrade` — always add new migration blocks with version checks (`if (oldVersion < N)`), and bump the version constant (currently 62)
+- DB migrations in `DatabaseHelper._onUpgrade` — always add new migration blocks with version checks (`if (oldVersion < N)`), and bump the version constant (currently 64)

@@ -129,6 +129,7 @@ class IncEntities {
     // 自定义分类模块三表；条目的海报路径在 data_json 对象值里
     IncEntitySpec(table: 'custom_modules', tsColumn: 'updated_at'),
     IncEntitySpec(table: 'custom_module_designs', tsColumn: 'updated_at'),
+    IncEntitySpec(table: 'detail_page_designs', tsColumn: 'updated_at'),
     IncEntitySpec(
       table: 'custom_module_items',
       tsColumn: 'updated_at',

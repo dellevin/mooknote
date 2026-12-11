@@ -133,13 +133,16 @@ const Map<String, String> enBook = {
   '类型：': 'Type: ',
   '书评日期：': 'Review Date: ',
   '搜索书评内容、书评人、来源...': 'Search review content, reviewer, source...',
-  '确定要删除这条书评吗？删除后可在回收站恢复。': 'Delete this review? You can restore it from the Recycle Bin.',
+  '确定要删除这条书评吗？删除后可在回收站恢复。':
+      'Delete this review? You can restore it from the Recycle Bin.',
 
   // 摘抄
   '添加摘抄': 'Add Excerpt',
   '编辑摘抄': 'Edit Excerpt',
   '摘抄已添加': 'Excerpt added',
   '摘抄已更新': 'Excerpt updated',
+  '摘抄时间': 'Excerpt Time',
+  '摘抄时间：{date}': 'Excerpted: {date}',
   '章节': 'Chapter',
   '例如：第一章、第3节': 'e.g. Chapter 1, Section 3',
   '摘抄内容': 'Excerpt Content',
@@ -184,8 +187,10 @@ const Map<String, String> enBook = {
   '选择封面失败: {e}': 'Failed to select cover: {e}',
 
   // 删除确认
-  '确定要删除《{title}》吗？删除后可在回收站恢复。': 'Delete "{title}"? You can restore it from the Recycle Bin.',
-  '确定要删除"{title}"吗？删除后可在回收站恢复。': 'Delete "{title}"? You can restore it from the Recycle Bin.',
+  '确定要删除《{title}》吗？删除后可在回收站恢复。':
+      'Delete "{title}"? You can restore it from the Recycle Bin.',
+  '确定要删除"{title}"吗？删除后可在回收站恢复。':
+      'Delete "{title}"? You can restore it from the Recycle Bin.',
 
   // 详情样式
   '切换样式': 'Change Style',

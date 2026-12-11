@@ -9,12 +9,20 @@ import '../../widgets/markdown_link.dart';
 import '../../widgets/app_back_button.dart';
 import '../../providers/app_provider.dart';
 import '../../models/data_models.dart';
+import '../../data/detail_page/active_detail_page_design_controller.dart';
+import '../../data/detail_page/detail_page_design_dao.dart';
+import '../../data/detail_page/detail_page_design_refresh.dart';
+import '../detail_page/detail_page_design_list_page.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/work_people_section.dart';
 import '../../widgets/character_preview_section.dart';
 import '../../widgets/character_info_sheet.dart';
 import '../../widgets/review_preview_section.dart';
+import '../../widgets/custom_detail_module_content.dart';
+import '../../widgets/media_extra_tab_content.dart';
+import '../../widgets/immersive_detail_scaffold.dart';
+import '../detail_page/detail_page_labels.dart';
 import 'book_excerpts_page.dart';
 import 'book_share_page.dart';
 import '../character/character_list_page.dart';
@@ -36,6 +44,15 @@ class BookDetailPage extends StatefulWidget {
 
 class _BookDetailPageState extends State<BookDetailPage> {
   late int _detailStyle;
+  final ActiveDetailPageDesignController _designController =
+      ActiveDetailPageDesignController(DetailPageMediaType.book);
+
+  bool get _showDesignHeader {
+    final design = _designController.design;
+    return design == null ||
+        ActiveDetailPageDesignController.headerOf(design).visible;
+  }
+
   final ValueNotifier<double> _coverOffset = ValueNotifier(0.0);
   double _coverDragStartOffset = 0.0;
   final ValueNotifier<bool> _draggingCover = ValueNotifier(false);
@@ -43,6 +60,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   double _coverImageHeight = 0.0;
   final ValueNotifier<bool> _showTitle = ValueNotifier(false);
   ScrollController? _overlayScrollController;
+  String? _selectedCustomContentId;
 
   // ─── 角色预览 ───
   List<dynamic> _characters = [];
@@ -56,6 +74,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   @override
   void dispose() {
+    _designController.removeListener(_onDesignChanged);
+    _designController.dispose();
     _coverOffset.dispose();
     _draggingCover.dispose();
     _showTitle.dispose();
@@ -75,6 +95,14 @@ class _BookDetailPageState extends State<BookDetailPage> {
     _coverOffset.value = UserPrefs().getCoverOffset(widget.book.id);
     _initEditControllers();
     _loadCharacters();
+    _designController.addListener(_onDesignChanged);
+    _designController.start();
+  }
+
+  void _onDesignChanged() {
+    if (!mounted) return;
+    _showTitle.value = false;
+    setState(() {});
   }
 
   Future<void> _loadCharacters() async {
@@ -102,6 +130,17 @@ class _BookDetailPageState extends State<BookDetailPage> {
         ) ??
         widget.book;
 
+    final design = _designController.design;
+    if (design != null) {
+      return switch (ActiveDetailPageDesignController.headerOf(design).style) {
+        DetailPageModuleStyle.minimal =>
+          _buildMinimalLayeredStyle(book, colors),
+        DetailPageModuleStyle.douban => _buildDoubanStyle(book, colors),
+        DetailPageModuleStyle.immersive => _buildImmersiveStyle(book, colors),
+        DetailPageModuleStyle.magazine => _buildMagazineStyle(book, colors),
+        _ => _buildStandardStyle(book, colors),
+      };
+    }
     return switch (_detailStyle) {
       1 => _buildOverlayStyle(book, colors),
       2 => _buildMinimalLayeredStyle(book, colors),
@@ -112,12 +151,82 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   /// 按用户配置（设置-详情页模块）生成内容模块列表。
   /// layout: 0=标准, 1=叠层毛玻璃, 2=浅色极简
-  List<Widget> _orderedModules(Book book, ColorScheme colors, int layout) {
+  List<Widget> _orderedModules(
+    Book book,
+    ColorScheme colors,
+    int outerLayout, {
+    String? onlyModuleId,
+  }) {
     final result = <Widget>[];
-    for (final m in UserPrefs().getDetailModules('book')) {
-      if (!m.visible) continue;
+    final design = _designController.design;
+    final configuredModules = design == null
+        ? null
+        : ActiveDetailPageDesignController.contentModules(design);
+    final legacyModules =
+        design == null ? UserPrefs().getDetailModules('book') : null;
+    final count = configuredModules?.length ?? legacyModules!.length;
+
+    for (var index = 0; index < count; index++) {
+      final id = configuredModules?[index].id ?? legacyModules![index].id;
+      final visible =
+          configuredModules?[index].visible ?? legacyModules![index].visible;
+      if (!visible || (onlyModuleId != null && id != onlyModuleId)) continue;
+      final module = configuredModules?[index];
+      if (design != null && id == DetailPageModuleId.credits) {
+        final rows = <({String label, String value})>[
+          if (book.authors.isNotEmpty)
+            (label: '作者', value: book.authors.join('、')),
+          if (book.translators.isNotEmpty)
+            (label: '译者', value: book.translators.join('、')),
+          if (book.publisher?.isNotEmpty ?? false)
+            (label: '出版社', value: book.publisher!),
+          if (book.isbn?.isNotEmpty ?? false)
+            (label: 'ISBN', value: book.isbn!),
+          if (book.publishDate != null)
+            (label: '出版时间', value: _formatDate(book.publishDate!)),
+          if (book.readDuration > 0)
+            (label: '阅读时长', value: _formatReadDuration(book.readDuration)),
+        ];
+        if (rows.isNotEmpty) {
+          result.add(KeyedSubtree(
+            key: ValueKey('book-credits-${module!.style}'),
+            child: CustomDetailModuleContent(
+              moduleId: id,
+              style: module.style,
+              metadata: rows,
+            ),
+          ));
+        }
+        continue;
+      }
+      if (design != null && id == DetailPageModuleId.genres) {
+        if (book.genres.isNotEmpty) {
+          result.add(KeyedSubtree(
+            key: ValueKey('book-genres-${module!.style}'),
+            child: CustomDetailModuleContent(
+              moduleId: id,
+              style: module.style,
+              genres: book.genres,
+            ),
+          ));
+        }
+        continue;
+      }
+      if (design != null && id == DetailPageModuleId.summary) {
+        result.add(KeyedSubtree(
+          key: ValueKey('book-summary-${module!.style}'),
+          child: CustomDetailModuleContent(
+            moduleId: id,
+            style: module.style,
+            summary: book.summary ?? '',
+          ),
+        ));
+        continue;
+      }
+      final layout = design == null ? outerLayout : 0;
+      final moduleStart = result.length;
       final isFirst = result.isEmpty;
-      switch (m.id) {
+      switch (id) {
         case 'credits':
           if (layout == 2) {
             if (book.authors.isNotEmpty) {
@@ -190,10 +299,17 @@ class _BookDetailPageState extends State<BookDetailPage> {
             onTap: _openCharacterSheet,
             onOpenAll: () => _navigateToCharacters(book),
             isOverlay: layout == 1,
+            style: module?.style ?? DetailPageModuleStyle.standard,
+            previewCount: module?.previewCount,
           ));
         case 'people':
           result.add(WorkPeopleSection(
-              workId: book.id, workType: 'book', isOverlay: layout == 1));
+            workId: book.id,
+            workType: 'book',
+            isOverlay: layout == 1,
+            style: module?.style ?? DetailPageModuleStyle.standard,
+            previewCount: module?.previewCount,
+          ));
         case 'summary':
           if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
           result.add(switch (layout) {
@@ -206,6 +322,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
             workId: book.id,
             workType: 'book',
             isOverlay: layout == 1,
+            style: module?.style ?? DetailPageModuleStyle.standard,
+            previewCount: module?.previewCount,
             padding: switch (layout) {
               0 => const EdgeInsets.fromLTRB(24, 0, 24, 8),
               1 => const EdgeInsets.symmetric(horizontal: 24),
@@ -227,11 +345,176 @@ class _BookDetailPageState extends State<BookDetailPage> {
           result.add(switch (layout) {
             1 => _buildExtraSectionsOverlay(book),
             2 => _buildLayeredExtraSections(book),
-            _ => _buildExtraSections(book),
+            _ => _buildExtraSections(
+                book,
+                style: module?.style ?? DetailPageModuleStyle.standard,
+              ),
           });
+          if (design != null) {
+            result.add(SizedBox(height: layout == 2 ? 20 : 12));
+          }
+      }
+
+      if (design != null && layout == 2 && result.length > moduleStart) {
+        final moduleWidgets = result.sublist(moduleStart);
+        result.removeRange(moduleStart, result.length);
+        result.add(Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: moduleWidgets,
+          ),
+        ));
       }
     }
     return result;
+  }
+
+  List<Widget> _buildBookContent(
+    Book book,
+    ColorScheme colors,
+    int outerLayout,
+  ) {
+    final design = _designController.design;
+    if (design == null ||
+        design.contentLayout != DetailPageContentLayout.tabs) {
+      return _orderedModules(book, colors, outerLayout);
+    }
+
+    const detailIds = {
+      DetailPageModuleId.credits,
+      DetailPageModuleId.genres,
+      DetailPageModuleId.summary,
+    };
+    final tabs = <({String id, String label, List<Widget> widgets})>[];
+    final detailWidgets = <Widget>[];
+    var hasDetail = false;
+    for (final module
+        in ActiveDetailPageDesignController.contentModules(design)) {
+      if (!module.visible) continue;
+      if (module.id == DetailPageModuleId.extra) {
+        for (final item in UserPrefs()
+            .getDetailExtraItems(DetailPageMediaType.book)
+            .where((item) => item.visible)) {
+          if (item.id != 'progress' && item.id != 'excerpts') continue;
+          final style =
+              module.childStyles[item.id] ?? DetailPageModuleStyle.standard;
+          tabs.add((
+            id: item.id,
+            label:
+                DetailPageLabels.module(DetailPageMediaType.book, item.id).tr,
+            widgets: [
+              KeyedSubtree(
+                key: ValueKey('book-${item.id}-$style'),
+                child: MediaExtraTabContent(
+                  media: book,
+                  mediaType: DetailPageMediaType.book,
+                  childId: item.id,
+                  style: style,
+                ),
+              ),
+            ],
+          ));
+        }
+        continue;
+      }
+      final widgets = _orderedModules(
+        book,
+        colors,
+        outerLayout,
+        onlyModuleId: module.id,
+      );
+      if (widgets.isEmpty) continue;
+      if (detailIds.contains(module.id)) {
+        if (!hasDetail) {
+          tabs.add((id: 'detail', label: '详情'.tr, widgets: detailWidgets));
+          hasDetail = true;
+        }
+        detailWidgets.addAll(widgets);
+      } else {
+        tabs.add((
+          id: module.id,
+          label: DetailPageLabels.module(
+            DetailPageMediaType.book,
+            module.id,
+          ).tr,
+          widgets: widgets,
+        ));
+      }
+    }
+    if (tabs.isEmpty) return const [];
+    final selectedId = tabs.any((tab) => tab.id == _selectedCustomContentId)
+        ? _selectedCustomContentId!
+        : tabs.first.id;
+    final selected = tabs.firstWhere((tab) => tab.id == selectedId);
+    return [
+      _buildCustomContentTabs(colors, tabs, selectedId, 'book'),
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        child: Column(
+          key: ValueKey('book-content-panel-$selectedId'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: selected.widgets,
+        ),
+      ),
+    ];
+  }
+
+  Widget _buildCustomContentTabs(
+    ColorScheme colors,
+    List<({String id, String label, List<Widget> widgets})> tabs,
+    String selectedId,
+    String keyPrefix,
+  ) {
+    return Container(
+      key: ValueKey('$keyPrefix-content-tabs'),
+      height: 48,
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.55),
+          ),
+        ),
+      ),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: [
+          for (final tab in tabs)
+            InkWell(
+              key: ValueKey('$keyPrefix-content-tab-${tab.id}'),
+              onTap: () => setState(() => _selectedCustomContentId = tab.id),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      width: 2.5,
+                      color: tab.id == selectedId
+                          ? colors.onSurface
+                          : Colors.transparent,
+                    ),
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    tab.label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: tab.id == selectedId
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: colors.onSurface.withValues(
+                        alpha: tab.id == selectedId ? 1 : 0.45,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   /// 标准样式
@@ -251,16 +534,18 @@ class _BookDetailPageState extends State<BookDetailPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // 封面图
-                  SizedBox(
-                    height: 320,
-                    width: double.infinity,
-                    child: _buildCoverSection(book),
-                  ),
+                  if (_showDesignHeader)
+                    SizedBox(
+                      height: 320,
+                      width: double.infinity,
+                      child: _buildCoverSection(book),
+                    ),
                   // 详细信息
-                  _buildBasicInfo(book),
-                  Divider(height: 0.5, thickness: 0.5, color: colors.outline),
+                  if (_showDesignHeader) _buildBasicInfo(book),
+                  if (_showDesignHeader)
+                    Divider(height: 0.5, thickness: 0.5, color: colors.outline),
                   // 内容模块（顺序/显隐可在设置中调整）
-                  ..._orderedModules(book, colors, 0),
+                  ..._buildBookContent(book, colors, 0),
                   const SizedBox(height: 120),
                 ],
               ),
@@ -355,10 +640,12 @@ class _BookDetailPageState extends State<BookDetailPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // 封面缩略图 + 标题
-                        _buildOverlayHeader(book),
-                        const SizedBox(height: 20),
+                        if (_showDesignHeader) ...[
+                          _buildOverlayHeader(book),
+                          const SizedBox(height: 20),
+                        ],
                         // 内容模块（顺序/显隐可在设置中调整）
-                        ..._orderedModules(book, colors, 1),
+                        ..._buildBookContent(book, colors, 1),
                       ],
                     ),
                   ),
@@ -369,6 +656,277 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
           Positioned(
               right: 16, bottom: 24, child: _buildFloatingActionButtons(book)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildImmersiveStyle(Book book, ColorScheme colors) {
+    final safeTop = MediaQuery.paddingOf(context).top;
+    return ImmersiveDetailScaffold(
+      title: book.title,
+      showHeader: _showDesignHeader,
+      header: _buildImmersiveHeader(book, safeTop, colors),
+      content: _buildBookContent(book, colors, 0),
+      floatingActions: _buildFloatingActionButtons(book),
+      onStylePressed: _showStylePicker,
+      contentSurfaceKey: const ValueKey('book-immersive-content-surface'),
+    );
+  }
+
+  Widget _buildImmersiveHeader(
+    Book book,
+    double safeTop,
+    ColorScheme colors,
+  ) {
+    final hasCover = book.coverPath?.isNotEmpty ?? false;
+    final meta = <String>[
+      if (book.authors.isNotEmpty) book.authors.take(2).join(' / '),
+      if (book.publishDate != null) '${book.publishDate!.year}',
+      if (book.publisher?.isNotEmpty ?? false) book.publisher!,
+      ...book.genres.take(2),
+    ].join(' · ');
+    final status = StatusLabels.defaults['book']!.containsKey(book.status)
+        ? StatusLabels.label('book', book.status).tr
+        : '';
+
+    return SizedBox(
+      key: const ValueKey('book-header-immersive'),
+      height: safeTop + 500,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          hasCover
+              ? FadeInLocalImage(path: book.coverPath, fit: BoxFit.cover)
+              : Container(
+                  color: colors.onSurface,
+                  child: Icon(
+                    Icons.menu_book_outlined,
+                    size: 72,
+                    color: Colors.white.withValues(alpha: 0.18),
+                  ),
+                ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, 0.48, 1],
+                colors: [
+                  Color(0x33000000),
+                  Color(0x22000000),
+                  Color(0xF2000000),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 52,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  book.title,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 30,
+                    height: 1.12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                  ),
+                ),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    meta,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.68),
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    if (book.rating != null && book.rating! > 0) ...[
+                      const Icon(Icons.star_rounded,
+                          size: 19, color: Color(0xFFFFC247)),
+                      const SizedBox(width: 5),
+                      Text(
+                        book.rating!.toStringAsFixed(1),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    if (status.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.22),
+                          ),
+                        ),
+                        child: Text(
+                          status,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMagazineStyle(Book book, ColorScheme colors) {
+    final safeTop = MediaQuery.paddingOf(context).top;
+    return ImmersiveDetailScaffold(
+      title: book.title,
+      showHeader: _showDesignHeader,
+      header: _buildMagazineHeader(book, safeTop, colors),
+      content: _buildBookContent(book, colors, 0),
+      floatingActions: _buildFloatingActionButtons(book),
+      onStylePressed: _showStylePicker,
+      contentSurfaceKey: const ValueKey('book-magazine-content-surface'),
+      overlapContent: false,
+      navigationColor: colors.onSurface,
+    );
+  }
+
+  Widget _buildMagazineHeader(
+    Book book,
+    double safeTop,
+    ColorScheme colors,
+  ) {
+    final hasCover = book.coverPath?.isNotEmpty ?? false;
+    final year = book.publishDate?.year.toString() ?? '—';
+    final meta = <String>[
+      if (book.authors.isNotEmpty) book.authors.first,
+      ...book.genres.take(2),
+    ].join(' / ');
+
+    return Container(
+      key: const ValueKey('book-header-magazine'),
+      height: safeTop + 430,
+      padding: EdgeInsets.fromLTRB(24, safeTop + 72, 20, 34),
+      color: colors.surfaceContainerLowest,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'BOOK · $year',
+                  style: TextStyle(
+                    color: colors.onSurface.withValues(alpha: 0.42),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.6,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  book.title,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 31,
+                    height: 1.04,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1,
+                  ),
+                ),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    meta,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.onSurface.withValues(alpha: 0.5),
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+                if (book.rating != null && book.rating! > 0) ...[
+                  const SizedBox(height: 18),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: colors.onSurface, width: 1.2),
+                    ),
+                    child: Text(
+                      '★ ${book.rating!.toStringAsFixed(1)}',
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 18),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Transform.rotate(
+              angle: 0.025,
+              child: Container(
+                key: const ValueKey('book-magazine-cover'),
+                width: 142,
+                height: 232,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(3),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.shadow.withValues(alpha: 0.18),
+                      blurRadius: 24,
+                      offset: const Offset(0, 12),
+                    ),
+                  ],
+                ),
+                child: hasCover
+                    ? FadeInLocalImage(path: book.coverPath, fit: BoxFit.cover)
+                    : Icon(
+                        Icons.menu_book_outlined,
+                        size: 42,
+                        color: colors.onSurface.withValues(alpha: 0.22),
+                      ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -387,17 +945,32 @@ class _BookDetailPageState extends State<BookDetailPage> {
           Padding(
             padding: EdgeInsets.only(top: safeTop + 48),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+              padding: _designController.design == null
+                  ? const EdgeInsets.fromLTRB(20, 8, 20, 120)
+                  : const EdgeInsets.fromLTRB(0, 8, 0, 120),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(child: _buildLayeredCover(book)),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                      width: double.infinity, child: _buildLayeredHeader(book)),
-                  const SizedBox(height: 20),
+                  if (_showDesignHeader) ...[
+                    Padding(
+                      padding: _designController.design == null
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.symmetric(horizontal: 20),
+                      child: Center(child: _buildLayeredCover(book)),
+                    ),
+                    const SizedBox(height: 20),
+                    Padding(
+                      padding: _designController.design == null
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.symmetric(horizontal: 20),
+                      child: SizedBox(
+                          width: double.infinity,
+                          child: _buildLayeredHeader(book)),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
                   // 内容模块（顺序/显隐可在设置中调整）
-                  ..._orderedModules(book, colors, 2),
+                  ..._buildBookContent(book, colors, 2),
                 ],
               ),
             ),
@@ -431,29 +1004,30 @@ class _BookDetailPageState extends State<BookDetailPage> {
             controller: _overlayScrollController,
             child: Column(children: [
               // 头部：模糊封面背景 + 信息头
-              Stack(children: [
-                Positioned.fill(
-                  child: hasCover
-                      ? Image(
-                          image: ResizeImage(FileImage(File(book.coverPath!)),
-                              width: 1080),
-                          fit: BoxFit.cover)
-                      : Container(color: colors.surfaceContainerHighest),
-                ),
-                Positioned.fill(
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                      child: Container(
-                          color: Colors.black.withValues(alpha: 0.45)),
+              if (_showDesignHeader)
+                Stack(children: [
+                  Positioned.fill(
+                    child: hasCover
+                        ? Image(
+                            image: ResizeImage(FileImage(File(book.coverPath!)),
+                                width: 1080),
+                            fit: BoxFit.cover)
+                        : Container(color: colors.surfaceContainerHighest),
+                  ),
+                  Positioned.fill(
+                    child: ClipRect(
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                        child: Container(
+                            color: Colors.black.withValues(alpha: 0.45)),
+                      ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(20, topSafe + 56, 20, 40),
-                  child: _buildDoubanHeader(book),
-                ),
-              ]),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(20, topSafe + 56, 20, 40),
+                    child: _buildDoubanHeader(book),
+                  ),
+                ]),
               // 圆角内容区（上叠 16px 盖住背景边缘）
               Transform.translate(
                 offset: const Offset(0, -16),
@@ -468,7 +1042,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 8),
-                      ..._orderedModules(book, colors, 0),
+                      ..._buildBookContent(book, colors, 0),
                       const SizedBox(height: 120),
                     ],
                   ),
@@ -856,6 +1430,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
         if (book.summary?.isNotEmpty ?? false)
           MarkdownLinkText(
             data: book.summary!,
+            preserveBlankLines: true,
             style:
                 TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8),
           )
@@ -887,7 +1462,11 @@ class _BookDetailPageState extends State<BookDetailPage> {
       ];
 
   /// 「更多入口」子项，按设置页配置排序/过滤。frosted=true 用于毛玻璃叠层样式。
-  List<Widget> _extraChildren(Book book, {required bool frosted}) {
+  List<Widget> _extraChildren(
+    Book book, {
+    required bool frosted,
+    String style = DetailPageModuleStyle.standard,
+  }) {
     Widget item({
       required IconData icon,
       required String title,
@@ -910,7 +1489,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
                 subtitleFuture: subtitleFuture,
                 emptyText: emptyText,
                 unit: unit,
-                onTap: onTap);
+                onTap: onTap,
+                style: style);
 
     return [
       for (final e in UserPrefs().getDetailExtraItems('book'))
@@ -922,6 +1502,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
                 config: ProgressConfig.book,
                 icon: Icons.menu_book_outlined,
                 frosted: frosted,
+                visualStyle: style,
               ),
             'excerpts' => item(
                 icon: Icons.format_quote_outlined,
@@ -1293,7 +1874,25 @@ class _BookDetailPageState extends State<BookDetailPage> {
     );
   }
 
-  void _showStylePicker() {
+  Future<void> _useLegacyStyle(BuildContext sheetContext, int style) async {
+    try {
+      await DetailPageDesignDao().clearActiveDesign(
+        DetailPageMediaType.book,
+      );
+      await UserPrefs().setDetailPageStyleForType('book', style);
+      notifyDetailPageDesignsChanged();
+      if (!mounted) return;
+      setState(() => _detailStyle = style);
+      if (sheetContext.mounted) Navigator.pop(sheetContext);
+    } catch (_) {
+      if (mounted) ToastUtil.show(context, '保存失败，请重试'.tr);
+    }
+  }
+
+  Future<void> _showStylePicker() async {
+    await _designController.load();
+    if (!mounted) return;
+    final design = _designController.design;
     final colors = Theme.of(context).colorScheme;
     const names = ['默认样式', '毛玻璃层叠', '浅色极简', '豆瓣风格'];
     const icons = [
@@ -1310,65 +1909,114 @@ class _BookDetailPageState extends State<BookDetailPage> {
     ];
     appModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: colors.surface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                  color: colors.onSurface.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(2))),
-          const SizedBox(height: 20),
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text('详情页样式'.tr,
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurface))),
-          const SizedBox(height: 12),
-          for (int i = 0; i < names.length; i++) ...[
-            if (i > 0) Divider(height: 0.5, color: colors.outlineVariant),
+      builder: (ctx) => SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                    color: colors.onSurface.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(2))),
+            const SizedBox(height: 20),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: Text('详情页样式'.tr,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface))),
+            const SizedBox(height: 12),
+            for (int i = 0; i < names.length; i++) ...[
+              if (i > 0) Divider(height: 0.5, color: colors.outlineVariant),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(10)),
+                    child: Icon(icons[i],
+                        size: 20,
+                        color: design == null && _detailStyle == i
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.6))),
+                title: Text(names[i].tr,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: design == null && _detailStyle == i
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: colors.onSurface)),
+                subtitle: Text(subtitles[i].tr,
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurface.withValues(alpha: 0.4))),
+                trailing: design == null && _detailStyle == i
+                    ? Icon(Icons.check_circle, size: 20, color: colors.primary)
+                    : Icon(Icons.chevron_right,
+                        color: colors.onSurface.withValues(alpha: 0.25)),
+                onTap: () => _useLegacyStyle(ctx, i),
+              ),
+            ],
+            Divider(height: 0.5, color: colors.outlineVariant),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              enabled: design != null,
               leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(10)),
-                  child: Icon(icons[i],
-                      size: 20,
-                      color: _detailStyle == i
-                          ? colors.primary
-                          : colors.onSurface.withValues(alpha: 0.6))),
-              title: Text(names[i].tr,
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontWeight:
-                          _detailStyle == i ? FontWeight.w600 : FontWeight.w500,
-                      color: colors.onSurface)),
-              subtitle: Text(subtitles[i].tr,
-                  style: TextStyle(
-                      fontSize: 11,
-                      color: colors.onSurface.withValues(alpha: 0.4))),
-              trailing: _detailStyle == i
-                  ? Icon(Icons.check_circle, size: 20, color: colors.primary)
-                  : Icon(Icons.chevron_right,
-                      color: colors.onSurface.withValues(alpha: 0.25)),
-              onTap: () {
-                setState(() => _detailStyle = i);
-                UserPrefs().setDetailPageStyleForType('book', i);
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.dashboard_customize_outlined, size: 20),
+              ),
+              title: Text('自定义方案'.tr),
+              subtitle: Text(
+                design?.name ?? '未使用自定义方案'.tr,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: design == null
+                      ? colors.onSurface.withValues(alpha: 0.25)
+                      : colors.onSurface.withValues(alpha: 0.4),
+                ),
+              ),
+              trailing: design == null
+                  ? Icon(Icons.lock_outline,
+                      size: 20, color: colors.onSurface.withValues(alpha: 0.2))
+                  : Icon(Icons.check_circle, size: 20, color: colors.primary),
+              onTap: design == null ? null : () => Navigator.pop(ctx),
+            ),
+            Divider(height: 0.5, color: colors.outlineVariant),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.tune),
+              title: Text('设置自定义方案'.tr),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
                 Navigator.pop(ctx);
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const DetailPageDesignListPage(
+                      mediaType: DetailPageMediaType.book,
+                    ),
+                  ),
+                );
+                if (mounted) await _designController.load();
               },
             ),
-          ],
-          const SizedBox(height: 12),
-        ]),
+            const SizedBox(height: 12),
+          ]),
+        ),
       ),
     );
   }
@@ -1532,7 +2180,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildAuthorsSection(Book book) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding:
@@ -1568,7 +2216,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildTranslatorsSection(Book book) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding:
@@ -1604,7 +2252,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildIsbnSection(Book book) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding:
@@ -1640,7 +2288,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildPublisherSection(Book book) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding:
@@ -1676,7 +2324,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildPublishDateSection(Book book) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding:
@@ -1715,7 +2363,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildReadingDatesSection(Book book) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
@@ -1787,7 +2435,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildReadDurationSection(Book book) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding:
@@ -1858,7 +2506,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildGenresSection(Book book) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -1924,7 +2572,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildSummarySection(Book book) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -1966,6 +2614,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
                 child: (book.summary?.isNotEmpty ?? false)
                     ? MarkdownLinkText(
                         data: book.summary!,
+                        preserveBlankLines: true,
                         style: TextStyle(
                           fontSize: 15,
                           color: isOverlay ? Colors.white : colors.onSurface,
@@ -1998,9 +2647,12 @@ class _BookDetailPageState extends State<BookDetailPage> {
     );
   }
 
-  Widget _buildExtraSections(Book book) {
+  Widget _buildExtraSections(
+    Book book, {
+    String style = DetailPageModuleStyle.standard,
+  }) {
     final colors = Theme.of(context).colorScheme;
-    final children = _extraChildren(book, frosted: false);
+    final children = _extraChildren(book, frosted: false, style: style);
     if (children.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -2118,16 +2770,25 @@ class _BookDetailPageState extends State<BookDetailPage> {
     required String emptyText,
     required String unit,
     required VoidCallback onTap,
+    String style = DetailPageModuleStyle.standard,
   }) {
     final colors = Theme.of(context).colorScheme;
     return GestureDetector(
+      key: ValueKey('book-extra-entry-$style'),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: colors.surfaceContainerHigh,
+          color: style == DetailPageModuleStyle.minimal
+              ? Colors.transparent
+              : colors.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: colors.outlineVariant, width: 0.5),
+          border: Border.all(
+            color: style == DetailPageModuleStyle.outline
+                ? colors.onSurface.withValues(alpha: 0.32)
+                : colors.outlineVariant,
+            width: style == DetailPageModuleStyle.outline ? 0.8 : 0.5,
+          ),
         ),
         child: Row(
           children: [

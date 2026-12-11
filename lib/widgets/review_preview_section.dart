@@ -20,6 +20,8 @@ class ReviewPreviewSection extends StatefulWidget {
   final String workType; // 'movie' / 'book' / 'game'
   final bool isOverlay;
   final EdgeInsetsGeometry padding;
+  final String style;
+  final int? previewCount;
 
   const ReviewPreviewSection({
     super.key,
@@ -27,6 +29,8 @@ class ReviewPreviewSection extends StatefulWidget {
     required this.workType,
     this.isOverlay = false,
     this.padding = EdgeInsets.zero,
+    this.style = DetailPageModuleStyle.standard,
+    this.previewCount,
   });
 
   @override
@@ -37,6 +41,7 @@ class _ReviewPreviewSectionState extends State<ReviewPreviewSection> {
   List<dynamic> _reviews = [];
   int _total = 0;
   bool _loaded = false;
+  bool _expanded = false;
 
   @override
   void initState() {
@@ -50,6 +55,9 @@ class _ReviewPreviewSectionState extends State<ReviewPreviewSection> {
     if (oldWidget.workId != widget.workId ||
         oldWidget.workType != widget.workType) {
       _load();
+    }
+    if (oldWidget.previewCount != widget.previewCount) {
+      _expanded = false;
     }
   }
 
@@ -140,9 +148,17 @@ class _ReviewPreviewSectionState extends State<ReviewPreviewSection> {
         ? Colors.white.withValues(alpha: 0.08)
         : colors.surfaceContainerHighest;
     final prefs = UserPrefs();
-    final showPreview = prefs.detailReviewShowPreview(widget.workType);
-    final previewCount = prefs.detailReviewPreviewCount(widget.workType);
-    final visibleReviews = _reviews.take(previewCount);
+    final configuredCount = widget.previewCount;
+    final showPreview = configuredCount != null ||
+        prefs.detailReviewShowPreview(widget.workType);
+    final legacyCount = prefs.detailReviewPreviewCount(widget.workType);
+    final allowedReviews = configuredCount == 0
+        ? _reviews
+        : _reviews.take(configuredCount ?? legacyCount).toList();
+    final canExpand = configuredCount == 0 && allowedReviews.length > 4;
+    final visibleReviews = canExpand && !_expanded
+        ? allowedReviews.take(4).toList()
+        : allowedReviews;
 
     return Padding(
       padding: widget.padding,
@@ -202,16 +218,54 @@ class _ReviewPreviewSectionState extends State<ReviewPreviewSection> {
             )
           else if (showPreview) ...[
             const SizedBox(height: 12),
-            for (final review in visibleReviews) ...[
-              _buildReviewItem(
-                review,
-                colors,
-                textColor,
-                subColor,
-                faintColor,
-                cardColor,
-              ),
-              const SizedBox(height: 10),
+            if (widget.style == DetailPageModuleStyle.card)
+              SizedBox(
+                height: 132,
+                child: ListView.separated(
+                  key: const ValueKey('movie-reviews-horizontal-scroll'),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: visibleReviews.length + (canExpand ? 1 : 0),
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (context, index) {
+                    if (index == visibleReviews.length) {
+                      return Center(
+                        child: _buildExpandTextButton(
+                          allowedReviews.length - 4,
+                          vertical: true,
+                        ),
+                      );
+                    }
+                    return SizedBox(
+                      width: 260,
+                      child: _buildReviewItem(
+                        visibleReviews[index],
+                        colors,
+                        textColor,
+                        subColor,
+                        faintColor,
+                        cardColor,
+                      ),
+                    );
+                  },
+                ),
+              )
+            else ...[
+              for (final review in visibleReviews) ...[
+                _buildReviewItem(
+                  review,
+                  colors,
+                  textColor,
+                  subColor,
+                  faintColor,
+                  cardColor,
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (canExpand)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: _buildExpandTextButton(allowedReviews.length - 4),
+                ),
             ],
           ],
         ],
@@ -220,6 +274,275 @@ class _ReviewPreviewSectionState extends State<ReviewPreviewSection> {
   }
 
   Widget _buildReviewItem(
+    dynamic review,
+    ColorScheme colors,
+    Color textColor,
+    Color subColor,
+    Color faintColor,
+    Color cardColor,
+  ) {
+    if (widget.style == DetailPageModuleStyle.minimal) {
+      return _buildCompactReviewItem(
+        review,
+        colors,
+        textColor,
+        subColor,
+        faintColor,
+      );
+    }
+    if (widget.style == DetailPageModuleStyle.douban) {
+      return _buildQuoteReviewItem(
+        review,
+        colors,
+        textColor,
+        subColor,
+        faintColor,
+      );
+    }
+    return _buildStandardReviewItem(
+      review,
+      colors,
+      textColor,
+      subColor,
+      faintColor,
+      cardColor,
+    );
+  }
+
+  Widget _buildExpandTextButton(
+    int remainingCount, {
+    bool vertical = false,
+  }) {
+    final label = _expanded ? '收起'.tr : '展开剩余 {n} 个'.trf({'n': remainingCount});
+    return TextButton(
+      key: const ValueKey('movie-reviews-expand'),
+      onPressed: () => setState(() => _expanded = !_expanded),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        minimumSize: const Size(32, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: vertical
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final character in label.replaceAll(' ', '').characters)
+                  Text(
+                    character,
+                    style: const TextStyle(fontSize: 11, height: 1.15),
+                  ),
+              ],
+            )
+          : Text(label, style: const TextStyle(fontSize: 12)),
+    );
+  }
+
+  Widget _buildCompactReviewItem(
+    dynamic review,
+    ColorScheme colors,
+    Color textColor,
+    Color subColor,
+    Color faintColor,
+  ) {
+    final data = _reviewData(review);
+    return InkWell(
+      onTap: () => _openReviewDetail(review),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: colors.outlineVariant.withValues(alpha: 0.45),
+              width: 0.6,
+            ),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildReviewTypeTag(data.type, colors, subColor),
+            const SizedBox(height: 8),
+            _buildReviewContent(
+              data,
+              textColor,
+              maxLines: 3,
+              fontSize: 13,
+            ),
+            const SizedBox(height: 8),
+            _buildReviewFooter(data, subColor, faintColor),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuoteReviewItem(
+    dynamic review,
+    ColorScheme colors,
+    Color textColor,
+    Color subColor,
+    Color faintColor,
+  ) {
+    final data = _reviewData(review);
+    return InkWell(
+      onTap: () => _openReviewDetail(review),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.format_quote_rounded,
+              size: 24,
+              color: faintColor,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildReviewTypeTag(data.type, colors, subColor),
+                  const SizedBox(height: 8),
+                  _buildReviewContent(
+                    data,
+                    textColor,
+                    maxLines: 4,
+                    fontSize: 15,
+                    height: 1.75,
+                  ),
+                  const SizedBox(height: 10),
+                  _buildReviewFooter(data, subColor, faintColor),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  ({
+    int type,
+    String reviewer,
+    List<String> images,
+    DateTime date,
+    String content,
+  }) _reviewData(dynamic review) {
+    return (
+      type: review.reviewType as int,
+      reviewer: review.reviewer as String,
+      images: review.images as List<String>,
+      date: (review.reviewDate as DateTime?) ?? review.createdAt as DateTime,
+      content: markdownToPlainText(review.content as String),
+    );
+  }
+
+  Widget _buildReviewTypeTag(
+    int reviewType,
+    ColorScheme colors,
+    Color subColor,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: reviewType == 1
+            ? (widget.isOverlay
+                ? Colors.white.withValues(alpha: 0.15)
+                : colors.surface)
+            : colors.primary,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        (reviewType == 1 ? '短评' : '长评').tr,
+        style: TextStyle(
+          fontSize: 10,
+          color: reviewType == 1 ? subColor : colors.onPrimary,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReviewContent(
+    ({
+      int type,
+      String reviewer,
+      List<String> images,
+      DateTime date,
+      String content,
+    }) data,
+    Color textColor, {
+    required int maxLines,
+    required double fontSize,
+    double height = 1.5,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(
+            data.content,
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: fontSize,
+              color: textColor,
+              height: height,
+            ),
+          ),
+        ),
+        if (data.images.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: FadeInLocalImage(
+                path: data.images.first,
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildReviewFooter(
+    ({
+      int type,
+      String reviewer,
+      List<String> images,
+      DateTime date,
+      String content,
+    }) data,
+    Color subColor,
+    Color faintColor,
+  ) {
+    return Row(
+      children: [
+        if (data.reviewer.isNotEmpty)
+          Expanded(
+            child: Text(
+              data.reviewer,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: subColor),
+            ),
+          )
+        else
+          const Spacer(),
+        Text(
+          _formatDate(data.date),
+          style: TextStyle(fontSize: 11, color: faintColor),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStandardReviewItem(
     dynamic review,
     ColorScheme colors,
     Color textColor,
@@ -239,8 +562,16 @@ class _ReviewPreviewSectionState extends State<ReviewPreviewSection> {
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: cardColor,
+          color: widget.style == DetailPageModuleStyle.outline
+              ? Colors.transparent
+              : cardColor,
           borderRadius: BorderRadius.circular(8),
+          border: widget.style == DetailPageModuleStyle.outline
+              ? Border.all(
+                  color: colors.outlineVariant.withValues(alpha: 0.8),
+                  width: 0.7,
+                )
+              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

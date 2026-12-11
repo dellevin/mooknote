@@ -13,12 +13,16 @@ class WorkPeopleSection extends StatefulWidget {
   final String workId;
   final String workType; // 'movie' / 'book' / 'game'
   final bool isOverlay; // 叠层模式（深色毛玻璃背景）下用白色文字
+  final String style;
+  final int? previewCount;
 
   const WorkPeopleSection({
     super.key,
     required this.workId,
     required this.workType,
     this.isOverlay = false,
+    this.style = DetailPageModuleStyle.standard,
+    this.previewCount,
   });
 
   @override
@@ -28,6 +32,15 @@ class WorkPeopleSection extends StatefulWidget {
 class _WorkPeopleSectionState extends State<WorkPeopleSection> {
   List<_PersonRole> _items = [];
   bool _loading = true;
+  bool _expanded = false;
+
+  @override
+  void didUpdateWidget(covariant WorkPeopleSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.previewCount != widget.previewCount) {
+      _expanded = false;
+    }
+  }
 
   @override
   void initState() {
@@ -179,6 +192,14 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
     final secondaryColor = widget.isOverlay
         ? Colors.white.withValues(alpha: 0.5)
         : colors.onSurface.withValues(alpha: 0.4);
+    final allMode = widget.previewCount == null || widget.previewCount == 0;
+    final allowedItems =
+        allMode ? _items : _items.take(widget.previewCount!).toList();
+    final canExpand = allMode && _items.length > 4;
+    final visibleItems =
+        canExpand && !_expanded ? allowedItems.take(4).toList() : allowedItems;
+    final isHorizontal = widget.style == DetailPageModuleStyle.standard ||
+        widget.style == DetailPageModuleStyle.douban;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -216,37 +237,299 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
                 style: TextStyle(fontSize: 13, color: secondaryColor),
               ),
             )
-          else
-            ShaderMask(
-              shaderCallback: (Rect bounds) {
-                return const LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Color(0x00FFFFFF),
-                    Color(0xFFFFFFFF),
-                    Color(0xFFFFFFFF),
-                    Color(0x00FFFFFF),
-                  ],
-                  stops: [0.0, 0.04, 0.96, 1.0],
-                ).createShader(bounds);
-              },
-              blendMode: BlendMode.dstIn,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: _items.map((item) {
-                    final idx = _items.indexOf(item);
-                    return Padding(
-                      padding: EdgeInsets.only(left: idx == 0 ? 0 : 16),
-                      child:
-                          _buildPersonChip(item, primaryColor, secondaryColor),
-                    );
-                  }).toList(),
+          else ...[
+            _buildPeopleContent(
+              primaryColor,
+              secondaryColor,
+              visibleItems,
+              trailing: isHorizontal && canExpand
+                  ? _buildExpandTextButton(
+                      _items.length - 4,
+                      vertical: true,
+                    )
+                  : null,
+            ),
+            if (canExpand && !isHorizontal)
+              _buildExpandButton(_items.length - 4),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPeopleContent(
+    Color primaryColor,
+    Color secondaryColor,
+    List<_PersonRole> items, {
+    Widget? trailing,
+  }) {
+    if (widget.style == DetailPageModuleStyle.minimal) {
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final item in items)
+            GestureDetector(
+              onTap: () => PersonInfoSheet.show(context, item.person),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 240),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: item.person.name,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: primaryColor,
+                          ),
+                        ),
+                        TextSpan(
+                          text: '  ${_buildRoleText(item)}',
+                          style: TextStyle(fontSize: 10, color: secondaryColor),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ),
         ],
+      );
+    }
+
+    if (widget.style == DetailPageModuleStyle.list) {
+      return Column(
+        children: [
+          for (final item in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _buildPersonCard(
+                item,
+                primaryColor,
+                secondaryColor,
+                grid: false,
+              ),
+            ),
+        ],
+      );
+    }
+
+    if (widget.style == DetailPageModuleStyle.grid) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final width = (constraints.maxWidth - 10) / 2;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final item in items)
+                SizedBox(
+                  width: width,
+                  child: _buildPersonCard(
+                    item,
+                    primaryColor,
+                    secondaryColor,
+                    grid: true,
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+    }
+
+    if (widget.style == DetailPageModuleStyle.douban) {
+      return SizedBox(
+        height: 108,
+        child: ListView.separated(
+          key: const ValueKey('movie-people-horizontal-scroll'),
+          scrollDirection: Axis.horizontal,
+          itemCount: items.length + (trailing == null ? 0 : 1),
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            if (index == items.length) {
+              return Center(child: trailing);
+            }
+            return SizedBox(
+              width: 204,
+              child: _buildPersonCard(
+                items[index],
+                primaryColor,
+                secondaryColor,
+                grid: false,
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    return ShaderMask(
+      shaderCallback: (Rect bounds) {
+        return const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0x00FFFFFF),
+            Color(0xFFFFFFFF),
+            Color(0xFFFFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          stops: [0.0, 0.04, 0.96, 1.0],
+        ).createShader(bounds);
+      },
+      blendMode: BlendMode.dstIn,
+      child: SingleChildScrollView(
+        key: const ValueKey('movie-people-horizontal-scroll'),
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var index = 0; index < items.length; index++)
+              Padding(
+                padding: EdgeInsets.only(left: index == 0 ? 0 : 16),
+                child: _buildPersonChip(
+                  items[index],
+                  primaryColor,
+                  secondaryColor,
+                ),
+              ),
+            if (trailing != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 16, right: 8),
+                child: trailing,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpandButton(int remainingCount) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: _buildExpandTextButton(remainingCount),
+    );
+  }
+
+  Widget _buildExpandTextButton(
+    int remainingCount, {
+    bool vertical = false,
+  }) {
+    final label = (_expanded ? '收起' : '展开剩余 {n} 个').trf({
+      'n': remainingCount,
+    });
+    return TextButton(
+      key: const ValueKey('movie-people-expand'),
+      onPressed: () => setState(() => _expanded = !_expanded),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        minimumSize: const Size(32, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: vertical
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final character in label.replaceAll(' ', '').characters)
+                  Text(
+                    character,
+                    style: const TextStyle(fontSize: 11, height: 1.15),
+                  ),
+              ],
+            )
+          : Text(label, style: const TextStyle(fontSize: 12)),
+    );
+  }
+
+  Widget _buildPersonCard(
+    _PersonRole item,
+    Color primaryColor,
+    Color secondaryColor, {
+    required bool grid,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final person = item.person;
+    final cardColor = widget.isOverlay
+        ? Colors.white.withValues(alpha: 0.08)
+        : colors.surfaceContainerLow;
+    final borderColor = widget.isOverlay
+        ? Colors.white.withValues(alpha: 0.12)
+        : colors.outlineVariant.withValues(alpha: 0.55);
+    final name = Text(
+      person.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: grid ? TextAlign.center : TextAlign.start,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: primaryColor,
+      ),
+    );
+    final role = Text(
+      _buildRoleText(item),
+      maxLines: grid ? 3 : 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: grid ? TextAlign.center : TextAlign.start,
+      style: TextStyle(
+        fontSize: 11,
+        height: 1.35,
+        color: secondaryColor,
+      ),
+    );
+
+    return GestureDetector(
+      onTap: () => PersonInfoSheet.show(context, person),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: cardColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: borderColor, width: 0.6),
+        ),
+        child: grid
+            ? Column(
+                children: [
+                  PersonAvatar(
+                    photoPath: person.photoPath,
+                    name: person.name,
+                    size: 46,
+                    fontSize: 18,
+                  ),
+                  const SizedBox(height: 8),
+                  name,
+                  const SizedBox(height: 4),
+                  role,
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PersonAvatar(
+                    photoPath: person.photoPath,
+                    name: person.name,
+                    size: 46,
+                    fontSize: 18,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 2),
+                        name,
+                        const SizedBox(height: 5),
+                        role,
+                      ],
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }

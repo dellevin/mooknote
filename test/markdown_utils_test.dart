@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooknote/utils/markdown_utils.dart';
+import 'package:mooknote/widgets/markdown_link.dart';
 
 void main() {
   group('markdownToPlainText', () {
@@ -17,6 +18,38 @@ void main() {
       expect(
         markdownToPlainText('# 标题\n\n- [ ] 待看\n> 引用\n`代码`'),
         '标题\n待看\n引用\n代码',
+      );
+    });
+
+    test('preserves blank lines when requested for expanded summaries', () {
+      final blank = String.fromCharCode(0x00A0);
+
+      expect(
+        markdownToPlainText(
+          '**第一段**\n\n\n[第二段](https://example.com)',
+          preserveBlankLines: true,
+        ),
+        '第一段\n$blank\n$blank\n第二段',
+      );
+    });
+  });
+
+  group('preserveMarkdownBlankLines', () {
+    test('keeps every empty line as a visible markdown line', () {
+      final blank = String.fromCharCode(0x00A0);
+
+      expect(
+        preserveMarkdownBlankLines('第一段\n\n\n第二段'),
+        '第一段\n$blank\n$blank\n第二段',
+      );
+    });
+
+    test('supports Windows line endings and whitespace-only lines', () {
+      final blank = String.fromCharCode(0x00A0);
+
+      expect(
+        preserveMarkdownBlankLines('第一段\r\n  \r\n第二段'),
+        '第一段\n$blank\n第二段',
       );
     });
   });

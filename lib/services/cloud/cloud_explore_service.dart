@@ -22,9 +22,8 @@ class CloudExploreService {
     final uri = Uri.parse(_base + path).replace(queryParameters: query);
     final http.Response resp;
     try {
-      resp = await http
-          .get(uri, headers: {'token': _token})
-          .timeout(const Duration(seconds: 30));
+      resp = await http.get(uri,
+          headers: {'token': _token}).timeout(const Duration(seconds: 30));
     } catch (e) {
       debugPrint('[CloudExplore] GET $uri 网络异常: $e');
       rethrow;
@@ -33,8 +32,7 @@ class CloudExploreService {
       final snippet = utf8.decode(resp.bodyBytes, allowMalformed: true);
       debugPrint('[CloudExplore] GET $uri HTTP ${resp.statusCode}: '
           '${snippet.length > 300 ? snippet.substring(0, 300) : snippet}');
-      throw StateError(
-          '云端请求失败 (HTTP {code})'.trf({'code': resp.statusCode}));
+      throw StateError('云端请求失败 (HTTP {code})'.trf({'code': resp.statusCode}));
     }
     final Map<String, dynamic> data;
     try {
@@ -50,7 +48,8 @@ class CloudExploreService {
       throw StateError('登录失效，已切换成本地数据，请重新登录'.tr);
     }
     if (data['code'] != 0) {
-      debugPrint('[CloudExplore] GET $uri 业务错误 code=${data['code']} msg=${data['msg']}');
+      debugPrint(
+          '[CloudExplore] GET $uri 业务错误 code=${data['code']} msg=${data['msg']}');
       throw StateError(data['msg']?.toString() ?? '云端操作失败'.tr);
     }
     return data['data'];
@@ -63,8 +62,7 @@ class CloudExploreService {
             body: jsonEncode(body))
         .timeout(const Duration(seconds: 30));
     if (resp.statusCode != 200) {
-      throw StateError(
-          '云端请求失败 (HTTP {code})'.trf({'code': resp.statusCode}));
+      throw StateError('云端请求失败 (HTTP {code})'.trf({'code': resp.statusCode}));
     }
     final Map<String, dynamic> data;
     try {
@@ -110,8 +108,7 @@ class CloudExploreService {
   Future<Map<String, int>> fetchEncounter() async {
     final data = await _get('/encounter', const {});
     if (data is! Map) return const {};
-    return data.map((k, v) => MapEntry(
-        k.toString(),
+    return data.map((k, v) => MapEntry(k.toString(),
         v is num ? v.toInt() : (int.tryParse(v?.toString() ?? '') ?? 0)));
   }
 
@@ -140,21 +137,7 @@ class CloudExploreService {
   /// 图库瀑布流：服务端已扁平化并关联自定义名，按创建时间倒序
   Future<List<GalleryItem>> fetchGallery() async {
     final data = await _get('/gallery', const {});
-    if (data is! List) return const [];
-    return data.map((e) {
-      final json = Map<String, dynamic>.from(e as Map);
-      return GalleryItem(
-        path: json['path']?.toString() ?? '',
-        category: json['category']?.toString() ?? '',
-        entityType: json['entity_type']?.toString() ?? '',
-        entityId: json['entity_id']?.toString() ?? '',
-        entityTitle: json['entity_title']?.toString() ?? '',
-        parentTitle: json['parent_title']?.toString(),
-        customTitle: json['custom_title']?.toString(),
-        createdAt:
-            DateTime.tryParse(json['created_at']?.toString() ?? '')?.toLocal() ?? DateTime.now(),
-      );
-    }).toList();
+    return parseCloudGalleryItems(data);
   }
 
   /// 保存图库图片自定义名。[logicalPath] 为 images/ 下相对路径；title 传空串表示清除恢复默认
@@ -177,6 +160,26 @@ class CloudExploreService {
     }
     return p;
   }
+}
+
+@visibleForTesting
+List<GalleryItem> parseCloudGalleryItems(dynamic data) {
+  if (data is! List) return const [];
+  return data.map((e) {
+    final json = Map<String, dynamic>.from(e as Map);
+    return GalleryItem(
+      path: json['path']?.toString() ?? '',
+      category: json['category']?.toString() ?? '',
+      entityType: json['entity_type']?.toString() ?? '',
+      entityId: json['entity_id']?.toString() ?? '',
+      entityTitle: json['entity_title']?.toString() ?? '',
+      parentTitle: json['parent_title']?.toString(),
+      customTitle: json['custom_title']?.toString(),
+      createdAt:
+          DateTime.tryParse(json['created_at']?.toString() ?? '')?.toLocal() ??
+              DateTime.now(),
+    );
+  }).toList();
 }
 
 /// 人物名录一页作品轻量行（人物姓名聚合在客户端累积的多页数据上进行）

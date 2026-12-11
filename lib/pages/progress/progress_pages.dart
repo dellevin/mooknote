@@ -364,6 +364,9 @@ class ProgressEntryCard<T> extends StatefulWidget {
   /// 毛玻璃叠层样式（白字透明底）
   final bool frosted;
 
+  /// 自定义详情页更多入口样式。
+  final String visualStyle;
+
   const ProgressEntryCard({
     super.key,
     required this.parentId,
@@ -371,6 +374,7 @@ class ProgressEntryCard<T> extends StatefulWidget {
     required this.config,
     this.icon = Icons.play_circle_outline,
     this.frosted = false,
+    this.visualStyle = 'standard',
   });
 
   @override
@@ -435,7 +439,9 @@ class _ProgressEntryCardState<T> extends State<ProgressEntryCard<T>> {
     Widget content = Padding(
       padding: frosted
           ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
-          : const EdgeInsets.all(16),
+          : widget.visualStyle == 'minimal'
+              ? const EdgeInsets.symmetric(horizontal: 4, vertical: 10)
+              : const EdgeInsets.all(16),
       child: FutureBuilder<List<T>>(
         future: _future,
         builder: (context, snap) {
@@ -539,9 +545,20 @@ class _ProgressEntryCardState<T> extends State<ProgressEntryCard<T>> {
     } else {
       content = Container(
         decoration: BoxDecoration(
-          color: colors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: colors.outlineVariant, width: 0.5),
+          color: widget.visualStyle == 'minimal'
+              ? Colors.transparent
+              : colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(
+            widget.visualStyle == 'minimal' ? 0 : 10,
+          ),
+          border: widget.visualStyle == 'minimal'
+              ? null
+              : Border.all(
+                  color: widget.visualStyle == 'outline'
+                      ? colors.outlineVariant.withValues(alpha: 0.9)
+                      : colors.outlineVariant,
+                  width: widget.visualStyle == 'outline' ? 0.8 : 0.5,
+                ),
         ),
         child: Material(
           color: Colors.transparent,

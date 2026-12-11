@@ -10,6 +10,7 @@ import '../book/book_detail_page.dart';
 import '../game/game_detail_page.dart';
 import 'playlist_add_item_page.dart';
 import 'playlist_share_page.dart';
+import '../../utils/database_error_helper.dart';
 import '../../utils/toast_util.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
@@ -26,7 +27,8 @@ class PlaylistDetailPage extends StatefulWidget {
   State<PlaylistDetailPage> createState() => _PlaylistDetailPageState();
 }
 
-class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTickerProviderStateMixin {
+class _PlaylistDetailPageState extends State<PlaylistDetailPage>
+    with SingleTickerProviderStateMixin {
   List<PlaylistItem> _items = [];
   bool _loading = true;
   // 云模式内存只有首页分片，条目解析需要全量作品列表兜底
@@ -71,7 +73,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
       duration: const Duration(seconds: 80),
     );
     _scrollCtrl.addListener(() {
-      final collapsed = _scrollCtrl.hasClients && _scrollCtrl.offset > _collapseOffset;
+      final collapsed =
+          _scrollCtrl.hasClients && _scrollCtrl.offset > _collapseOffset;
       if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
     });
     _loadItems();
@@ -100,7 +103,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
     final prefs = UserPrefs();
     if (prefs.cloudMovieMode || prefs.cloudBookMode || prefs.cloudGameMode) {
       final results = await Future.wait([
-        prefs.cloudMovieMode ? provider.cloudAllMovies() : Future.value(<Movie>[]),
+        prefs.cloudMovieMode
+            ? provider.cloudAllMovies()
+            : Future.value(<Movie>[]),
         prefs.cloudBookMode ? provider.cloudAllBooks() : Future.value(<Book>[]),
         prefs.cloudGameMode ? provider.cloudAllGames() : Future.value(<Game>[]),
       ]);
@@ -145,7 +150,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
         title = movie.title;
         coverPath = movie.posterPath;
         rating = movie.rating;
-        subtitle = movie.directors.isNotEmpty ? movie.directors.take(2).join(' / ') : '';
+        subtitle = movie.directors.isNotEmpty
+            ? movie.directors.take(2).join(' / ')
+            : '';
       }
     }
     if (entity == null && (type == 'book' || type == 'all')) {
@@ -157,7 +164,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
         title = book.title;
         coverPath = book.coverPath;
         rating = book.rating;
-        subtitle = book.authors.isNotEmpty ? book.authors.take(2).join(' / ') : '';
+        subtitle =
+            book.authors.isNotEmpty ? book.authors.take(2).join(' / ') : '';
       }
     }
     if (entity == null && (type == 'game' || type == 'all')) {
@@ -169,7 +177,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
         title = game.title;
         coverPath = game.coverPath;
         rating = game.rating;
-        subtitle = game.developer.isNotEmpty ? game.developer.take(2).join(' / ') : '';
+        subtitle =
+            game.developer.isNotEmpty ? game.developer.take(2).join(' / ') : '';
       }
     }
     if (entity == null) return null;
@@ -202,16 +211,19 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
   String _bucket(String status) {
     if (status.isEmpty) return 'none';
     if (_isDone(status)) return 'done';
-    if (status == 'watching' || status == 'reading' || status == 'playing') return 'ing';
+    if (status == 'watching' || status == 'reading' || status == 'playing')
+      return 'ing';
     if (status == 'abandoned') return 'abandoned';
     return 'want';
   }
 
-  String _filterKey(_ResolvedItem r) =>
-      widget.playlist.type == 'all' ? _bucket(r.status) : (r.status.isEmpty ? 'none' : r.status);
+  String _filterKey(_ResolvedItem r) => widget.playlist.type == 'all'
+      ? _bucket(r.status)
+      : (r.status.isEmpty ? 'none' : r.status);
 
   /// 顶部斜向海报拼贴墙 + 片单信息
-  Widget _buildHeader(BuildContext context, Playlist playlist, List<_ResolvedItem> resolved) {
+  Widget _buildHeader(
+      BuildContext context, Playlist playlist, List<_ResolvedItem> resolved) {
     final covers = resolved
         .map((r) => r.coverPath)
         .where((p) => p != null && p.isNotEmpty)
@@ -227,7 +239,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
       _ => '已完成 {done}/{total}项'.trf({'done': '$done', 'total': '$total'}),
     };
     final d = playlist.updatedAt;
-    final dateStr = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final dateStr =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
     final topPad = MediaQuery.of(context).padding.top + kToolbarHeight;
 
@@ -235,84 +248,97 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
       behavior: HitTestBehavior.translucent,
       onTap: _closeAllSlides,
       child: SizedBox(
-      height: 270,
-      child: Stack(
-        fit: StackFit.expand,
-        clipBehavior: Clip.hardEdge,
-        children: [
-          // 斜向海报墙
-          if (covers.isNotEmpty)
-            _buildPosterWall(covers)
-          else
-            Container(color: const Color(0xFF2B2B36)),
-          // 压暗渐变
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withValues(alpha: 0.45),
-                  Colors.black.withValues(alpha: 0.25),
-                  Colors.black.withValues(alpha: 0.82),
-                ],
-                stops: const [0.0, 0.35, 1.0],
+        height: 270,
+        child: Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.hardEdge,
+          children: [
+            // 斜向海报墙
+            if (covers.isNotEmpty)
+              _buildPosterWall(covers)
+            else
+              Container(color: const Color(0xFF2B2B36)),
+            // 压暗渐变
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.45),
+                    Colors.black.withValues(alpha: 0.25),
+                    Colors.black.withValues(alpha: 0.82),
+                  ],
+                  stops: const [0.0, 0.35, 1.0],
+                ),
               ),
             ),
-          ),
-          // 文字信息
-          Padding(
-            padding: EdgeInsets.fromLTRB(20, topPad, 20, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Spacer(),
-                Text(
-                  playlist.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white, height: 1.2),
-                ),
-                if (playlist.description.isNotEmpty) ...[
-                  const SizedBox(height: 6),
+            // 文字信息
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, topPad, 20, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Spacer(),
                   Text(
-                    playlist.description,
-                    maxLines: 1,
+                    playlist.name,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.7)),
+                    style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        height: 1.2),
                   ),
-                ],
-                if (playlist.type != 'all') ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(3),
-                          child: LinearProgressIndicator(
-                            value: total == 0 ? 0 : done / total,
-                            minHeight: 5,
-                            backgroundColor: Colors.white.withValues(alpha: 0.22),
-                            valueColor: const AlwaysStoppedAnimation(Colors.white),
+                  if (playlist.description.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      playlist.description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.white.withValues(alpha: 0.7)),
+                    ),
+                  ],
+                  if (playlist.type != 'all') ...[
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(3),
+                            child: LinearProgressIndicator(
+                              value: total == 0 ? 0 : done / total,
+                              minHeight: 5,
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.22),
+                              valueColor:
+                                  const AlwaysStoppedAnimation(Colors.white),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(progressText,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white)),
-                    ],
+                        const SizedBox(width: 12),
+                        Text(progressText,
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(
+                    '更新时间: {date}'.trf({'date': dateStr}),
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.white.withValues(alpha: 0.45)),
                   ),
-                  const SizedBox(height: 8),
                 ],
-                Text(
-                  '更新时间: {date}'.trf({'date': dateStr}),
-                  style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.45)),
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -376,7 +402,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
   }
 
   /// 状态筛选 chip 行
-  Widget _buildFilterChips(BuildContext context, Playlist playlist, List<_ResolvedItem> resolved) {
+  Widget _buildFilterChips(
+      BuildContext context, Playlist playlist, List<_ResolvedItem> resolved) {
     final entries = <(String, String)>[];
     void addIfPresent(String key, String label) {
       if (resolved.any((r) => _filterKey(r) == key)) entries.add((key, label));
@@ -385,18 +412,21 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
     switch (playlist.type) {
       case 'movie':
         addIfPresent('none', '未看');
-        addIfPresent('want_to_watch', StatusLabels.label('movie', 'want_to_watch'));
+        addIfPresent(
+            'want_to_watch', StatusLabels.label('movie', 'want_to_watch'));
         addIfPresent('watching', StatusLabels.label('movie', 'watching'));
         addIfPresent('watched', StatusLabels.label('movie', 'watched'));
         addIfPresent('abandoned', StatusLabels.label('movie', 'abandoned'));
       case 'book':
         addIfPresent('none', '未读');
-        addIfPresent('want_to_read', StatusLabels.label('book', 'want_to_read'));
+        addIfPresent(
+            'want_to_read', StatusLabels.label('book', 'want_to_read'));
         addIfPresent('reading', StatusLabels.label('book', 'reading'));
         addIfPresent('read', StatusLabels.label('book', 'read'));
       case 'game':
         addIfPresent('none', '未玩');
-        addIfPresent('want_to_play', StatusLabels.label('game', 'want_to_play'));
+        addIfPresent(
+            'want_to_play', StatusLabels.label('game', 'want_to_play'));
         addIfPresent('playing', StatusLabels.label('game', 'playing'));
         addIfPresent('completed', StatusLabels.label('game', 'completed'));
         addIfPresent('abandoned', StatusLabels.label('game', 'abandoned'));
@@ -421,7 +451,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(
-            color: selected ? colors.primary : colors.surfaceContainerHighest.withValues(alpha: 0.6),
+            color: selected
+                ? colors.primary
+                : colors.surfaceContainerHighest.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Text(
@@ -429,7 +461,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
             style: TextStyle(
               fontSize: 13,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.6),
+              color: selected
+                  ? colors.onPrimary
+                  : colors.onSurface.withValues(alpha: 0.6),
             ),
           ),
         ),
@@ -440,25 +474,26 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
       behavior: HitTestBehavior.translucent,
       onTap: _closeAllSlides,
       child: Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-      child: SizedBox(
-        height: 36,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          children: [
-            chip(null, '全部'.tr, resolved.length),
-            const SizedBox(width: 8),
-            for (final e in entries) ...[
-              Builder(builder: (_) {
-                final count = resolved.where((r) => _filterKey(r) == e.$1).length;
-                return chip(e.$1, e.$2.tr, count);
-              }),
+        color: Theme.of(context).scaffoldBackgroundColor,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+        child: SizedBox(
+          height: 36,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              chip(null, '全部'.tr, resolved.length),
               const SizedBox(width: 8),
+              for (final e in entries) ...[
+                Builder(builder: (_) {
+                  final count =
+                      resolved.where((r) => _filterKey(r) == e.$1).length;
+                  return chip(e.$1, e.$2.tr, count);
+                }),
+                const SizedBox(width: 8),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -478,8 +513,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
       tooltip: '分享海报'.tr,
       onPressed: () {
         // 分享取全量条目，与顶部海报墙口径一致，不受状态筛选/搜索影响
-        final resolved =
-            _items.map((e) => _resolve(e, provider)).whereType<_ResolvedItem>().toList();
+        final resolved = _items
+            .map((e) => _resolve(e, provider))
+            .whereType<_ResolvedItem>()
+            .toList();
         if (resolved.isEmpty) {
           ToastUtil.show(context, '片单里还没有条目'.tr);
           return;
@@ -503,7 +540,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
       onPressed: () async {
         await Navigator.push<bool>(
           context,
-          MaterialPageRoute(builder: (_) => PlaylistAddItemPage(playlist: playlist)),
+          MaterialPageRoute(
+              builder: (_) => PlaylistAddItemPage(playlist: playlist)),
         );
         if (mounted) {
           _loadItems();
@@ -512,7 +550,11 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
       },
     );
     final layoutToggle = IconButton(
-      icon: Icon(_layoutStyle == 0 ? Icons.grid_view_outlined : Icons.view_list_outlined, size: 22),
+      icon: Icon(
+          _layoutStyle == 0
+              ? Icons.grid_view_outlined
+              : Icons.view_list_outlined,
+          size: 22),
       tooltip: _layoutStyle == 0 ? '海报墙'.tr : '列表'.tr,
       onPressed: () {
         final next = _layoutStyle == 0 ? 1 : 0;
@@ -521,7 +563,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
       },
     );
     // 搜索按钮向左展开为药丸输入框（与已阅页同款交互）
-    final searchWidth = (MediaQuery.of(context).size.width - 132).clamp(180.0, 320.0);
+    final searchWidth =
+        (MediaQuery.of(context).size.width - 132).clamp(180.0, 320.0);
     final searchAction = AnimatedSize(
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
@@ -538,7 +581,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
               ),
               child: Row(
                 children: [
-                  Icon(Icons.search, size: 19, color: colors.onSurface.withValues(alpha: 0.4)),
+                  Icon(Icons.search,
+                      size: 19, color: colors.onSurface.withValues(alpha: 0.4)),
                   const SizedBox(width: 6),
                   Expanded(
                     child: TextField(
@@ -548,9 +592,12 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                       style: TextStyle(color: colors.onSurface, fontSize: 14),
                       decoration: InputDecoration(
                         hintText: '搜索片名、导演或作者'.tr,
-                        hintStyle: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35)),
+                        hintStyle: TextStyle(
+                            fontSize: 13,
+                            color: colors.onSurface.withValues(alpha: 0.35)),
                         isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        contentPadding:
+                            const EdgeInsets.symmetric(vertical: 10),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
@@ -571,7 +618,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                         _isSearching = false;
                       });
                     },
-                    child: Icon(Icons.close, size: 17, color: colors.onSurface.withValues(alpha: 0.45)),
+                    child: Icon(Icons.close,
+                        size: 17,
+                        color: colors.onSurface.withValues(alpha: 0.45)),
                   ),
                 ],
               ),
@@ -598,12 +647,17 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
         elevation: transparentBar ? 0 : null,
         scrolledUnderElevation: 0,
         foregroundColor: transparentBar ? Colors.white : null,
-        iconTheme: transparentBar ? const IconThemeData(color: Colors.white) : null,
+        iconTheme:
+            transparentBar ? const IconThemeData(color: Colors.white) : null,
         title: transparentBar ? null : Text(playlist.name),
         actions: actions,
       ),
       body: _loading
-          ? const Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
+          ? const Center(
+              child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2)))
           : _items.isEmpty
               ? _buildEmpty(context)
               : _buildList(context, provider, playlist),
@@ -617,23 +671,32 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            width: 72, height: 72,
+            width: 72,
+            height: 72,
             decoration: BoxDecoration(
               color: colors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: Icon(Icons.playlist_add_check_outlined, size: 36, color: colors.onSurface.withValues(alpha: 0.2)),
+            child: Icon(Icons.playlist_add_check_outlined,
+                size: 36, color: colors.onSurface.withValues(alpha: 0.2)),
           ),
           const SizedBox(height: 16),
-          Text('还没有添加条目'.tr, style: TextStyle(fontSize: 15, color: colors.onSurface.withValues(alpha: 0.4))),
+          Text('还没有添加条目'.tr,
+              style: TextStyle(
+                  fontSize: 15,
+                  color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 6),
-          Text('点击右上角 + 添加'.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.3))),
+          Text('点击右上角 + 添加'.tr,
+              style: TextStyle(
+                  fontSize: 12,
+                  color: colors.onSurface.withValues(alpha: 0.3))),
         ],
       ),
     );
   }
 
-  Widget _buildList(BuildContext context, AppProvider provider, Playlist playlist) {
+  Widget _buildList(
+      BuildContext context, AppProvider provider, Playlist playlist) {
     final resolved = _items
         .map((item) => _resolve(item, provider))
         .whereType<_ResolvedItem>()
@@ -641,7 +704,11 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
 
     final statusVisible = _statusFilter == 'all'
         ? resolved
-        : resolved.where((r) => _statusFilter == 'none' ? r.status.isEmpty : r.status == _statusFilter).toList();
+        : resolved
+            .where((r) => _statusFilter == 'none'
+                ? r.status.isEmpty
+                : r.status == _statusFilter)
+            .toList();
     final visible = _searchItems(statusVisible);
 
     // 拖拽中使用冻结快照，保证 SliverReorderableList 的 itemCount 不变
@@ -661,16 +728,20 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
           controller: _scrollCtrl,
           slivers: [
             // 海报墙 Header，随整页一起滚走
-            SliverToBoxAdapter(child: _buildHeader(context, playlist, resolved)),
+            SliverToBoxAdapter(
+                child: _buildHeader(context, playlist, resolved)),
             if (resolved.isNotEmpty && playlist.type != 'all')
-              SliverToBoxAdapter(child: _buildFilterChips(context, playlist, resolved)),
+              SliverToBoxAdapter(
+                  child: _buildFilterChips(context, playlist, resolved)),
             if (dragItems.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
                   child: Text(
                     _keyword.isNotEmpty ? '未找到匹配的内容'.tr : '该分类下暂无条目'.tr,
-                    style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35)),
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: colors.onSurface.withValues(alpha: 0.35)),
                   ),
                 ),
               )
@@ -685,8 +756,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                   onReorderEnd: (_) {
                     if (mounted) setState(() => _frozenVisible = null);
                   },
-                  onReorder: (oldIndex, newIndex) {
+                  onReorder: (oldIndex, newIndex) async {
                     if (newIndex > oldIndex) newIndex--;
+                    final original = List<PlaylistItem>.from(_items);
                     final moved = visible[oldIndex].playlistItem;
                     final full = List<PlaylistItem>.from(_items);
                     final from = full.indexWhere((i) => i.id == moved.id);
@@ -703,10 +775,19 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                     setState(() {
                       _items = full;
                     });
-                    provider.reorderPlaylistItems(
-                      widget.playlist.id,
-                      full.map((i) => i.id).toList(),
-                    );
+                    try {
+                      await provider.reorderPlaylistItems(
+                        widget.playlist.id,
+                        full.map((i) => i.id).toList(),
+                      );
+                    } catch (error) {
+                      if (!mounted) return;
+                      setState(() => _items = original);
+                      ToastUtil.show(
+                        this.context,
+                        databaseWriteErrorMessage(error).tr,
+                      );
+                    }
                   },
                   proxyDecorator: (child, index, animation) {
                     return AnimatedBuilder(
@@ -721,7 +802,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                     );
                   },
                   itemBuilder: (context, index) {
-                    return _buildItem(context, dragItems[index], index, provider);
+                    return _buildItem(
+                        context, dragItems[index], index, provider);
                   },
                 ),
               ),
@@ -732,10 +814,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
   }
 
   /// 海报墙视图 Sliver：封面卡片网格（点击进详情，长按从片单移除）
-  Widget _buildGridSliver(BuildContext context, List<_ResolvedItem> visible, AppProvider provider) {
+  Widget _buildGridSliver(
+      BuildContext context, List<_ResolvedItem> visible, AppProvider provider) {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final crossAxisCount = responsiveCrossAxisCount(constraints.crossAxisExtent, minItemWidth: 110);
+        final crossAxisCount = responsiveCrossAxisCount(
+            constraints.crossAxisExtent,
+            minItemWidth: 110);
         return SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           sliver: SliverGrid(
@@ -746,7 +831,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
               mainAxisSpacing: 16,
             ),
             delegate: SliverChildBuilderDelegate(
-              (context, index) => _buildGridCard(context, visible[index], provider),
+              (context, index) =>
+                  _buildGridCard(context, visible[index], provider),
               childCount: visible.length,
             ),
           ),
@@ -755,7 +841,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
     );
   }
 
-  Widget _buildGridCard(BuildContext context, _ResolvedItem item, AppProvider provider) {
+  Widget _buildGridCard(
+      BuildContext context, _ResolvedItem item, AppProvider provider) {
     final colors = Theme.of(context).colorScheme;
     final typeColor = switch (item.type) {
       'movie' => Colors.blue,
@@ -778,7 +865,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
           'game' => GameDetailPage(game: item.entity as Game),
           _ => null,
         };
-        if (page != null) Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+        if (page != null)
+          Navigator.push(context, MaterialPageRoute(builder: (_) => page));
       },
       onLongPress: () => _confirmRemoveItem(item, provider),
       child: Column(
@@ -812,24 +900,32 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
           Text(item.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface)),
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: colors.onSurface)),
           const SizedBox(height: 3),
           Row(
             children: [
               if (item.rating != null)
-                AnimatedStarRating(rating: item.rating!, starSize: 10, showNumber: true)
+                AnimatedStarRating(
+                    rating: item.rating!, starSize: 10, showNumber: true)
               else
                 const SizedBox(height: 14),
               if (widget.playlist.type == 'all') ...[
                 const Spacer(),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                   decoration: BoxDecoration(
                     color: typeColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(3),
                   ),
                   child: Text(typeLabel.tr,
-                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w500, color: typeColor)),
+                      style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w500,
+                          color: typeColor)),
                 ),
               ],
             ],
@@ -839,7 +935,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
     );
   }
 
-  Widget _buildItem(BuildContext context, _ResolvedItem item, int index, AppProvider provider) {
+  Widget _buildItem(BuildContext context, _ResolvedItem item, int index,
+      AppProvider provider) {
     final colors = Theme.of(context).colorScheme;
     final type = item.type;
     final statusColor = _statusColor(colors, item.status);
@@ -864,7 +961,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                 child: GestureDetector(
                   onTap: () => _confirmRemoveItem(item, provider),
                   child: Container(
-                    width: 40, height: 40,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       color: colors.error,
                       shape: BoxShape.circle,
@@ -876,7 +974,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                         ),
                       ],
                     ),
-                    child: Icon(Icons.delete_outline, size: 18, color: colors.onError),
+                    child: Icon(Icons.delete_outline,
+                        size: 18, color: colors.onError),
                   ),
                 ),
               ),
@@ -886,14 +985,16 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
           AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             curve: Curves.easeOut,
-            transform: Matrix4.translationValues(_slideOffsets[itemId] ?? 0, 0, 0),
+            transform:
+                Matrix4.translationValues(_slideOffsets[itemId] ?? 0, 0, 0),
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onHorizontalDragStart: (_) => _closeAllSlides(exceptId: itemId),
               onHorizontalDragUpdate: (details) {
                 setState(() {
                   _slideOffsets[itemId] =
-                      ((_slideOffsets[itemId] ?? 0) + details.delta.dx).clamp(-_actionWidth, 0.0);
+                      ((_slideOffsets[itemId] ?? 0) + details.delta.dx)
+                          .clamp(-_actionWidth, 0.0);
                 });
               },
               onHorizontalDragEnd: (details) {
@@ -924,7 +1025,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                         'game' => GameDetailPage(game: item.entity as Game),
                         _ => null,
                       };
-                      if (page != null) Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+                      if (page != null)
+                        Navigator.push(
+                            context, MaterialPageRoute(builder: (_) => page));
                     },
                     borderRadius: BorderRadius.circular(14),
                     child: Container(
@@ -932,7 +1035,9 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                       decoration: BoxDecoration(
                         color: colors.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5), width: 0.5),
+                        border: Border.all(
+                            color: colors.outlineVariant.withValues(alpha: 0.5),
+                            width: 0.5),
                         boxShadow: [
                           BoxShadow(
                             color: colors.shadow.withValues(alpha: 0.06),
@@ -947,12 +1052,15 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                           ClipRRect(
                             borderRadius: BorderRadius.circular(8),
                             child: SizedBox(
-                              width: 48, height: 64,
-                              child: item.coverPath != null && item.coverPath!.isNotEmpty
+                              width: 48,
+                              height: 64,
+                              child: item.coverPath != null &&
+                                      item.coverPath!.isNotEmpty
                                   ? FadeInLocalImage(
                                       path: item.coverPath,
                                       fit: BoxFit.cover,
-                                      errorWidget: _buildPlaceholder(type, colors),
+                                      errorWidget:
+                                          _buildPlaceholder(type, colors),
                                     )
                                   : _buildPlaceholder(type, colors),
                             ),
@@ -969,10 +1077,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                                     children: [
                                       if (widget.playlist.type == 'all') ...[
                                         Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 4, vertical: 1),
                                           decoration: BoxDecoration(
-                                            color: colors.surfaceContainerHighest,
-                                            borderRadius: BorderRadius.circular(4),
+                                            color:
+                                                colors.surfaceContainerHighest,
+                                            borderRadius:
+                                                BorderRadius.circular(4),
                                           ),
                                           child: Text(
                                             switch (type) {
@@ -981,7 +1092,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                                               'game' => '游戏'.tr,
                                               _ => type,
                                             },
-                                            style: TextStyle(fontSize: 9, color: colors.onSurface.withValues(alpha: 0.45)),
+                                            style: TextStyle(
+                                                fontSize: 9,
+                                                color: colors.onSurface
+                                                    .withValues(alpha: 0.45)),
                                           ),
                                         ),
                                         const SizedBox(width: 5),
@@ -990,7 +1104,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                                         child: Text(item.title,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                                            style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                                color: colors.onSurface)),
                                       ),
                                     ],
                                   ),
@@ -999,20 +1116,31 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
                                     Text(item.subtitle,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: colors.onSurface
+                                                .withValues(alpha: 0.4))),
                                   ],
                                   const Spacer(),
                                   if (item.rating != null)
-                                    AnimatedStarRating(rating: item.rating!, starSize: 11, showNumber: true)
+                                    AnimatedStarRating(
+                                        rating: item.rating!,
+                                        starSize: 11,
+                                        showNumber: true)
                                   else
-                                    Text('未评分'.tr, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.25))),
+                                    Text('未评分'.tr,
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            color: colors.onSurface
+                                                .withValues(alpha: 0.25))),
                                 ],
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           // 状态章
-                          if (statusLabel.isNotEmpty) _buildStamp(statusLabel, statusColor),
+                          if (statusLabel.isNotEmpty)
+                            _buildStamp(statusLabel, statusColor),
                         ],
                       ),
                     ),
@@ -1035,17 +1163,27 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
         backgroundColor: colors.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text('确认删除'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        title: Text('确认删除'.tr,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
         content: Text('确定要将「{name}」从片单中移除吗？'.trf({'name': item.title}),
-            style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.5)),
+            style: TextStyle(
+                fontSize: 14,
+                color: colors.onSurface.withValues(alpha: 0.6),
+                height: 1.5)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text('取消'.tr, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6))),
+            child: Text('取消'.tr,
+                style:
+                    TextStyle(color: colors.onSurface.withValues(alpha: 0.6))),
           ),
           ElevatedButton(
             onPressed: () async {
-              await provider.removePlaylistItem(item.playlistItem.id, item.playlistItem.playlistId);
+              await provider.removePlaylistItem(
+                  item.playlistItem.id, item.playlistItem.playlistId);
               if (!ctx.mounted) return;
               Navigator.pop(ctx, true);
             },
@@ -1053,13 +1191,15 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
               backgroundColor: colors.error,
               foregroundColor: colors.onError,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             ),
             child: Text('删除'.tr),
           ),
         ],
-        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
     ).then((confirmed) {
       if (confirmed == true && mounted) {
@@ -1074,7 +1214,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
     return Transform.rotate(
       angle: -0.12,
       child: SizedBox(
-        width: 52, height: 52,
+        width: 52,
+        height: 52,
         child: CustomPaint(
           painter: _StampPainter(color: color),
           child: Center(
@@ -1083,7 +1224,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
               margin: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(1.5),
-                border: Border.all(color: color.withValues(alpha: 0.55), width: 0.8),
+                border: Border.all(
+                    color: color.withValues(alpha: 0.55), width: 0.8),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1123,10 +1265,11 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> with SingleTick
     };
     return Container(
       color: colors.surfaceContainerHighest,
-      child: Center(child: Icon(icon, size: 20, color: colors.onSurface.withValues(alpha: 0.25))),
+      child: Center(
+          child: Icon(icon,
+              size: 20, color: colors.onSurface.withValues(alpha: 0.25))),
     );
   }
-
 }
 
 class _ResolvedItem {

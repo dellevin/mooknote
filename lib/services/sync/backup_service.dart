@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../../data/database_helper.dart';
+import '../../data/detail_page/detail_page_activation_normalizer.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/image_path_helper.dart';
@@ -136,6 +137,7 @@ class BackupService {
     final customModules = await db.query('custom_modules');
     final customModuleDesigns = await db.query('custom_module_designs');
     final customModuleItems = await db.query('custom_module_items');
+    final detailPageDesigns = await db.query('detail_page_designs');
     final imageAssets = await db.query('image_assets');
 
     // 收集图片路径
@@ -279,6 +281,7 @@ class BackupService {
         'custom_modules': customModules,
         'custom_module_designs': customModuleDesigns,
         'custom_module_items': customModuleItems,
+        'detail_page_designs': detailPageDesigns,
         'image_assets': imageAssets,
       },
     };
@@ -651,6 +654,10 @@ class BackupService {
           }
 
           // tags 与其他表一样走 replace，能否覆盖由上面的 updated_at LWW 裁决
+          if (table == DetailPageActivationNormalizer.table) {
+            row =
+                await DetailPageActivationNormalizer.prepareIncoming(txn, row);
+          }
           await txn.insert(
             table,
             row,
@@ -707,6 +714,7 @@ class BackupService {
               conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
+      await DetailPageActivationNormalizer.normalize(txn);
     });
 
     var imageFailures = 0;
@@ -1058,6 +1066,8 @@ class BackupService {
         await _getTableColumns(db, 'custom_module_designs');
     final customModuleItemsCols =
         await _getTableColumns(db, 'custom_module_items');
+    final detailPageDesignsCols =
+        await _getTableColumns(db, 'detail_page_designs');
     final imageAssetsCols = await _getTableColumns(db, 'image_assets');
 
     await db.transaction((txn) async {
@@ -1080,6 +1090,7 @@ class BackupService {
       await txn.delete('movie_characters');
       await txn.delete('book_characters');
       await txn.delete('game_characters');
+      await txn.delete('detail_page_designs');
       await txn.delete('custom_module_items');
       await txn.delete('custom_module_designs');
       await txn.delete('custom_modules');
@@ -1295,6 +1306,15 @@ class BackupService {
               _updateDataJsonImagePaths(map, imagePathMap));
         }
       }
+      if (data.containsKey('detail_page_designs')) {
+        for (final design in data['detail_page_designs'] as List) {
+          final row = await DetailPageActivationNormalizer.prepareIncoming(
+            txn,
+            _convertToDbMapSafe(design, detailPageDesignsCols),
+          );
+          await txn.insert('detail_page_designs', row);
+        }
+      }
       // image_assets.path 为逻辑路径（images/ 下相对路径），无需重映射
       if (data.containsKey('image_assets')) {
         for (final a in data['image_assets'] as List) {
@@ -1302,6 +1322,7 @@ class BackupService {
               'image_assets', _convertToDbMapSafe(a, imageAssetsCols));
         }
       }
+      await DetailPageActivationNormalizer.normalize(txn);
     });
 
     if (clearPushAfter) {
@@ -1471,6 +1492,9 @@ class BackupService {
       stats['自定义模块'] = (data['custom_modules'] as List).length;
     if (data.containsKey('custom_module_items'))
       stats['自定义条目'] = (data['custom_module_items'] as List).length;
+    if (data.containsKey('detail_page_designs')) {
+      stats['详情页方案'] = (data['detail_page_designs'] as List).length;
+    }
     if (imageCount > 0) stats['图片'] = imageCount;
     return stats;
   }

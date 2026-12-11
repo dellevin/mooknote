@@ -1,8 +1,19 @@
 import 'package:flutter/services.dart';
 
 /// 把 Markdown 内容转换为适合列表摘要展示的纯文本。
-String markdownToPlainText(String text) {
-  var result = text;
+String markdownToPlainText(
+  String text, {
+  bool preserveBlankLines = false,
+}) {
+  final blankLineMarker = String.fromCharCode(0xE000);
+  var result = preserveBlankLines
+      ? text
+          .replaceAll('\r\n', '\n')
+          .replaceAll('\r', '\n')
+          .split('\n')
+          .map((line) => line.trim().isEmpty ? blankLineMarker : line)
+          .join('\n')
+      : text;
   result = result.replaceAllMapped(
     RegExp(r'```(?:\w+)?\n?(.*?)```', dotAll: true),
     (match) => match.group(1) ?? '',
@@ -40,13 +51,16 @@ String markdownToPlainText(String text) {
     RegExp(r'`([^`]+)`'),
     (match) => match.group(1) ?? '',
   );
-  return result
+  final plainText = result
       .replaceAll(
         RegExp(r'^\s*([-*_])(?:\s*\1){2,}\s*$', multiLine: true),
         '',
       )
       .replaceAll(RegExp(r'\n\s*\n+'), '\n')
       .trim();
+  return preserveBlankLines
+      ? plainText.replaceAll(blankLineMarker, String.fromCharCode(0x00A0))
+      : plainText;
 }
 
 /// 没有协议的网址默认按 HTTPS 处理。

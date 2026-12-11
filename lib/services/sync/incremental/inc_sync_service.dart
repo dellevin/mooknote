@@ -7,6 +7,7 @@ import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 import '../../../data/database_helper.dart';
+import '../../../data/detail_page/detail_page_activation_normalizer.dart';
 import '../../../utils/image_path_helper.dart';
 import '../../../l10n/app_strings.dart';
 import 'inc_entities.dart';
@@ -232,6 +233,9 @@ class IncSyncService {
         );
       }
 
+      final db = await DatabaseHelper.instance.database;
+      await db.transaction(DetailPageActivationNormalizer.normalize);
+
       // 4) 收尾：本地状态对齐到刚恢复的云端状态
       await SyncMetaStore.set(SyncMetaStore.manifestVersion, '${manifest.version}');
       await SyncMetaStore.setSeenChunks(seen);
@@ -278,6 +282,9 @@ class IncSyncService {
       remote = await IncRemote.create();
       final appDir = await ImagePathHelper.getAppDir();
       final codec = IncRowCodec(path.join(appDir, 'images'));
+
+      final db = await DatabaseHelper.instance.database;
+      await db.transaction(DetailPageActivationNormalizer.normalize);
 
       // 版本号取自旧 manifest（保持单调递增，其他设备才能识别为新基线）
       final prev = await remote.getManifest();
@@ -388,6 +395,8 @@ class IncSyncService {
 
       // ── 情况1：远程尚无基线，本客户端成为首个客户端 ──
       if (manifest == null) {
+        final db = await DatabaseHelper.instance.database;
+        await db.transaction(DetailPageActivationNormalizer.normalize);
         final tombRows = await SyncTombstones.all();
         final built = await IncManifestBuilder.buildFromLocal(
           remote: remote,
@@ -613,6 +622,9 @@ class IncSyncService {
         }
       }
 
+      final db = await DatabaseHelper.instance.database;
+      await db.transaction(DetailPageActivationNormalizer.normalize);
+
       // ── 推送本地变更 ──
       if (push) {
         await _push(
@@ -778,12 +790,27 @@ class IncSyncService {
       }
     }
 
-    final localized = codec.localize(incomingRow, spec);
-    await db.insert(
-      spec.table,
-      localized,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    var localized = codec.localize(incomingRow, spec);
+    if (spec.table == DetailPageActivationNormalizer.table) {
+      localized = await db.transaction((txn) async {
+        final prepared = await DetailPageActivationNormalizer.prepareIncoming(
+          txn,
+          localized,
+        );
+        await txn.insert(
+          spec.table,
+          prepared,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        return prepared;
+      });
+    } else {
+      await db.insert(
+        spec.table,
+        localized,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
 
     if (groups != null) {
       await _replaceGroups(

@@ -36,6 +36,13 @@ final RouteObserver<ModalRoute<void>> routeObserver = LoggingRouteObserver();
 /// 顶层导航 key：供 main 顶层后台任务（启动自动备份等）在无 State 引用时弹框
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
+const _umengAppKey = '6aed8d46863270068cb8ec23';
+const _umengChannel = 'official';
+const _umengPrivacyChannel = MethodChannel(
+  'top.iletter.mooknote/umeng_privacy',
+);
+Future<void>? _umengPreInitFuture;
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
@@ -53,9 +60,12 @@ void main() async {
 
   runApp(MyApp(appProvider: appProvider));
 
+  // preInit 仅准备 SDK 配置，不进行统计采集；正式初始化仍由隐私同意门控。
+  _umengPreInitFuture = _preInitUmengSdk();
+
   // 采集类服务（友盟统计、崩溃上报）必须在用户同意隐私政策后才初始化
   if (UserPrefs().privacyAgreed) {
-    startConsentGatedServices();
+    unawaited(startConsentGatedServices());
   }
 
   unawaited(_bootstrap(appProvider));
@@ -316,10 +326,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
     if (agreed == true) {
       await UserPrefs().setPrivacyAgreed(true);
-      startConsentGatedServices();
+      await startConsentGatedServices();
       _checkUpdate();
       return;
     }
+    // 明确通知友盟用户未授权，不执行正式初始化或任何统计调用。
+    await (_umengPreInitFuture ??= _preInitUmengSdk());
+    await _submitUmengPolicyGrantResult(false);
     // 不同意：直接退出应用；未写入同意标记，下次启动仍会弹窗
     await SystemNavigator.pop();
   }
@@ -611,26 +624,56 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 }
 
-/// 隐私同意门控的采集类服务：全局只初始化一次
-bool _consentServicesStarted = false;
-void startConsentGatedServices() {
-  if (_consentServicesStarted) return;
-  _consentServicesStarted = true;
-  // 崩溃自动上报（匿名，与调试日志开关无关）
-  ReportService.instance.installCrashHook();
-  // 友盟 U-App 统计初始化（runApp 之后调用）
-  _initUmengSdk();
+/// 友盟合规预初始化：只准备配置，不启用统计采集。
+Future<void> _preInitUmengSdk() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _umengPrivacyChannel.invokeMethod<void>('preInit', {
+      'appKey': _umengAppKey,
+      'channel': _umengChannel,
+    });
+  } catch (error) {
+    debugPrint('[Umeng] preInit failed: $error');
+  }
 }
 
-/// 友盟 SDK 初始化函数
-/// 必须在用户同意隐私政策后才能调用
-void _initUmengSdk() {
-  UmengCommonSdk.initCommon(
-    '6aed8d46863270068cb8ec23', // Android 平台 AppKey
-    'YOUR_IOS_APPKEY', // iOS 平台 AppKey
-    'official', // 渠道标识
-  );
-  UmengCommonSdk.setPageCollectionModeAuto();
+Future<bool> _submitUmengPolicyGrantResult(bool granted) async {
+  if (!Platform.isAndroid) return true;
+  try {
+    await _umengPrivacyChannel.invokeMethod<void>(
+      'submitPolicyGrantResult',
+      {'granted': granted},
+    );
+    return true;
+  } catch (error) {
+    debugPrint('[Umeng] submitPolicyGrantResult failed: $error');
+    return false;
+  }
+}
+
+/// 隐私同意门控的采集类服务：全局只初始化一次
+Future<void>? _consentServicesStartFuture;
+Future<void> startConsentGatedServices() =>
+    _consentServicesStartFuture ??= _startConsentGatedServices();
+
+Future<void> _startConsentGatedServices() async {
+  await (_umengPreInitFuture ??= _preInitUmengSdk());
+
+  // 崩溃自动上报（匿名，与调试日志开关无关）
+  ReportService.instance.installCrashHook();
+
+  // 友盟必须先收到明确授权结果，授权提交失败时不执行正式初始化。
+  if (!await _submitUmengPolicyGrantResult(true)) return;
+  try {
+    await UmengCommonSdk.initCommon(
+      _umengAppKey,
+      'YOUR_IOS_APPKEY',
+      _umengChannel,
+    );
+    UmengCommonSdk.setPageCollectionModeAuto();
+  } catch (error) {
+    debugPrint('[Umeng] init failed: $error');
+  }
 }
 
 /// 首次启动隐私合规弹窗（不可点外部/返回关闭，必须做出选择）
@@ -715,8 +758,12 @@ class _PrivacyConsentDialogState extends State<_PrivacyConsentDialog> {
                     text: '《隐私政策》'.tr,
                     style: linkStyle,
                     recognizer: _privacyRecognizer),
+                TextSpan(text: '，以了解我们是如何规范化地收集和使用您的个人信息。'.tr),
                 TextSpan(
-                    text: '，以了解我们是如何规范化地收集和使用您的个人信息。点击同意即表示您已阅读并同意前述协议。'.tr),
+                  text:
+                      '\n\n${'同意后，本应用将启用友盟 U-App 统计 SDK 及友盟组件化基础库。该 SDK 会读取 AndroidID、OAID 或广告标识符、设备型号、操作系统版本、网络状态、应用版本号及渠道信息，并将上述信息传输给友盟同欣（北京）科技有限公司，用于统计应用启动、活跃设备数量和页面访问情况。'.tr}',
+                ),
+                TextSpan(text: '\n\n${'点击同意即表示您已阅读并同意前述协议。'.tr}'),
               ],
             ),
           ),

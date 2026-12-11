@@ -31,6 +31,7 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
 
   bool _isLoading = false;
   String _bookTitle = '';
+  late DateTime _excerptAt;
 
   bool get _isEditing => widget.excerpt != null;
   int get _contentChars => _contentController.text.trim().length;
@@ -39,6 +40,7 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
   @override
   void initState() {
     super.initState();
+    _excerptAt = widget.excerpt?.excerptAt ?? DateTime.now();
     if (_isEditing) {
       _chapterController.text = widget.excerpt!.chapter;
       _contentController.text = widget.excerpt!.content;
@@ -80,7 +82,10 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
           if (_isLoading)
             const Padding(
               padding: EdgeInsets.all(14),
-              child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
             )
           else ...[
             if (_isEditing)
@@ -91,7 +96,11 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
               ),
             TextButton(
               onPressed: _saveExcerpt,
-              child: Text('保存'.tr, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.primary)),
+              child: Text('保存'.tr,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colors.primary)),
             ),
           ],
           const SizedBox(width: 4),
@@ -120,8 +129,15 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
               ),
               const SizedBox(height: 24),
 
+              // 摘抄时间
+              _buildLabel(colors, Icons.schedule_outlined, '摘抄时间'.tr),
+              const SizedBox(height: 8),
+              _buildExcerptTimeField(colors),
+              const SizedBox(height: 24),
+
               // 摘抄内容
-              _buildLabel(colors, Icons.format_quote, '摘抄内容'.tr, required: true),
+              _buildLabel(colors, Icons.format_quote, '摘抄内容'.tr,
+                  required: true),
               const SizedBox(height: 8),
               _buildContentInput(colors),
               const SizedBox(height: 24),
@@ -155,7 +171,10 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
               _bookTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface.withValues(alpha: 0.7)),
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: colors.onSurface.withValues(alpha: 0.7)),
             ),
           ),
         ],
@@ -163,14 +182,90 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
     );
   }
 
+  Widget _buildExcerptTimeField(ColorScheme colors) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: _pickExcerptTime,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.3),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.calendar_today_outlined,
+              size: 17,
+              color: colors.onSurface.withValues(alpha: 0.4),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _formatDateTime(_excerptAt),
+                style: TextStyle(fontSize: 15, color: colors.onSurface),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right,
+              size: 19,
+              color: colors.onSurface.withValues(alpha: 0.3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickExcerptTime() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _excerptAt,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_excerptAt),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _excerptAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
+
+  String _formatDateTime(DateTime date) {
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '${date.year}.$month.$day $hour:$minute';
+  }
+
   // ── 标签 ──
 
-  Widget _buildLabel(ColorScheme colors, IconData icon, String title, {bool required = false}) {
+  Widget _buildLabel(ColorScheme colors, IconData icon, String title,
+      {bool required = false}) {
     return Row(
       children: [
         Icon(icon, size: 16, color: colors.onSurface.withValues(alpha: 0.4)),
         const SizedBox(width: 6),
-        Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.5))),
+        Text(title,
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface.withValues(alpha: 0.5))),
         if (required) ...[
           const SizedBox(width: 2),
           Text(' *', style: TextStyle(fontSize: 13, color: colors.error)),
@@ -198,7 +293,11 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
   Future<void> _editContent() async {
     final result = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => _FullTextEditPage(title: '摘抄内容'.tr, initialText: _contentController.text, hintText: '在这里粘贴或输入书中的原文段落…'.tr)),
+      MaterialPageRoute(
+          builder: (_) => _FullTextEditPage(
+              title: '摘抄内容'.tr,
+              initialText: _contentController.text,
+              hintText: '在这里粘贴或输入书中的原文段落…'.tr)),
     );
     if (result != null) {
       _contentController.text = result;
@@ -211,7 +310,11 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
   Future<void> _editComment() async {
     final result = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => _FullTextEditPage(title: '我的感悟'.tr, initialText: _commentController.text, hintText: '记录思考、联想或评论…'.tr)),
+      MaterialPageRoute(
+          builder: (_) => _FullTextEditPage(
+              title: '我的感悟'.tr,
+              initialText: _commentController.text,
+              hintText: '记录思考、联想或评论…'.tr)),
     );
     if (result != null) {
       _commentController.text = result;
@@ -226,7 +329,8 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.3), width: 1),
+        border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.3), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -237,10 +341,13 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
               maxLines: null,
               expands: true,
               textAlignVertical: TextAlignVertical.top,
-              style: TextStyle(fontSize: 15, height: 1.8, color: colors.onSurface),
+              style:
+                  TextStyle(fontSize: 15, height: 1.8, color: colors.onSurface),
               decoration: InputDecoration(
                 hintText: '在这里粘贴或输入书中的原文段落…'.tr,
-                hintStyle: TextStyle(fontSize: 15, color: colors.onSurface.withValues(alpha: 0.25)),
+                hintStyle: TextStyle(
+                    fontSize: 15,
+                    color: colors.onSurface.withValues(alpha: 0.25)),
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.zero,
               ),
@@ -250,11 +357,15 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Text('{n}字'.trf({'n': _contentChars}), style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3))),
+              Text('{n}字'.trf({'n': _contentChars}),
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onSurface.withValues(alpha: 0.3))),
               const SizedBox(width: 8),
               GestureDetector(
                 onTap: _editContent,
-                child: Icon(Icons.open_in_full, size: 16, color: colors.onSurface.withValues(alpha: 0.3)),
+                child: Icon(Icons.open_in_full,
+                    size: 16, color: colors.onSurface.withValues(alpha: 0.3)),
               ),
             ],
           ),
@@ -270,7 +381,8 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.3), width: 1),
+        border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.3), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,10 +393,13 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
               maxLines: null,
               expands: true,
               textAlignVertical: TextAlignVertical.top,
-              style: TextStyle(fontSize: 15, height: 1.8, color: colors.onSurface),
+              style:
+                  TextStyle(fontSize: 15, height: 1.8, color: colors.onSurface),
               decoration: InputDecoration(
                 hintText: '记录思考、联想或评论…'.tr,
-                hintStyle: TextStyle(fontSize: 15, color: colors.onSurface.withValues(alpha: 0.25)),
+                hintStyle: TextStyle(
+                    fontSize: 15,
+                    color: colors.onSurface.withValues(alpha: 0.25)),
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.zero,
               ),
@@ -294,11 +409,15 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Text('{n}字'.trf({'n': _commentChars}), style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3))),
+              Text('{n}字'.trf({'n': _commentChars}),
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onSurface.withValues(alpha: 0.3))),
               const SizedBox(width: 8),
               GestureDetector(
                 onTap: _editComment,
-                child: Icon(Icons.open_in_full, size: 16, color: colors.onSurface.withValues(alpha: 0.3)),
+                child: Icon(Icons.open_in_full,
+                    size: 16, color: colors.onSurface.withValues(alpha: 0.3)),
               ),
             ],
           ),
@@ -309,10 +428,12 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
 
   // ── 统一输入框样式 ──
 
-  InputDecoration _inputDecoration(ColorScheme colors, {String? hintText, int? charCount}) {
+  InputDecoration _inputDecoration(ColorScheme colors,
+      {String? hintText, int? charCount}) {
     return InputDecoration(
       hintText: hintText,
-      hintStyle: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.25)),
+      hintStyle: TextStyle(
+          fontSize: 14, color: colors.onSurface.withValues(alpha: 0.25)),
       filled: true,
       fillColor: colors.surfaceContainerHigh,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -322,7 +443,8 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.3), width: 1),
+        borderSide: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.3), width: 1),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
@@ -340,7 +462,10 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
       suffix: charCount != null
           ? Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Text('{n}字'.trf({'n': charCount}), style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3))),
+              child: Text('{n}字'.trf({'n': charCount}),
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onSurface.withValues(alpha: 0.3))),
             )
           : null,
     );
@@ -364,6 +489,7 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
         content: _contentController.text.trim(),
         comment: _commentController.text.trim(),
         isDeleted: false,
+        excerptAt: _excerptAt,
         createdAt: _isEditing ? widget.excerpt!.createdAt : now,
         updatedAt: now,
       );
@@ -388,9 +514,12 @@ class _BookExcerptFormPageState extends State<BookExcerptFormPage> {
     final provider = context.read<AppProvider>();
     final book = provider.books.where((b) => b.id == widget.bookId).firstOrNull;
     if (book == null) return;
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => BookExcerptSharePage(excerpt: widget.excerpt!, book: book),
-    ));
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              BookExcerptSharePage(excerpt: widget.excerpt!, book: book),
+        ));
   }
 }
 
@@ -399,7 +528,8 @@ class _FullTextEditPage extends StatefulWidget {
   final String title;
   final String initialText;
   final String hintText;
-  const _FullTextEditPage({required this.title, required this.initialText, required this.hintText});
+  const _FullTextEditPage(
+      {required this.title, required this.initialText, required this.hintText});
   @override
   State<_FullTextEditPage> createState() => _FullTextEditPageState();
 }
@@ -430,7 +560,11 @@ class _FullTextEditPageState extends State<_FullTextEditPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, _controller.text.trim()),
-            child: Text('完成'.tr, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.primary)),
+            child: Text('完成'.tr,
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: colors.primary)),
           ),
           const SizedBox(width: 8),
         ],

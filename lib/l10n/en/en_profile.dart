@@ -161,6 +161,12 @@ const Map<String, String> enProfile = {
   '《用户协议》': 'User Agreement',
   '及': ' and ',
   '《隐私政策》': 'Privacy Policy',
+  '，以了解我们是如何规范化地收集和使用您的个人信息。':
+      ', which explain how we collect and use your personal information.',
+  '同意后，本应用将启用友盟 U-App 统计 SDK 及友盟组件化基础库。该 SDK 会读取 AndroidID、OAID 或广告标识符、设备型号、操作系统版本、网络状态、应用版本号及渠道信息，并将上述信息传输给友盟同欣（北京）科技有限公司，用于统计应用启动、活跃设备数量和页面访问情况。':
+      'After you agree, the app will enable the Umeng U-App Analytics SDK and Umeng Common SDK. The SDK reads the Android ID, OAID or advertising identifier, device model, operating system version, network status, app version, and channel information, and transmits this information to Umeng Tongxin (Beijing) Technology Co., Ltd. to measure app launches, active devices, and page visits.',
+  '点击同意即表示您已阅读并同意前述协议。':
+      'Tapping Agree means you have read and accepted the agreements above.',
   '，以了解我们是如何规范化地收集和使用您的个人信息。点击同意即表示您已阅读并同意前述协议。':
       ', which explain how we collect and use your personal information in a standardized way. Tapping Agree means you have read and accepted the above agreements.',
   '不同意': 'Disagree',
@@ -254,6 +260,7 @@ const Map<String, String> enProfile = {
       'Leave blank to use the default name. Up to 8 characters each.',
   '拖动右侧手柄可调整状态显示顺序': 'Drag the handle on the right to reorder statuses.',
   '自定义名称（可选）': 'Custom name (optional)',
+  '{n} 个状态': '{n} statuses',
   '字体文件': 'Font Files',
   '点击选择字体文件': 'Tap to select font files',
   '支持 .ttf / .otf / .ttc 格式': 'Supports .ttf / .otf / .ttc formats',

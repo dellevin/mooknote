@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'fade_in_local_image.dart';
+import '../models/data_models.dart';
 import '../l10n/app_strings.dart';
 import '../utils/user_prefs.dart';
 
 /// 详情页统一角色板块：显示数量或指定数量的角色预览，并提供角色列表入口。
 /// 无角色时显示可点击的空状态。
-class CharacterPreviewSection extends StatelessWidget {
+class CharacterPreviewSection extends StatefulWidget {
   final List<dynamic> characters;
   final String workType;
   final void Function(dynamic character) onTap;
   final VoidCallback onOpenAll;
   final bool isOverlay;
+  final String style;
+  final int? previewCount;
 
   const CharacterPreviewSection({
     super.key,
@@ -19,22 +22,50 @@ class CharacterPreviewSection extends StatelessWidget {
     required this.onTap,
     required this.onOpenAll,
     this.isOverlay = false,
+    this.style = DetailPageModuleStyle.standard,
+    this.previewCount,
   });
+
+  @override
+  State<CharacterPreviewSection> createState() =>
+      _CharacterPreviewSectionState();
+}
+
+class _CharacterPreviewSectionState extends State<CharacterPreviewSection> {
+  bool _expanded = false;
+
+  @override
+  void didUpdateWidget(covariant CharacterPreviewSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.previewCount != widget.previewCount) {
+      _expanded = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final titleColor = isOverlay ? Colors.white : colors.onSurface;
-    final subColor = isOverlay
+    final titleColor = widget.isOverlay ? Colors.white : colors.onSurface;
+    final subColor = widget.isOverlay
         ? Colors.white.withValues(alpha: 0.6)
         : colors.onSurface.withValues(alpha: 0.6);
-    final faintColor = isOverlay
+    final faintColor = widget.isOverlay
         ? Colors.white.withValues(alpha: 0.4)
         : colors.onSurface.withValues(alpha: 0.4);
     final prefs = UserPrefs();
-    final showPreview = prefs.detailCharacterShowPreview(workType);
-    final previewCount = prefs.detailCharacterPreviewCount(workType);
-    final visibleCharacters = characters.take(previewCount).toList();
+    final configuredCount = widget.previewCount;
+    final showPreview = configuredCount != null ||
+        prefs.detailCharacterShowPreview(widget.workType);
+    final legacyCount = prefs.detailCharacterPreviewCount(widget.workType);
+    final allowedCharacters = configuredCount == 0
+        ? widget.characters
+        : widget.characters.take(configuredCount ?? legacyCount).toList();
+    final canExpand = configuredCount == 0 && allowedCharacters.length > 4;
+    final visibleCharacters = canExpand && !_expanded
+        ? allowedCharacters.take(4).toList()
+        : allowedCharacters;
+    final isHorizontal = widget.style != DetailPageModuleStyle.list &&
+        widget.style != DetailPageModuleStyle.grid;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -42,7 +73,7 @@ class CharacterPreviewSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           InkWell(
-            onTap: onOpenAll,
+            onTap: widget.onOpenAll,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -65,10 +96,10 @@ class CharacterPreviewSection extends StatelessWidget {
                       color: titleColor,
                     ),
                   ),
-                  if (characters.isNotEmpty) ...[
+                  if (widget.characters.isNotEmpty) ...[
                     const SizedBox(width: 8),
                     Text(
-                      '共 {n} 个'.trf({'n': characters.length}),
+                      '共 {n} 个'.trf({'n': widget.characters.length}),
                       style: TextStyle(fontSize: 12, color: faintColor),
                     ),
                   ],
@@ -78,9 +109,9 @@ class CharacterPreviewSection extends StatelessWidget {
               ),
             ),
           ),
-          if (characters.isEmpty)
+          if (widget.characters.isEmpty)
             InkWell(
-              onTap: onOpenAll,
+              onTap: widget.onOpenAll,
               borderRadius: BorderRadius.circular(8),
               child: SizedBox(
                 width: double.infinity,
@@ -95,43 +126,152 @@ class CharacterPreviewSection extends StatelessWidget {
               ),
             )
           else if (showPreview) ...[
-            const SizedBox(height: 20),
-            ShaderMask(
-              shaderCallback: (Rect bounds) {
-                return const LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Color(0x00FFFFFF),
-                    Color(0xFFFFFFFF),
-                    Color(0xFFFFFFFF),
-                    Color(0x00FFFFFF),
-                  ],
-                  stops: [0.0, 0.04, 0.96, 1.0],
-                ).createShader(bounds);
-              },
-              blendMode: BlendMode.dstIn,
-              child: SizedBox(
-                height: 132,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.zero,
-                  itemCount: visibleCharacters.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
-                  itemBuilder: (context, index) {
-                    final character = visibleCharacters[index];
-                    return _CharacterCard(
-                      character: character,
-                      onTap: () => onTap(character),
-                      isOverlay: isOverlay,
-                    );
-                  },
-                ),
-              ),
+            SizedBox(
+              height: widget.style == DetailPageModuleStyle.list ||
+                      widget.style == DetailPageModuleStyle.grid
+                  ? 16
+                  : 20,
             ),
+            _buildPreview(
+              visibleCharacters,
+              trailing: isHorizontal && canExpand
+                  ? _buildExpandTextButton(
+                      allowedCharacters.length - 4,
+                      vertical: true,
+                    )
+                  : null,
+            ),
+            if (canExpand && !isHorizontal)
+              _buildExpandButton(allowedCharacters.length - 4),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildPreview(
+    List<dynamic> visibleCharacters, {
+    Widget? trailing,
+  }) {
+    if (widget.style == DetailPageModuleStyle.list) {
+      return Column(
+        children: [
+          for (final character in visibleCharacters)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _buildCard(character),
+            ),
+        ],
+      );
+    }
+
+    if (widget.style == DetailPageModuleStyle.grid) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final width = (constraints.maxWidth - 10) / 2;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final character in visibleCharacters)
+                SizedBox(width: width, child: _buildCard(character)),
+            ],
+          );
+        },
+      );
+    }
+
+    final double height = switch (widget.style) {
+      DetailPageModuleStyle.minimal => 108,
+      DetailPageModuleStyle.douban => 176,
+      _ => 132,
+    };
+    final double itemWidth = switch (widget.style) {
+      DetailPageModuleStyle.minimal => 76,
+      DetailPageModuleStyle.douban => 122,
+      _ => 220,
+    };
+
+    return ShaderMask(
+      shaderCallback: (Rect bounds) {
+        return const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0x00FFFFFF),
+            Color(0xFFFFFFFF),
+            Color(0xFFFFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          stops: [0.0, 0.04, 0.96, 1.0],
+        ).createShader(bounds);
+      },
+      blendMode: BlendMode.dstIn,
+      child: SizedBox(
+        height: height,
+        child: ListView.separated(
+          key: const ValueKey('movie-characters-horizontal-scroll'),
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.zero,
+          itemCount: visibleCharacters.length + (trailing == null ? 0 : 1),
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            if (index == visibleCharacters.length) {
+              return Center(child: trailing);
+            }
+            return SizedBox(
+              width: itemWidth,
+              child: _buildCard(visibleCharacters[index]),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpandButton(int remainingCount) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: _buildExpandTextButton(remainingCount),
+    );
+  }
+
+  Widget _buildExpandTextButton(
+    int remainingCount, {
+    bool vertical = false,
+  }) {
+    final label = (_expanded ? '收起' : '展开剩余 {n} 个').trf({
+      'n': remainingCount,
+    });
+    return TextButton(
+      key: const ValueKey('movie-characters-expand'),
+      onPressed: () => setState(() => _expanded = !_expanded),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        minimumSize: const Size(32, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: vertical
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final character in label.replaceAll(' ', '').characters)
+                  Text(
+                    character,
+                    style: const TextStyle(fontSize: 11, height: 1.15),
+                  ),
+              ],
+            )
+          : Text(label, style: const TextStyle(fontSize: 12)),
+    );
+  }
+
+  Widget _buildCard(dynamic character) {
+    return _CharacterCard(
+      character: character,
+      onTap: () => widget.onTap(character),
+      isOverlay: widget.isOverlay,
+      style: widget.style,
     );
   }
 }
@@ -140,11 +280,13 @@ class _CharacterCard extends StatelessWidget {
   final dynamic character;
   final VoidCallback onTap;
   final bool isOverlay;
+  final String style;
 
   const _CharacterCard({
     required this.character,
     required this.onTap,
     required this.isOverlay,
+    required this.style,
   });
 
   @override
@@ -174,10 +316,165 @@ class _CharacterCard extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.1)
         : colors.surfaceContainerHighest;
 
+    if (style == DetailPageModuleStyle.minimal) {
+      return GestureDetector(
+        onTap: onTap,
+        child: Column(
+          children: [
+            _buildAvatar(54, avatarBg, secondaryText),
+            const SizedBox(height: 8),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: primaryText,
+              ),
+            ),
+            if (role != null && role.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                role,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 10, color: secondaryText),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (style == DetailPageModuleStyle.douban) {
+      return GestureDetector(
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            color: cardColor,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (imagePath != null && imagePath.isNotEmpty)
+                  FadeInLocalImage(path: imagePath, fit: BoxFit.cover)
+                else
+                  Center(
+                    child: Text(
+                      name.isNotEmpty ? name.characters.first : '?',
+                      style: TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w600,
+                        color: secondaryText,
+                      ),
+                    ),
+                  ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Colors.black87],
+                      stops: [0.42, 1],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: 10,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      if (role != null && role.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          role,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.white.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (style == DetailPageModuleStyle.grid) {
+      final details = [...tags, ...aliases].join(' | ');
+      return GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: cardColor,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: borderColor, width: 0.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildAvatar(40, avatarBg, secondaryText),
+              const SizedBox(height: 8),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: primaryText,
+                ),
+              ),
+              if (role != null && role.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  role,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: secondaryText),
+                ),
+              ],
+              if (details.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  details,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10, color: tagText),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 220,
+        width: style == DetailPageModuleStyle.standard ? 220 : double.infinity,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: cardColor,
@@ -270,6 +567,33 @@ class _CharacterCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildAvatar(
+    double size,
+    Color avatarBg,
+    Color secondaryText,
+  ) {
+    final name = character.name as String;
+    final imagePath = character.imagePath as String?;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: avatarBg, shape: BoxShape.circle),
+      clipBehavior: Clip.antiAlias,
+      child: imagePath != null && imagePath.isNotEmpty
+          ? FadeInLocalImage(path: imagePath, fit: BoxFit.cover)
+          : Center(
+              child: Text(
+                name.isNotEmpty ? name.characters.first : '?',
+                style: TextStyle(
+                  fontSize: size * 0.38,
+                  fontWeight: FontWeight.w600,
+                  color: secondaryText,
+                ),
+              ),
+            ),
     );
   }
 }

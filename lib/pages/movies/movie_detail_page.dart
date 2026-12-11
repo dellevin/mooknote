@@ -9,12 +9,19 @@ import '../../widgets/markdown_link.dart';
 import '../../widgets/app_back_button.dart';
 import '../../providers/app_provider.dart';
 import '../../models/data_models.dart';
+import '../../data/detail_page/active_detail_page_design_controller.dart';
+import '../../data/detail_page/detail_page_design_dao.dart';
+import '../../data/detail_page/detail_page_design_refresh.dart';
+import '../detail_page/detail_page_design_list_page.dart';
+import '../detail_page/detail_page_labels.dart';
 import '../../utils/user_prefs.dart';
+import '../../utils/markdown_utils.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/work_people_section.dart';
 import '../../widgets/character_preview_section.dart';
 import '../../widgets/character_info_sheet.dart';
 import '../../widgets/review_preview_section.dart';
+import '../../widgets/movie_extra_tab_content.dart';
 import 'movie_posters_page.dart';
 import 'movie_share_page.dart';
 import '../character/character_list_page.dart';
@@ -38,6 +45,15 @@ class MovieDetailPage extends StatefulWidget {
 class _MovieDetailPageState extends State<MovieDetailPage> {
   late bool _showExactDate;
   late int _detailStyle;
+  final ActiveDetailPageDesignController _designController =
+      ActiveDetailPageDesignController(DetailPageMediaType.movie);
+
+  bool get _showDesignHeader {
+    final design = _designController.design;
+    return design == null ||
+        ActiveDetailPageDesignController.headerOf(design).visible;
+  }
+
   final ValueNotifier<double> _posterOffset = ValueNotifier(0.0);
   double _posterDragStartOffset = 0.0;
   final ValueNotifier<bool> _draggingPoster = ValueNotifier(false);
@@ -45,6 +61,9 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   double _posterImageHeight = 0.0;
   final ValueNotifier<bool> _showTitle = ValueNotifier(false);
   ScrollController? _overlayScrollController;
+  String? _selectedMovieContentId;
+  bool _movieCreditsExpanded = false;
+  bool _movieSummaryExpanded = false;
 
   // ─── 角色预览 ───
   List<dynamic> _characters = [];
@@ -62,6 +81,16 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     _posterOffset.value = UserPrefs().getCoverOffset(widget.movie.id);
     _initEditControllers();
     _loadCharacters();
+    _designController.addListener(_onDesignChanged);
+    _designController.start();
+  }
+
+  void _onDesignChanged() {
+    if (!mounted) return;
+    _showTitle.value = false;
+    _selectedMovieContentId = null;
+    _movieSummaryExpanded = false;
+    setState(() {});
   }
 
   Future<void> _loadCharacters() async {
@@ -80,6 +109,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   @override
   void dispose() {
+    _designController.removeListener(_onDesignChanged);
+    _designController.dispose();
     _posterOffset.dispose();
     _draggingPoster.dispose();
     _showTitle.dispose();
@@ -104,6 +135,19 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         ) ??
         widget.movie;
 
+    final design = _designController.design;
+    if (design != null) {
+      return switch (ActiveDetailPageDesignController.headerOf(design).style) {
+        DetailPageModuleStyle.minimal =>
+          _buildMinimalLayeredStyle(movie, colors),
+        DetailPageModuleStyle.douban => _buildDoubanStyle(movie, colors),
+        DetailPageModuleStyle.immersive =>
+          _buildImmersiveCoverStyle(movie, colors),
+        DetailPageModuleStyle.magazine =>
+          _buildMagazineCoverStyle(movie, colors),
+        _ => _buildStandardStyle(movie, colors),
+      };
+    }
     return switch (_detailStyle) {
       1 => _buildOverlayStyle(movie, colors),
       2 => _buildMinimalLayeredStyle(movie, colors),
@@ -112,16 +156,58 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     };
   }
 
-  /// 按用户配置（设置-详情页模块）生成内容模块列表。
-  /// layout: 0=标准, 1=叠层毛玻璃, 2=浅色极简
-  List<Widget> _orderedModules(Movie movie, ColorScheme colors, int layout) {
+  /// 无方案时沿用旧版模块配置；有方案时只读取模块顺序和显隐。
+  /// layout: 0=标准/豆瓣, 1=叠层毛玻璃, 2=浅色极简
+  List<Widget> _orderedModules(
+    Movie movie,
+    ColorScheme colors,
+    int outerLayout, {
+    String? onlyModuleId,
+  }) {
     final result = <Widget>[];
-    for (final m in UserPrefs().getDetailModules('movie')) {
-      if (!m.visible) continue;
+    final design = _designController.design;
+    final configuredModules = design == null
+        ? null
+        : ActiveDetailPageDesignController.contentModules(design);
+    final legacyModules =
+        design == null ? UserPrefs().getDetailModules('movie') : null;
+    final count = configuredModules?.length ?? legacyModules!.length;
+
+    for (var index = 0; index < count; index++) {
+      final id = configuredModules?[index].id ?? legacyModules![index].id;
+      final visible =
+          configuredModules?[index].visible ?? legacyModules![index].visible;
+      if (!visible || (onlyModuleId != null && id != onlyModuleId)) continue;
+      // 影视自定义方案的内容模块统一沿用标准布局。
+      final moduleLayout = design == null ? outerLayout : 0;
+      if (design != null && (id == 'credits' || id == 'genres')) {
+        final hasValues = id == 'credits'
+            ? movie.directors.isNotEmpty ||
+                movie.writers.isNotEmpty ||
+                movie.actors.isNotEmpty
+            : movie.genres.isNotEmpty;
+        if (hasValues) {
+          result.add(_buildMovieMetadataModule(
+            movie,
+            id,
+            configuredModules![index].style,
+            colors,
+          ));
+        }
+        continue;
+      }
+      if (design != null && id == DetailPageModuleId.summary) {
+        result.add(_buildMovieCustomSummary(
+          movie,
+          configuredModules![index].style,
+          colors,
+        ));
+        continue;
+      }
       final isFirst = result.isEmpty;
-      switch (m.id) {
+      switch (id) {
         case 'credits':
-          if (layout == 2) {
+          if (moduleLayout == 2) {
             if (movie.directors.isNotEmpty) {
               result.add(_buildLayeredInfoRow(
                   '导演', movie.directors.join('，'), colors));
@@ -145,61 +231,295 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           }
         case 'genres':
           if (movie.genres.isNotEmpty) {
-            if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
-            result.add(switch (layout) {
+            if (moduleLayout == 1 && !isFirst) {
+              result.add(const SizedBox(height: 12));
+            }
+            result.add(switch (moduleLayout) {
               2 => _buildLayeredGenres(movie),
               _ => _buildGenresSection(movie),
             });
           }
         case 'characters':
-          result.add(CharacterPreviewSection(
-            characters: _characters,
-            workType: 'movie',
-            onTap: _openCharacterSheet,
-            onOpenAll: () => _navigateToCharacters(movie),
-            isOverlay: layout == 1,
+          result.add(KeyedSubtree(
+            key: design == null
+                ? null
+                : ValueKey(
+                    'movie-characters-${configuredModules![index].style}'),
+            child: CharacterPreviewSection(
+              characters: _characters,
+              workType: 'movie',
+              onTap: _openCharacterSheet,
+              onOpenAll: () => _navigateToCharacters(movie),
+              isOverlay: moduleLayout == 1,
+              style: design == null
+                  ? DetailPageModuleStyle.standard
+                  : configuredModules![index].style,
+              previewCount: design == null
+                  ? null
+                  : configuredModules![index].previewCount,
+            ),
           ));
         case 'people':
-          result.add(WorkPeopleSection(
-              workId: movie.id, workType: 'movie', isOverlay: layout == 1));
+          result.add(KeyedSubtree(
+            key: design == null
+                ? null
+                : ValueKey('movie-people-${configuredModules![index].style}'),
+            child: WorkPeopleSection(
+              workId: movie.id,
+              workType: 'movie',
+              isOverlay: moduleLayout == 1,
+              style: design == null
+                  ? DetailPageModuleStyle.standard
+                  : configuredModules![index].style,
+              previewCount: design == null
+                  ? null
+                  : configuredModules![index].previewCount,
+            ),
+          ));
         case 'summary':
-          if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
-          result.add(switch (layout) {
+          if (moduleLayout == 1 && !isFirst) {
+            result.add(const SizedBox(height: 12));
+          }
+          result.add(switch (moduleLayout) {
             2 => _buildLayeredSummary(movie),
             _ => _buildSummarySection(movie),
           });
         case 'reviews':
-          if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
-          result.add(ReviewPreviewSection(
-            workId: movie.id,
-            workType: 'movie',
-            isOverlay: layout == 1,
-            padding: switch (layout) {
-              0 => const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              1 => const EdgeInsets.symmetric(horizontal: 24),
-              _ => EdgeInsets.zero,
-            },
+          if (moduleLayout == 1 && !isFirst) {
+            result.add(const SizedBox(height: 12));
+          }
+          result.add(KeyedSubtree(
+            key: design == null
+                ? null
+                : ValueKey('movie-reviews-${configuredModules![index].style}'),
+            child: ReviewPreviewSection(
+              workId: movie.id,
+              workType: 'movie',
+              isOverlay: moduleLayout == 1,
+              style: design == null
+                  ? DetailPageModuleStyle.standard
+                  : configuredModules![index].style,
+              previewCount: design == null
+                  ? null
+                  : configuredModules![index].previewCount,
+              padding: switch (moduleLayout) {
+                0 => const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                1 => const EdgeInsets.symmetric(horizontal: 24),
+                _ => EdgeInsets.zero,
+              },
+            ),
           ));
         case 'extra':
           if (!UserPrefs().getDetailExtraItems('movie').any((e) => e.visible)) {
             break;
           }
           if (!isFirst) {
-            if (layout == 1) result.add(const SizedBox(height: 12));
-            if (layout == 2) result.add(const SizedBox(height: 20));
-            if (layout == 0) {
+            if (moduleLayout == 1) {
+              result.add(const SizedBox(height: 12));
+            }
+            if (moduleLayout == 2) {
+              result.add(const SizedBox(height: 20));
+            }
+            if (moduleLayout == 0) {
               result.add(
                   Divider(height: 0.5, thickness: 0.5, color: colors.outline));
             }
           }
-          result.add(switch (layout) {
+          result.add(switch (moduleLayout) {
             1 => _buildExtraSectionsOverlay(movie),
             2 => _buildLayeredExtraSections(movie),
-            _ => _buildExtraSections(movie),
+            _ => _buildExtraSections(
+                movie,
+                style: design == null
+                    ? DetailPageModuleStyle.standard
+                    : configuredModules![index].style,
+              ),
           });
+          if (design != null) {
+            result.add(SizedBox(height: moduleLayout == 2 ? 20 : 12));
+          }
       }
     }
     return result;
+  }
+
+  List<Widget> _buildMovieContent(
+    Movie movie,
+    ColorScheme colors,
+    int outerLayout,
+  ) {
+    final design = _designController.design;
+    if (design == null ||
+        design.contentLayout != DetailPageContentLayout.tabs) {
+      return _orderedModules(movie, colors, outerLayout);
+    }
+
+    const detailModuleIds = {
+      DetailPageModuleId.credits,
+      DetailPageModuleId.genres,
+      DetailPageModuleId.summary,
+    };
+    final tabs = <({String id, String label, List<Widget> widgets})>[];
+    final detailWidgets = <Widget>[];
+    var hasDetailTab = false;
+
+    for (final module
+        in ActiveDetailPageDesignController.contentModules(design)) {
+      if (!module.visible) continue;
+      if (module.id == DetailPageModuleId.extra) {
+        final extraItems = UserPrefs()
+            .getDetailExtraItems(DetailPageMediaType.movie)
+            .where((item) => item.visible);
+        for (final item in extraItems) {
+          if (item.id != 'progress' && item.id != 'posters') continue;
+          final style =
+              module.childStyles[item.id] ?? DetailPageModuleStyle.standard;
+          tabs.add((
+            id: item.id,
+            label: DetailPageLabels.module(
+              DetailPageMediaType.movie,
+              item.id,
+            ).tr,
+            widgets: [
+              KeyedSubtree(
+                key: ValueKey('movie-${item.id}-$style'),
+                child: MovieExtraTabContent(
+                  movie: movie,
+                  childId: item.id,
+                  style: style,
+                ),
+              ),
+            ],
+          ));
+        }
+        continue;
+      }
+      final widgets = _orderedModules(
+        movie,
+        colors,
+        outerLayout,
+        onlyModuleId: module.id,
+      );
+      if (widgets.isEmpty) continue;
+
+      if (detailModuleIds.contains(module.id)) {
+        if (!hasDetailTab) {
+          tabs.add((
+            id: 'detail',
+            label: '详情'.tr,
+            widgets: detailWidgets,
+          ));
+          hasDetailTab = true;
+        }
+        detailWidgets.addAll(widgets);
+        continue;
+      }
+
+      tabs.add((
+        id: module.id,
+        label: DetailPageLabels.module(
+          DetailPageMediaType.movie,
+          module.id,
+        ).tr,
+        widgets: widgets,
+      ));
+    }
+    if (tabs.isEmpty) return const [];
+
+    final selectedId = tabs.any((tab) => tab.id == _selectedMovieContentId)
+        ? _selectedMovieContentId!
+        : tabs.first.id;
+    final selected = tabs.firstWhere((tab) => tab.id == selectedId);
+    return [
+      _buildMovieContentTabBar(colors, tabs, selectedId),
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: Column(
+          key: ValueKey('movie-content-panel-$selectedId'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: selected.widgets,
+        ),
+      ),
+    ];
+  }
+
+  Widget _buildMovieContentTabBar(
+    ColorScheme colors,
+    List<({String id, String label, List<Widget> widgets})> tabs,
+    String selectedId,
+  ) {
+    return Container(
+      key: const ValueKey('movie-content-tabs'),
+      height: 48,
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.55),
+            width: 0.6,
+          ),
+        ),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            for (final tab in tabs)
+              _buildMovieContentTab(colors, tab, tab.id == selectedId),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMovieContentTab(
+    ColorScheme colors,
+    ({String id, String label, List<Widget> widgets}) tab,
+    bool selected,
+  ) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        key: ValueKey('movie-content-tab-${tab.id}'),
+        onTap: () => setState(() => _selectedMovieContentId = tab.id),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              Center(
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 150),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? colors.onSurface
+                        : colors.onSurface.withValues(alpha: 0.45),
+                  ),
+                  child: Text(tab.label),
+                ),
+              ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                height: 2.5,
+                width: selected ? 28 : 0,
+                margin: const EdgeInsets.only(bottom: 5),
+                decoration: BoxDecoration(
+                  color: selected ? colors.onSurface : Colors.transparent,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// 标准样式
@@ -219,16 +539,18 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // 封面图
-                  SizedBox(
-                    height: 320,
-                    width: double.infinity,
-                    child: _buildPosterSection(movie),
-                  ),
+                  if (_showDesignHeader)
+                    SizedBox(
+                      height: 320,
+                      width: double.infinity,
+                      child: _buildPosterSection(movie),
+                    ),
                   // 详细信息
-                  _buildBasicInfo(movie),
-                  Divider(height: 0.5, thickness: 0.5, color: colors.outline),
+                  if (_showDesignHeader) _buildBasicInfo(movie),
+                  if (_showDesignHeader)
+                    Divider(height: 0.5, thickness: 0.5, color: colors.outline),
                   // 内容模块（顺序/显隐可在设置中调整）
-                  ..._orderedModules(movie, colors, 0),
+                  ..._buildMovieContent(movie, colors, 0),
                   const SizedBox(height: 120),
                 ],
               ),
@@ -350,10 +672,12 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildOverlayHeader(movie),
-                        const SizedBox(height: 20),
+                        if (_showDesignHeader) ...[
+                          _buildOverlayHeader(movie),
+                          const SizedBox(height: 20),
+                        ],
                         // 内容模块（顺序/显隐可在设置中调整）
-                        ..._orderedModules(movie, colors, 1),
+                        ..._buildMovieContent(movie, colors, 1),
                       ]),
                 ),
               ),
@@ -380,19 +704,33 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           Padding(
             padding: EdgeInsets.only(top: safeTop + 48),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+              padding: _designController.design == null
+                  ? const EdgeInsets.fromLTRB(20, 8, 20, 120)
+                  : const EdgeInsets.fromLTRB(0, 8, 0, 120),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // 居中海报卡片
-                  Center(child: _buildLayeredPoster(movie)),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                      width: double.infinity,
-                      child: _buildLayeredHeader(movie)),
-                  const SizedBox(height: 20),
+                  if (_showDesignHeader) ...[
+                    Padding(
+                      padding: _designController.design == null
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.symmetric(horizontal: 20),
+                      child: Center(child: _buildLayeredPoster(movie)),
+                    ),
+                    const SizedBox(height: 20),
+                    Padding(
+                      padding: _designController.design == null
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.symmetric(horizontal: 20),
+                      child: SizedBox(
+                          width: double.infinity,
+                          child: _buildLayeredHeader(movie)),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
                   // 内容模块（顺序/显隐可在设置中调整）
-                  ..._orderedModules(movie, colors, 2),
+                  ..._buildMovieContent(movie, colors, 2),
                 ],
               ),
             ),
@@ -432,6 +770,354 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     );
   }
 
+  Widget _buildImmersiveCoverStyle(Movie movie, ColorScheme colors) {
+    final safeTop = MediaQuery.paddingOf(context).top;
+    return _buildCustomCoverScaffold(
+      movie,
+      colors,
+      header: _buildImmersiveCover(movie, safeTop, colors),
+      navigationColor: Colors.white,
+      overlapContent: true,
+    );
+  }
+
+  Widget _buildMagazineCoverStyle(Movie movie, ColorScheme colors) {
+    final safeTop = MediaQuery.paddingOf(context).top;
+    return _buildCustomCoverScaffold(
+      movie,
+      colors,
+      header: _buildMagazineCover(movie, safeTop, colors),
+      navigationColor: colors.onSurface,
+      overlapContent: false,
+    );
+  }
+
+  Widget _buildCustomCoverScaffold(
+    Movie movie,
+    ColorScheme colors, {
+    required Widget header,
+    required Color navigationColor,
+    required bool overlapContent,
+  }) {
+    final safeTop = MediaQuery.paddingOf(context).top;
+    final showHeader = _showDesignHeader;
+    _overlayScrollController ??= ScrollController()
+      ..addListener(() {
+        final show = (_overlayScrollController?.offset ?? 0) > 10;
+        if (_showTitle.value != show) _showTitle.value = show;
+      });
+    return Scaffold(
+      backgroundColor: colors.surface,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          SingleChildScrollView(
+            controller: _overlayScrollController,
+            child: Column(
+              children: [
+                if (showHeader) header else SizedBox(height: safeTop + 48),
+                Transform.translate(
+                  offset: Offset(0, showHeader && overlapContent ? -20 : 0),
+                  child: Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: showHeader && overlapContent
+                          ? const BorderRadius.vertical(
+                              top: Radius.circular(22),
+                            )
+                          : null,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (showHeader && overlapContent)
+                          const SizedBox(height: 12),
+                        ..._buildMovieContent(movie, colors, 0),
+                        const SizedBox(height: 120),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _showTitle,
+              builder: (_, scrolled, __) {
+                final foreground = !showHeader || scrolled
+                    ? colors.onSurface
+                    : navigationColor;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: EdgeInsets.only(top: safeTop),
+                  color: !showHeader || scrolled
+                      ? colors.surface
+                      : Colors.transparent,
+                  child: SizedBox(
+                    height: 48,
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 4),
+                        AppBackButton(color: foreground, size: 15),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: AnimatedOpacity(
+                            opacity: !showHeader || scrolled ? 1 : 0,
+                            duration: const Duration(milliseconds: 180),
+                            child: Text(
+                              movie.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                        _buildStyleButton(color: foreground),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Positioned(
+            right: 16,
+            bottom: 24,
+            child: _buildFloatingActionButtons(movie),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildImmersiveCover(
+    Movie movie,
+    double safeTop,
+    ColorScheme colors,
+  ) {
+    final hasPoster = movie.posterPath != null && movie.posterPath!.isNotEmpty;
+    final meta = <String>[
+      if (movie.releaseDate != null) '${movie.releaseDate!.year}',
+      ...movie.genres.take(2),
+      if (movie.duration > 0) _formatDuration(movie.duration),
+    ].join(' · ');
+
+    return SizedBox(
+      key: const ValueKey('movie-header-immersive'),
+      height: safeTop + 500,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          hasPoster
+              ? FadeInLocalImage(path: movie.posterPath, fit: BoxFit.cover)
+              : Container(
+                  color: colors.onSurface,
+                  child: Icon(
+                    Icons.movie_outlined,
+                    size: 72,
+                    color: Colors.white.withValues(alpha: 0.18),
+                  ),
+                ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, 0.48, 1],
+                colors: [
+                  Color(0x33000000),
+                  Color(0x22000000),
+                  Color(0xF2000000),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 52,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  movie.title,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 30,
+                    height: 1.12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                  ),
+                ),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    meta,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.68),
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    if (movie.rating != null && movie.rating! > 0) ...[
+                      const Icon(Icons.star_rounded,
+                          size: 19, color: Color(0xFFFFC247)),
+                      const SizedBox(width: 5),
+                      Text(
+                        movie.rating!.toStringAsFixed(1),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    _statusChip(movie.status),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMagazineCover(
+    Movie movie,
+    double safeTop,
+    ColorScheme colors,
+  ) {
+    final hasPoster = movie.posterPath != null && movie.posterPath!.isNotEmpty;
+    final year = movie.releaseDate?.year.toString() ?? '—';
+    final meta = <String>[
+      if (movie.directors.isNotEmpty) movie.directors.first,
+      ...movie.genres.take(2),
+    ].join(' / ');
+
+    return Container(
+      key: const ValueKey('movie-header-magazine'),
+      height: safeTop + 430,
+      padding: EdgeInsets.fromLTRB(24, safeTop + 72, 20, 34),
+      color: colors.surfaceContainerLowest,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'FILM · $year',
+                  style: TextStyle(
+                    color: colors.onSurface.withValues(alpha: 0.42),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.6,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  movie.title,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 31,
+                    height: 1.04,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1,
+                  ),
+                ),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    meta,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.onSurface.withValues(alpha: 0.5),
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+                if (movie.rating != null && movie.rating! > 0) ...[
+                  const SizedBox(height: 18),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: colors.onSurface, width: 1.2),
+                    ),
+                    child: Text(
+                      '★ ${movie.rating!.toStringAsFixed(1)}',
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 18),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Transform.rotate(
+              angle: 0.025,
+              child: Container(
+                key: const ValueKey('movie-magazine-cover'),
+                width: 142,
+                height: 232,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(3),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.shadow.withValues(alpha: 0.18),
+                      blurRadius: 24,
+                      offset: const Offset(0, 12),
+                    ),
+                  ],
+                ),
+                child: hasPoster
+                    ? FadeInLocalImage(
+                        path: movie.posterPath, fit: BoxFit.cover)
+                    : Icon(
+                        Icons.movie_outlined,
+                        size: 42,
+                        color: colors.onSurface.withValues(alpha: 0.22),
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 豆瓣样式：模糊海报背景头 + 海报左/信息右 + 圆角内容区
   Widget _buildDoubanStyle(Movie movie, ColorScheme colors) {
     final topSafe = MediaQuery.of(context).padding.top;
@@ -453,29 +1139,31 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             controller: _overlayScrollController,
             child: Column(children: [
               // 头部：模糊海报背景 + 信息头
-              Stack(children: [
-                Positioned.fill(
-                  child: hasPoster
-                      ? Image(
-                          image: ResizeImage(FileImage(File(movie.posterPath!)),
-                              width: 1080),
-                          fit: BoxFit.cover)
-                      : Container(color: colors.surfaceContainerHighest),
-                ),
-                Positioned.fill(
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                      child: Container(
-                          color: Colors.black.withValues(alpha: 0.45)),
+              if (_showDesignHeader)
+                Stack(children: [
+                  Positioned.fill(
+                    child: hasPoster
+                        ? Image(
+                            image: ResizeImage(
+                                FileImage(File(movie.posterPath!)),
+                                width: 1080),
+                            fit: BoxFit.cover)
+                        : Container(color: colors.surfaceContainerHighest),
+                  ),
+                  Positioned.fill(
+                    child: ClipRect(
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                        child: Container(
+                            color: Colors.black.withValues(alpha: 0.45)),
+                      ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(20, topSafe + 56, 20, 40),
-                  child: _buildDoubanHeader(movie),
-                ),
-              ]),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(20, topSafe + 56, 20, 40),
+                    child: _buildDoubanHeader(movie),
+                  ),
+                ]),
               // 圆角内容区（上叠 16px 盖住背景边缘）
               Transform.translate(
                 offset: const Offset(0, -16),
@@ -490,7 +1178,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 8),
-                      ..._orderedModules(movie, colors, 0),
+                      ..._buildMovieContent(movie, colors, 0),
                       const SizedBox(height: 120),
                     ],
                   ),
@@ -876,6 +1564,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         if (movie.summary?.isNotEmpty ?? false)
           MarkdownLinkText(
             data: movie.summary!,
+            preserveBlankLines: true,
             style:
                 TextStyle(fontSize: 15, color: colors.onSurface, height: 1.8),
           )
@@ -907,7 +1596,11 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
       ];
 
   /// 「更多入口」子项，按设置页配置排序/过滤。frosted=true 用于毛玻璃叠层样式。
-  List<Widget> _extraChildren(Movie movie, {required bool frosted}) {
+  List<Widget> _extraChildren(
+    Movie movie, {
+    required bool frosted,
+    String style = DetailPageModuleStyle.standard,
+  }) {
     Widget item({
       required IconData icon,
       required String title,
@@ -930,7 +1623,9 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                 subtitleFuture: subtitleFuture,
                 emptyText: emptyText,
                 unit: unit,
-                onTap: onTap);
+                onTap: onTap,
+                style: style,
+              );
 
     return [
       for (final e in UserPrefs().getDetailExtraItems('movie'))
@@ -942,6 +1637,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                 config: ProgressConfig.movie,
                 icon: Icons.video_library_outlined,
                 frosted: frosted,
+                visualStyle: style,
               ),
             'posters' => item(
                 icon: Icons.photo_library_outlined,
@@ -1071,7 +1767,25 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     );
   }
 
-  void _showStylePicker() {
+  Future<void> _useLegacyStyle(BuildContext sheetContext, int style) async {
+    try {
+      await DetailPageDesignDao().clearActiveDesign(
+        DetailPageMediaType.movie,
+      );
+      await UserPrefs().setDetailPageStyleForType('movie', style);
+      notifyDetailPageDesignsChanged();
+      if (!mounted) return;
+      setState(() => _detailStyle = style);
+      if (sheetContext.mounted) Navigator.pop(sheetContext);
+    } catch (_) {
+      if (mounted) ToastUtil.show(context, '保存失败，请重试'.tr);
+    }
+  }
+
+  Future<void> _showStylePicker() async {
+    await _designController.load();
+    if (!mounted) return;
+    final design = _designController.design;
     final colors = Theme.of(context).colorScheme;
     const names = ['默认样式', '毛玻璃层叠', '浅色极简', '豆瓣风格'];
     const icons = [
@@ -1088,65 +1802,114 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     ];
     appModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: colors.surface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                  color: colors.onSurface.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(2))),
-          const SizedBox(height: 20),
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text('详情页样式'.tr,
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurface))),
-          const SizedBox(height: 12),
-          for (int i = 0; i < names.length; i++) ...[
-            if (i > 0) Divider(height: 0.5, color: colors.outlineVariant),
+      builder: (ctx) => SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                    color: colors.onSurface.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(2))),
+            const SizedBox(height: 20),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: Text('详情页样式'.tr,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface))),
+            const SizedBox(height: 12),
+            for (int i = 0; i < names.length; i++) ...[
+              if (i > 0) Divider(height: 0.5, color: colors.outlineVariant),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(10)),
+                    child: Icon(icons[i],
+                        size: 20,
+                        color: design == null && _detailStyle == i
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.6))),
+                title: Text(names[i].tr,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: design == null && _detailStyle == i
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: colors.onSurface)),
+                subtitle: Text(subtitles[i].tr,
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurface.withValues(alpha: 0.4))),
+                trailing: design == null && _detailStyle == i
+                    ? Icon(Icons.check_circle, size: 20, color: colors.primary)
+                    : Icon(Icons.chevron_right,
+                        color: colors.onSurface.withValues(alpha: 0.25)),
+                onTap: () => _useLegacyStyle(ctx, i),
+              ),
+            ],
+            Divider(height: 0.5, color: colors.outlineVariant),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              enabled: design != null,
               leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(10)),
-                  child: Icon(icons[i],
-                      size: 20,
-                      color: _detailStyle == i
-                          ? colors.primary
-                          : colors.onSurface.withValues(alpha: 0.6))),
-              title: Text(names[i].tr,
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontWeight:
-                          _detailStyle == i ? FontWeight.w600 : FontWeight.w500,
-                      color: colors.onSurface)),
-              subtitle: Text(subtitles[i].tr,
-                  style: TextStyle(
-                      fontSize: 11,
-                      color: colors.onSurface.withValues(alpha: 0.4))),
-              trailing: _detailStyle == i
-                  ? Icon(Icons.check_circle, size: 20, color: colors.primary)
-                  : Icon(Icons.chevron_right,
-                      color: colors.onSurface.withValues(alpha: 0.25)),
-              onTap: () {
-                setState(() => _detailStyle = i);
-                UserPrefs().setDetailPageStyleForType('movie', i);
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.dashboard_customize_outlined, size: 20),
+              ),
+              title: Text('自定义方案'.tr),
+              subtitle: Text(
+                design?.name ?? '未使用自定义方案'.tr,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: design == null
+                      ? colors.onSurface.withValues(alpha: 0.25)
+                      : colors.onSurface.withValues(alpha: 0.4),
+                ),
+              ),
+              trailing: design == null
+                  ? Icon(Icons.lock_outline,
+                      size: 20, color: colors.onSurface.withValues(alpha: 0.2))
+                  : Icon(Icons.check_circle, size: 20, color: colors.primary),
+              onTap: design == null ? null : () => Navigator.pop(ctx),
+            ),
+            Divider(height: 0.5, color: colors.outlineVariant),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.tune),
+              title: Text('设置自定义方案'.tr),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
                 Navigator.pop(ctx);
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const DetailPageDesignListPage(
+                      mediaType: DetailPageMediaType.movie,
+                    ),
+                  ),
+                );
+                if (mounted) await _designController.load();
               },
             ),
-          ],
-          const SizedBox(height: 12),
-        ]),
+            const SizedBox(height: 12),
+          ]),
+        ),
       ),
     );
   }
@@ -1572,8 +2335,451 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     );
   }
 
+  List<({String label, List<String> values})> _movieMetadataRows(
+    Movie movie,
+    String moduleId,
+  ) {
+    if (moduleId == DetailPageModuleId.genres) {
+      return [(label: '类型', values: movie.genres)];
+    }
+    return [
+      if (movie.directors.isNotEmpty) (label: '导演', values: movie.directors),
+      if (movie.writers.isNotEmpty) (label: '编剧', values: movie.writers),
+      if (movie.actors.isNotEmpty) (label: '主演', values: movie.actors),
+    ];
+  }
+
+  Widget _buildMovieMetadataModule(
+    Movie movie,
+    String moduleId,
+    String style,
+    ColorScheme colors,
+  ) {
+    final rows = _movieMetadataRows(movie, moduleId);
+    if (moduleId == DetailPageModuleId.credits &&
+        style == DetailPageModuleStyle.people) {
+      return _buildMoviePeopleCards(rows, style, colors);
+    }
+    if (moduleId == DetailPageModuleId.credits &&
+        style == DetailPageModuleStyle.focus) {
+      return _buildMovieDirectorFocus(rows, style, colors);
+    }
+    if (style == DetailPageModuleStyle.card) {
+      return _buildMovieMetadataCards(rows, moduleId, style, colors);
+    }
+    if (moduleId == DetailPageModuleId.genres &&
+        style == DetailPageModuleStyle.iconTags) {
+      return _buildMovieGenreIcons(rows.single, style, colors);
+    }
+
+    return Padding(
+      key: ValueKey('movie-$moduleId-$style'),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var index = 0; index < rows.length; index++) ...[
+            _buildMovieMetadataRow(rows[index], style, colors),
+            if (index < rows.length - 1) const SizedBox(height: 14),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMovieMetadataRow(
+    ({String label, List<String> values}) row,
+    String style,
+    ColorScheme colors,
+  ) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 48,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Text(
+              row.label.tr,
+              style: TextStyle(
+                fontSize: 13,
+                color: colors.onSurface.withValues(alpha: 0.4),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: style == DetailPageModuleStyle.standard
+              ? Text(
+                  row.values.join('，'),
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: colors.onSurface,
+                    height: 1.5,
+                  ),
+                )
+              : Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (var index = 0; index < row.values.length; index++)
+                      _buildMovieMetadataTag(
+                        row.values[index],
+                        index,
+                        colorful: style == DetailPageModuleStyle.douban,
+                        outlined: style == DetailPageModuleStyle.outline,
+                        colors: colors,
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMovieMetadataTag(
+    String label,
+    int index, {
+    required bool colorful,
+    required bool outlined,
+    required ColorScheme colors,
+  }) {
+    const palette = [
+      Color(0xFFE57373),
+      Color(0xFF64B5F6),
+      Color(0xFF81C784),
+      Color(0xFFFFB74D),
+      Color(0xFFBA68C8),
+    ];
+    final base = palette[index % palette.length];
+    final isDark = colors.brightness == Brightness.dark;
+    final background = colorful
+        ? base.withValues(alpha: isDark ? 0.22 : 0.13)
+        : outlined
+            ? Colors.transparent
+            : colors.secondaryContainer;
+    final foreground = colorful
+        ? (isDark
+            ? Color.lerp(base, Colors.white, 0.78)!
+            : Color.lerp(base, Colors.black, 0.32)!)
+        : outlined
+            ? colors.onSurface.withValues(alpha: 0.72)
+            : colors.onSecondaryContainer;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(16),
+        border: outlined
+            ? Border.all(color: colors.outlineVariant.withValues(alpha: 0.9))
+            : null,
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: foreground,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMovieMetadataCards(
+    List<({String label, List<String> values})> rows,
+    String moduleId,
+    String style,
+    ColorScheme colors,
+  ) {
+    return Padding(
+      key: ValueKey('movie-$moduleId-$style'),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 6),
+      child: Column(
+        children: [
+          for (final row in rows)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
+                  width: 0.7,
+                ),
+              ),
+              child: _buildMovieMetadataRow(
+                row,
+                DetailPageModuleStyle.standard,
+                colors,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMoviePeopleCards(
+    List<({String label, List<String> values})> rows,
+    String style,
+    ColorScheme colors,
+  ) {
+    final people = [
+      for (final row in rows)
+        for (final name in row.values) (role: row.label, name: name),
+    ];
+    return Padding(
+      key: ValueKey('movie-credits-$style'),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: SizedBox(
+        height: 104,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: people.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final person = people[index];
+            return SizedBox(
+              width: 72,
+              child: Column(
+                children: [
+                  CircleAvatar(
+                    radius: 23,
+                    backgroundColor: colors.secondaryContainer,
+                    child: Text(
+                      person.name.isNotEmpty ? person.name[0] : '?',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    person.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurface.withValues(alpha: 0.78),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    person.role.tr,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: colors.onSurface.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMovieDirectorFocus(
+    List<({String label, List<String> values})> rows,
+    String style,
+    ColorScheme colors,
+  ) {
+    final spotlight = rows.first;
+    final secondary = rows.skip(1).toList();
+    return Padding(
+      key: ValueKey('movie-credits-$style'),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.only(left: 14),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(width: 3, color: colors.onSurface),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  spotlight.label.tr,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurface.withValues(alpha: 0.42),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  spotlight.values.join('，'),
+                  style: TextStyle(
+                    fontSize: 20,
+                    height: 1.35,
+                    fontWeight: FontWeight.w700,
+                    color: colors.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final row in secondary) ...[
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 48,
+                  child: Text(
+                    row.label.tr,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.onSurface.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    row.values.join('，'),
+                    maxLines: _movieCreditsExpanded ? null : 2,
+                    overflow: _movieCreditsExpanded
+                        ? TextOverflow.visible
+                        : TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: colors.onSurface.withValues(alpha: 0.78),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (secondary.isNotEmpty)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: const ValueKey('movie-credits-expand'),
+                onPressed: () => setState(
+                  () => _movieCreditsExpanded = !_movieCreditsExpanded,
+                ),
+                child: Text(
+                  (_movieCreditsExpanded ? '收起' : '展开全部').tr,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMovieGenreIcons(
+    ({String label, List<String> values}) row,
+    String style,
+    ColorScheme colors,
+  ) {
+    return Padding(
+      key: const ValueKey('movie-genres-icon_tags'),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 48,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                row.label.tr,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final genre in row.values)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: colors.secondaryContainer,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _movieGenreIcon(genre),
+                          size: 15,
+                          color: colors.onSecondaryContainer,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          genre,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: colors.onSecondaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  IconData _movieGenreIcon(String genre) {
+    const mappings = <String, IconData>{
+      '科幻': Icons.rocket_launch_outlined,
+      '爱情': Icons.favorite_border,
+      '动画': Icons.animation,
+      '纪录': Icons.videocam_outlined,
+      '喜剧': Icons.sentiment_very_satisfied_outlined,
+      '剧情': Icons.menu_book_outlined,
+      '动作': Icons.bolt,
+      '冒险': Icons.explore_outlined,
+      '奇幻': Icons.auto_awesome_outlined,
+      '悬疑': Icons.search,
+      '惊悚': Icons.warning_amber_outlined,
+      '恐怖': Icons.bug_report_outlined,
+      '犯罪': Icons.fingerprint,
+      '战争': Icons.shield_outlined,
+      '历史': Icons.history,
+      '音乐': Icons.music_note_outlined,
+      '家庭': Icons.family_restroom,
+      '儿童': Icons.child_care,
+      '运动': Icons.sports_basketball_outlined,
+      '传记': Icons.person_outline,
+      '西部': Icons.landscape_outlined,
+      '武侠': Icons.sports_outlined,
+      '古装': Icons.style_outlined,
+      '短片': Icons.timer_outlined,
+      '真人秀': Icons.live_tv_outlined,
+      '脱口秀': Icons.mic_none_outlined,
+    };
+    for (final entry in mappings.entries) {
+      if (genre.contains(entry.key)) return entry.value;
+    }
+    return Icons.movie_outlined;
+  }
+
   Widget _buildDirectorsSection(Movie movie) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding:
@@ -1609,7 +2815,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   Widget _buildWritersSection(Movie movie) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding:
@@ -1645,7 +2851,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   Widget _buildActorsSection(Movie movie) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding:
@@ -1681,7 +2887,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   Widget _buildGenresSection(Movie movie) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -1746,8 +2952,233 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     );
   }
 
+  Widget _buildMovieCustomSummary(
+    Movie movie,
+    String style,
+    ColorScheme colors,
+  ) {
+    final rootKey = ValueKey('movie-summary-$style');
+    if (style == DetailPageModuleStyle.standard) {
+      return KeyedSubtree(key: rootKey, child: _buildSummarySection(movie));
+    }
+
+    final summary = movie.summary?.trim() ?? '';
+    final textStyle = TextStyle(
+      fontSize: style == DetailPageModuleStyle.reading ? 16 : 14.5,
+      height: style == DetailPageModuleStyle.reading ? 2.0 : 1.8,
+      color: colors.onSurface.withValues(alpha: 0.86),
+    );
+    final title = _buildMovieSummaryTitle(colors);
+    final body = summary.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              '暂无{label}'.trf({'label': '简介'.tr}),
+              style: TextStyle(
+                fontSize: 13,
+                color: colors.onSurface.withValues(alpha: 0.45),
+              ),
+            ),
+          )
+        : switch (style) {
+            DetailPageModuleStyle.expandable =>
+              _buildMovieExpandableSummary(summary, textStyle, colors),
+            _ => MarkdownLinkText(
+                data: summary,
+                preserveBlankLines: true,
+                style: textStyle,
+                linkColor: colors.primary,
+              ),
+          };
+
+    if (style == DetailPageModuleStyle.card) {
+      return Padding(
+        key: rootKey,
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.55),
+              width: 0.7,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              title,
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Divider(
+                  height: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
+                ),
+              ),
+              body,
+            ],
+          ),
+        ),
+      );
+    }
+
+    final framed = style == DetailPageModuleStyle.outline ||
+        style == DetailPageModuleStyle.douban;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
+        const SizedBox(height: 14),
+        if (framed)
+          Container(
+            padding: style == DetailPageModuleStyle.douban
+                ? EdgeInsets.zero
+                : const EdgeInsets.all(16),
+            decoration: style == DetailPageModuleStyle.douban
+                ? null
+                : BoxDecoration(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colors.outlineVariant.withValues(alpha: 0.8),
+                    ),
+                  ),
+            child: style == DetailPageModuleStyle.douban && summary.isNotEmpty
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.format_quote_rounded,
+                        size: 22,
+                        color: colors.onSurface.withValues(alpha: 0.35),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: body),
+                    ],
+                  )
+                : body,
+          )
+        else
+          body,
+      ],
+    );
+
+    return Padding(
+      key: rootKey,
+      padding: EdgeInsets.fromLTRB(
+        style == DetailPageModuleStyle.reading ? 28 : 24,
+        20,
+        style == DetailPageModuleStyle.reading ? 28 : 24,
+        8,
+      ),
+      child: content,
+    );
+  }
+
+  Widget _buildMovieSummaryTitle(ColorScheme colors) {
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 16,
+          decoration: BoxDecoration(
+            color: colors.onSurface,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '简介'.tr,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: colors.onSurface,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMovieExpandableSummary(
+    String summary,
+    TextStyle textStyle,
+    ColorScheme colors,
+  ) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final plainText = markdownToPlainText(
+          summary,
+          preserveBlankLines: true,
+        );
+        final painter = TextPainter(
+          text: TextSpan(text: plainText, style: textStyle),
+          maxLines: 4,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final canExpand = painter.didExceedMaxLines;
+        painter.dispose();
+        final collapsed = canExpand && !_movieSummaryExpanded;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: collapsed
+                  ? Text(
+                      plainText,
+                      key: const ValueKey('movie-summary-collapsed'),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: textStyle,
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('movie-summary-expanded'),
+                      child: MarkdownLinkText(
+                        data: summary,
+                        preserveBlankLines: true,
+                        style: textStyle,
+                        linkColor: colors.primary,
+                      ),
+                    ),
+            ),
+            if (canExpand)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  key: const ValueKey('movie-summary-expand'),
+                  onPressed: () => setState(
+                    () => _movieSummaryExpanded = !_movieSummaryExpanded,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        (_movieSummaryExpanded ? '收起' : '展开全部').tr,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(width: 3),
+                      AnimatedRotation(
+                        turns: _movieSummaryExpanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 180),
+                        child: const Icon(Icons.keyboard_arrow_down, size: 17),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildSummarySection(Movie movie) {
-    final isOverlay = _detailStyle == 1;
+    final isOverlay = _designController.design == null && _detailStyle == 1;
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -1789,6 +3220,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                 child: (movie.summary?.isNotEmpty ?? false)
                     ? MarkdownLinkText(
                         data: movie.summary!,
+                        preserveBlankLines: true,
                         style: TextStyle(
                           fontSize: 15,
                           color: isOverlay ? Colors.white : colors.onSurface,
@@ -1821,9 +3253,12 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     );
   }
 
-  Widget _buildExtraSections(Movie movie) {
+  Widget _buildExtraSections(
+    Movie movie, {
+    String style = DetailPageModuleStyle.standard,
+  }) {
     final colors = Theme.of(context).colorScheme;
-    final children = _extraChildren(movie, frosted: false);
+    final children = _extraChildren(movie, frosted: false, style: style);
     if (children.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -1943,16 +3378,27 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     required String emptyText,
     required String unit,
     required VoidCallback onTap,
+    String style = DetailPageModuleStyle.standard,
   }) {
     final colors = Theme.of(context).colorScheme;
+    final minimal = style == DetailPageModuleStyle.minimal;
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: minimal
+            ? const EdgeInsets.symmetric(horizontal: 4, vertical: 10)
+            : const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: colors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: colors.outlineVariant, width: 0.5),
+          color: minimal ? Colors.transparent : colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(minimal ? 0 : 10),
+          border: minimal
+              ? null
+              : Border.all(
+                  color: style == DetailPageModuleStyle.outline
+                      ? colors.outlineVariant.withValues(alpha: 0.9)
+                      : colors.outlineVariant,
+                  width: style == DetailPageModuleStyle.outline ? 0.8 : 0.5,
+                ),
         ),
         child: Row(
           children: [

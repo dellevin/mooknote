@@ -34,7 +34,8 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
   Future<void> _loadExcerpts() async {
     setState(() => _isLoading = true);
     try {
-      final excerpts = await context.read<AppProvider>().getBookExcerpts(widget.book.id);
+      final excerpts =
+          await context.read<AppProvider>().getBookExcerpts(widget.book.id);
       if (mounted) {
         setState(() {
           _excerpts = excerpts;
@@ -56,7 +57,8 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
       backgroundColor: colors.surface,
       appBar: AppBar(
         leading: const AppBackButton(),
-        title: Text('摘抄'.tr, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        title: Text('摘抄'.tr,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         actions: [
           IconButton(
             icon: const Icon(Icons.note_add_outlined),
@@ -114,9 +116,12 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                 ? FadeInLocalImage(
                     path: book.coverPath,
                     fit: BoxFit.cover,
-                    errorWidget: Icon(Icons.menu_book_outlined, size: 22, color: colors.onSurface.withValues(alpha: 0.25)),
+                    errorWidget: Icon(Icons.menu_book_outlined,
+                        size: 22,
+                        color: colors.onSurface.withValues(alpha: 0.25)),
                   )
-                : Icon(Icons.menu_book_outlined, size: 22, color: colors.onSurface.withValues(alpha: 0.25)),
+                : Icon(Icons.menu_book_outlined,
+                    size: 22, color: colors.onSurface.withValues(alpha: 0.25)),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -127,7 +132,10 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                   book.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface),
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface),
                 ),
                 if (book.authors.isNotEmpty) ...[
                   const SizedBox(height: 3),
@@ -135,17 +143,21 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                     book.authors.take(2).join('、'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4)),
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: colors.onSurface.withValues(alpha: 0.4)),
                   ),
                 ],
                 const SizedBox(height: 10),
                 // 统计行
                 Row(
                   children: [
-                    _buildStatChip(colors, Icons.format_quote, '{n} 条摘抄'.trf({'n': _excerpts.length})),
+                    _buildStatChip(colors, Icons.format_quote,
+                        '{n} 条摘抄'.trf({'n': _excerpts.length})),
                     if (_thoughtCount > 0) ...[
                       const SizedBox(width: 12),
-                      _buildStatChip(colors, Icons.chat_bubble_outline, '{n} 条想法'.trf({'n': _thoughtCount})),
+                      _buildStatChip(colors, Icons.chat_bubble_outline,
+                          '{n} 条想法'.trf({'n': _thoughtCount})),
                     ],
                   ],
                 ),
@@ -165,7 +177,8 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
         const SizedBox(width: 4),
         Text(
           label,
-          style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.45)),
+          style: TextStyle(
+              fontSize: 12, color: colors.onSurface.withValues(alpha: 0.45)),
         ),
       ],
     );
@@ -187,12 +200,19 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                 color: colors.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(24),
               ),
-              child: Icon(Icons.format_quote_outlined, size: 40, color: colors.onSurface.withValues(alpha: 0.2)),
+              child: Icon(Icons.format_quote_outlined,
+                  size: 40, color: colors.onSurface.withValues(alpha: 0.2)),
             ),
             const SizedBox(height: 20),
-            Text('暂无摘抄'.tr, style: TextStyle(fontSize: 16, color: colors.onSurface.withValues(alpha: 0.4))),
+            Text('暂无摘抄'.tr,
+                style: TextStyle(
+                    fontSize: 16,
+                    color: colors.onSurface.withValues(alpha: 0.4))),
             const SizedBox(height: 8),
-            Text('记录书中触动人心的文字'.tr, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.25))),
+            Text('记录书中触动人心的文字'.tr,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.25))),
           ],
         ),
       ),
@@ -229,7 +249,8 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
 
   // ── 章节分组 ──
 
-  Widget _buildChapterSection(String chapter, List<BookExcerpt> excerpts, ColorScheme colors, int chapterIndex) {
+  Widget _buildChapterSection(String chapter, List<BookExcerpt> excerpts,
+      ColorScheme colors, int chapterIndex) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
@@ -249,17 +270,25 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(chapter, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                Text(chapter,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface)),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
                   decoration: BoxDecoration(
                     color: colors.primary.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     '${excerpts.length}',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.primary),
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: colors.primary),
                   ),
                 ),
               ],
@@ -267,9 +296,9 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
           ),
           // 摘抄卡片
           ...excerpts.map((excerpt) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: _buildExcerptCard(excerpt, colors),
-          )),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _buildExcerptCard(excerpt, colors),
+              )),
         ],
       ),
     );
@@ -286,85 +315,119 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
         onTap: () => _navigateToEditExcerpt(excerpt),
         onLongPress: () => _showDeleteDialog(excerpt),
         child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 14, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 想法（在内容上方，无背景）
-                if (excerpt.comment.isNotEmpty) ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.chat_bubble_outline, size: 13, color: colors.primary.withValues(alpha: 0.5)),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          excerpt.comment,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colors.onSurface.withValues(alpha: 0.5),
-                            height: 1.6,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                // 摘抄内容
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 想法（在内容上方，无背景）
+              if (excerpt.comment.isNotEmpty) ...[
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '\u201C',
-                      style: TextStyle(
-                        fontSize: 20,
-                        color: colors.primary.withValues(alpha: 0.35),
-                        fontWeight: FontWeight.bold,
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
+                    Icon(Icons.chat_bubble_outline,
+                        size: 13, color: colors.primary.withValues(alpha: 0.5)),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        excerpt.content,
+                        excerpt.comment,
                         style: TextStyle(
-                          fontSize: 14,
-                          color: colors.onSurface.withValues(alpha: 0.85),
-                          height: 1.8,
+                          fontSize: 12,
+                          color: colors.onSurface.withValues(alpha: 0.5),
+                          height: 1.6,
                         ),
                       ),
                     ),
                   ],
                 ),
-                // 底部：日期
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(Icons.access_time, size: 12, color: colors.onSurface.withValues(alpha: 0.25)),
-                    const SizedBox(width: 4),
-                    Text(
-                      _formatDate(excerpt.createdAt),
-                      style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3)),
-                    ),
-                  ],
-                ),
+                const SizedBox(height: 10),
               ],
-            ),
+              // 摘抄内容
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '\u201C',
+                    style: TextStyle(
+                      fontSize: 20,
+                      color: colors.primary.withValues(alpha: 0.35),
+                      fontWeight: FontWeight.bold,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      excerpt.content,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: colors.onSurface.withValues(alpha: 0.85),
+                        height: 1.8,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              // 底部：摘抄时间
+              const SizedBox(height: 8),
+              _buildTimeLabel(
+                colors,
+                '摘抄时间：{date}'.trf({
+                  'date': _formatDateTime(excerpt.excerptAt),
+                }),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
   }
 
-  String _formatDate(DateTime date) => '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}';
+  Widget _buildTimeLabel(ColorScheme colors, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.access_time,
+          size: 12,
+          color: colors.onSurface.withValues(alpha: 0.25),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: colors.onSurface.withValues(alpha: 0.3),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _formatDateTime(DateTime date) {
+    final local = date.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '${local.year}.$month.$day $hour:$minute';
+  }
 
   void _navigateToAddExcerpt() {
-    Navigator.push(context, MaterialPageRoute(builder: (ctx) => BookExcerptFormPage(bookId: widget.book.id))).then((_) => _loadExcerpts());
+    Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (ctx) => BookExcerptFormPage(bookId: widget.book.id)))
+        .then((_) => _loadExcerpts());
   }
 
   void _navigateToEditExcerpt(BookExcerpt excerpt) {
-    Navigator.push(context, MaterialPageRoute(builder: (ctx) => BookExcerptFormPage(bookId: widget.book.id, excerpt: excerpt))).then((_) => _loadExcerpts());
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (ctx) => BookExcerptFormPage(
+                bookId: widget.book.id,
+                excerpt: excerpt))).then((_) => _loadExcerpts());
   }
 
   Future<bool?> _showDeleteDialog(BookExcerpt excerpt) {
@@ -375,26 +438,45 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
         return AlertDialog(
           backgroundColor: colors.surface,
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          title: Text('确认删除'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-          content: Text('确定删除这条摘抄吗？'.tr, style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.5)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: Text('确认删除'.tr,
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
+          content: Text('确定删除这条摘抄吗？'.tr,
+              style: TextStyle(
+                  fontSize: 14,
+                  color: colors.onSurface.withValues(alpha: 0.6),
+                  height: 1.5)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              style: TextButton.styleFrom(foregroundColor: colors.onSurface.withValues(alpha: 0.6), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
+              style: TextButton.styleFrom(
+                  foregroundColor: colors.onSurface.withValues(alpha: 0.6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
               child: Text('取消'.tr),
             ),
             ElevatedButton(
               onPressed: () async {
                 Navigator.pop(context, true);
-                await this.context.read<AppProvider>().removeBookExcerpt(excerpt.id);
+                await this
+                    .context
+                    .read<AppProvider>()
+                    .removeBookExcerpt(excerpt.id);
                 _loadExcerpts();
                 if (mounted) ToastUtil.show(this.context, '已删除'.tr);
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: colors.error, foregroundColor: colors.onError, elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               ),
               child: Text('删除'.tr),
             ),
@@ -412,13 +494,25 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
         return AlertDialog(
           backgroundColor: colors.surface,
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          title: Text('确认删除'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-          content: Text('确定删除全部 {n} 条摘抄吗？此操作不可恢复。'.trf({'n': _excerpts.length}), style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.5)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          title: Text('确认删除'.tr,
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
+          content: Text('确定删除全部 {n} 条摘抄吗？此操作不可恢复。'.trf({'n': _excerpts.length}),
+              style: TextStyle(
+                  fontSize: 14,
+                  color: colors.onSurface.withValues(alpha: 0.6),
+                  height: 1.5)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              style: TextButton.styleFrom(foregroundColor: colors.onSurface.withValues(alpha: 0.6), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
+              style: TextButton.styleFrom(
+                  foregroundColor: colors.onSurface.withValues(alpha: 0.6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
               child: Text('取消'.tr),
             ),
             ElevatedButton(
@@ -432,9 +526,13 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                 if (mounted) ToastUtil.show(this.context, '已删除全部摘抄'.tr);
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: colors.error, foregroundColor: colors.onError, elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               ),
               child: Text('删除全部'.tr),
             ),
@@ -476,7 +574,11 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Row(
                     children: [
-                      Text('导入摘抄'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                      Text('导入摘抄'.tr,
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: colors.onSurface)),
                     ],
                   ),
                 ),
@@ -488,19 +590,24 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                     _showWechatReadImport();
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 14),
                     child: Row(
                       children: [
                         Container(
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF07C160).withValues(alpha: 0.1),
+                            color:
+                                const Color(0xFF07C160).withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: Image.asset('assets/images/imp_book/wxreader.webp', width: 44, height: 44),
+                            child: Image.asset(
+                                'assets/images/imp_book/wxreader.webp',
+                                width: 44,
+                                height: 44),
                           ),
                         ),
                         const SizedBox(width: 16),
@@ -508,13 +615,23 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('微信读书'.tr, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: colors.onSurface)),
+                              Text('微信读书'.tr,
+                                  style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w500,
+                                      color: colors.onSurface)),
                               const SizedBox(height: 2),
-                              Text('粘贴微信读书导出的笔记'.tr, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
+                              Text('粘贴微信读书导出的笔记'.tr,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: colors.onSurface
+                                          .withValues(alpha: 0.4))),
                             ],
                           ),
                         ),
-                        Icon(Icons.chevron_right, color: colors.onSurface.withValues(alpha: 0.25), size: 20),
+                        Icon(Icons.chevron_right,
+                            color: colors.onSurface.withValues(alpha: 0.25),
+                            size: 20),
                       ],
                     ),
                   ),
@@ -538,12 +655,15 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
       isScrollControlled: true,
       builder: (sheetContext) {
         return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+          padding: EdgeInsets.only(
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
           child: Container(
-            constraints: BoxConstraints(maxHeight: MediaQuery.of(sheetContext).size.height * 0.75),
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(sheetContext).size.height * 0.75),
             decoration: BoxDecoration(
               color: colors.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(16)),
             ),
             child: SafeArea(
               child: SingleChildScrollView(
@@ -564,16 +684,23 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Row(
                         children: [
-                          Text('微信读书导入'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                          Text('微信读书导入'.tr,
+                              style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.onSurface)),
                           const Spacer(),
                           TextButton(
                             onPressed: () async {
-                              final data = await Clipboard.getData('text/plain');
+                              final data =
+                                  await Clipboard.getData('text/plain');
                               if (data?.text != null) {
                                 controller.text = data!.text!;
                               }
                             },
-                            child: Text('粘贴'.tr, style: TextStyle(color: colors.primary, fontSize: 14)),
+                            child: Text('粘贴'.tr,
+                                style: TextStyle(
+                                    color: colors.primary, fontSize: 14)),
                           ),
                         ],
                       ),
@@ -586,10 +713,13 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                         maxLines: 8,
                         decoration: InputDecoration(
                           hintText: '粘贴微信读书导出的笔记内容...'.tr,
-                          hintStyle: TextStyle(color: colors.onSurface.withValues(alpha: 0.25)),
+                          hintStyle: TextStyle(
+                              color: colors.onSurface.withValues(alpha: 0.25)),
                           filled: true,
                           fillColor: colors.surfaceContainerHighest,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none),
                         ),
                         style: TextStyle(fontSize: 14, color: colors.onSurface),
                       ),
@@ -613,10 +743,13 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
                             backgroundColor: colors.primary,
                             foregroundColor: colors.onPrimary,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
                             padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
-                          child: Text('导入'.tr, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                          child: Text('导入'.tr,
+                              style: const TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.w600)),
                         ),
                       ),
                     ),
@@ -641,7 +774,8 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
   }
 
   /// 解析微信读书导出格式
-  List<({String content, String comment, String chapter})> _parseWechatRead(String text) {
+  List<({String content, String comment, String chapter})> _parseWechatRead(
+      String text) {
     final lines = text.split(RegExp(r'\r?\n'));
     final results = <({String content, String comment, String chapter})>[];
     String? currentComment;
@@ -658,11 +792,13 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
       if (line.startsWith('《') || RegExp(r'^\d+个笔记$').hasMatch(line)) continue;
 
       // 匹配 "◆ YYYY/MM/DD发表想法"
-      final thoughtMatch = RegExp(r'^◆\s*\d{4}/\d{2}/\d{2}发表想法').firstMatch(line);
+      final thoughtMatch =
+          RegExp(r'^◆\s*\d{4}/\d{2}/\d{2}发表想法').firstMatch(line);
       if (thoughtMatch != null) {
         // 如果之前有未匹配原文的想法，先保存
         if (currentComment != null && !waitingForOriginal) {
-          results.add((content: currentComment, comment: '', chapter: currentChapter));
+          results.add(
+              (content: currentComment, comment: '', chapter: currentChapter));
           currentComment = null;
         }
         // 想法行本身可能有内容在 "发表想法" 之后
@@ -676,7 +812,11 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
       if (line.startsWith('原文：') || line.startsWith('原文:')) {
         final originalText = line.substring(3).trim();
         if (originalText.isNotEmpty) {
-          results.add((content: originalText, comment: currentComment ?? '', chapter: currentChapter));
+          results.add((
+            content: originalText,
+            comment: currentComment ?? '',
+            chapter: currentChapter
+          ));
           currentComment = null;
           waitingForOriginal = false;
         }
@@ -688,7 +828,11 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
         // 如果之前有未匹配原文的想法，先保存想法本身
         if (currentComment != null && waitingForOriginal) {
           if (currentComment.isNotEmpty) {
-            results.add((content: currentComment, comment: '', chapter: currentChapter));
+            results.add((
+              content: currentComment,
+              comment: '',
+              chapter: currentChapter
+            ));
           }
           currentComment = null;
           waitingForOriginal = false;
@@ -706,13 +850,18 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
         if (line.startsWith('原文：') || line.startsWith('原文:')) {
           final originalText = line.substring(3).trim();
           if (originalText.isNotEmpty) {
-            results.add((content: originalText, comment: currentComment, chapter: currentChapter));
+            results.add((
+              content: originalText,
+              comment: currentComment,
+              chapter: currentChapter
+            ));
           }
           currentComment = null;
           waitingForOriginal = false;
         } else {
           // 追加到想法内容
-          currentComment = currentComment.isEmpty ? line : '$currentComment\n$line';
+          currentComment =
+              currentComment.isEmpty ? line : '$currentComment\n$line';
         }
         continue;
       }
@@ -725,13 +874,15 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
 
     // 处理末尾残留
     if (currentComment != null && currentComment.isNotEmpty) {
-      results.add((content: currentComment, comment: '', chapter: currentChapter));
+      results
+          .add((content: currentComment, comment: '', chapter: currentChapter));
     }
 
     return results;
   }
 
-  Future<void> _saveImportedExcerpts(List<({String content, String comment, String chapter})> excerpts) async {
+  Future<void> _saveImportedExcerpts(
+      List<({String content, String comment, String chapter})> excerpts) async {
     final provider = context.read<AppProvider>();
     final now = DateTime.now();
 
@@ -744,6 +895,7 @@ class _BookExcerptsPageState extends State<BookExcerptsPage> {
           chapter: excerpts[i].chapter,
           content: excerpts[i].content,
           comment: excerpts[i].comment,
+          excerptAt: now,
           createdAt: now,
           updatedAt: now,
         ),

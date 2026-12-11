@@ -25,7 +25,8 @@ const _categoryLabels = {
   'movie_episode_image': '分集截图',
   'book_chapter_image': '章节配图',
   'game_level_image': '关卡截图',
-  'person_photo': '人物照片',
+  'person_photo': '人物头像',
+  'person_poster': '人物海报',
   'movie_character': '影视角色',
   'book_character': '书籍角色',
   'game_character': '游戏角色',
@@ -67,11 +68,24 @@ class _GalleryPageState extends State<GalleryPage> {
       UserPrefs().cloudGameMode ||
       UserPrefs().cloudNoteMode;
 
+  Future<List<GalleryItem>> _fetchImages() async {
+    if (!_anyCloud) return _dao.getAllImages();
+
+    final cloudItems = await CloudExploreService.instance.fetchGallery();
+    final localPersonItems = (await _dao.getAllImages())
+        .where((item) => item.entityType == 'person');
+    final paths = cloudItems.map((item) => item.path).toSet();
+    final items = [
+      ...cloudItems,
+      ...localPersonItems.where((item) => paths.add(item.path)),
+    ];
+    items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return items;
+  }
+
   Future<void> _loadImages() async {
     try {
-      final items = _anyCloud
-          ? await CloudExploreService.instance.fetchGallery()
-          : await _dao.getAllImages();
+      final items = await _fetchImages();
       if (!mounted) return;
       setState(() {
         _allItems = items;
@@ -122,7 +136,8 @@ class _GalleryPageState extends State<GalleryPage> {
 
   /// 搜索按钮向左展开为药丸输入框（与影评浏览页同款交互）
   Widget _buildSearchAction(ColorScheme colors) {
-    final searchWidth = (MediaQuery.of(context).size.width - 132).clamp(180.0, 320.0);
+    final searchWidth =
+        (MediaQuery.of(context).size.width - 132).clamp(180.0, 320.0);
     return AnimatedSize(
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
@@ -139,7 +154,8 @@ class _GalleryPageState extends State<GalleryPage> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.search, size: 19, color: colors.onSurface.withValues(alpha: 0.4)),
+                  Icon(Icons.search,
+                      size: 19, color: colors.onSurface.withValues(alpha: 0.4)),
                   const SizedBox(width: 6),
                   Expanded(
                     child: TextField(
@@ -149,9 +165,12 @@ class _GalleryPageState extends State<GalleryPage> {
                       style: TextStyle(color: colors.onSurface, fontSize: 14),
                       decoration: InputDecoration(
                         hintText: '搜索图片标题...'.tr,
-                        hintStyle: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35)),
+                        hintStyle: TextStyle(
+                            fontSize: 13,
+                            color: colors.onSurface.withValues(alpha: 0.35)),
                         isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        contentPadding:
+                            const EdgeInsets.symmetric(vertical: 10),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
@@ -172,7 +191,9 @@ class _GalleryPageState extends State<GalleryPage> {
                         _searching = false;
                       });
                     },
-                    child: Icon(Icons.close, size: 17, color: colors.onSurface.withValues(alpha: 0.45)),
+                    child: Icon(Icons.close,
+                        size: 17,
+                        color: colors.onSurface.withValues(alpha: 0.45)),
                   ),
                 ],
               ),
@@ -390,6 +411,7 @@ class _GalleryPageState extends State<GalleryPage> {
       case 'movie_posters':
         return 2 / 3;
       case 'person_photo':
+      case 'person_poster':
       case 'movie_character':
       case 'book_character':
       case 'game_character':

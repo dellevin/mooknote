@@ -74,6 +74,7 @@ const Map<String, String> enPeople = {
   '人物简介': 'Bio',
   '写下人物简介...': 'Write a bio...',
   '添加图片': 'Add Photo',
+  '人物头像': 'Person Avatar',
   '人物海报': 'Person Posters',
   '添加海报': 'Add Poster',
   '添加人物海报': 'Add Person Poster',
@@ -133,6 +134,9 @@ const Map<String, String> enPeople = {
   '删除片单': 'Delete Playlist',
   '确定要删除片单「{name}」吗？': 'Delete playlist "{name}"?',
   '确定要将「{name}」从片单中移除吗？': 'Remove "{name}" from this playlist?',
+  '设备存储空间不足，请清理空间后重试':
+      'Not enough device storage. Free up space and try again.',
+  '操作失败，请重试': 'Operation failed. Please try again.',
 
   // 片单分享海报
   '分享片单：{name}': 'Share playlist: {name}',

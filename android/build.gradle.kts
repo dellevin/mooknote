@@ -14,6 +14,15 @@ rootProject.layout.buildDirectory.value(newBuildDir)
 subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
+
+    // umeng_common_sdk 1.3.1 使用动态版本“+”，这里固定实际审核版本，
+    // 避免相同源码在不同构建时间解析到不同的原生 SDK。
+    configurations.configureEach {
+        resolutionStrategy.force(
+            "com.umeng.umsdk:common:10.0.2",
+            "com.umeng.umsdk:asms:1.8.7.2"
+        )
+    }
 }
 subprojects {
     project.evaluationDependsOn(":app")

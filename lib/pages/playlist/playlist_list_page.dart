@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_provider.dart';
 import '../../models/data_models.dart';
+import '../../utils/database_error_helper.dart';
+import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/fade_in_local_image.dart';
 import 'playlist_create_page.dart';
@@ -210,12 +212,21 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
       onReorderEnd: (_) {
         if (mounted) setState(() => _frozenPlaylists = null);
       },
-      onReorder: (oldIndex, newIndex) {
+      onReorder: (oldIndex, newIndex) async {
         if (newIndex > oldIndex) newIndex--;
         final list = List<Playlist>.from(playlists);
         final item = list.removeAt(oldIndex);
         list.insert(newIndex, item);
-        provider.reorderPlaylists(list.map((p) => p.id).toList());
+        try {
+          await provider.reorderPlaylists(list.map((p) => p.id).toList());
+        } catch (error) {
+          if (context.mounted) {
+            ToastUtil.show(
+              context,
+              databaseWriteErrorMessage(error).tr,
+            );
+          }
+        }
       },
       proxyDecorator: (child, index, animation) {
         return AnimatedBuilder(

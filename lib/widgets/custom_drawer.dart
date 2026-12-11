@@ -25,6 +25,7 @@ import '../pages/publisher/publisher_list_page.dart';
 import '../pages/reviews/review_browse_page.dart';
 import '../pages/settings/tag_management_page.dart';
 import '../pages/custom_module/custom_module_manage_page.dart';
+import '../pages/detail_page/detail_page_manage_page.dart';
 import '../pages/movies/movie_detail_page.dart';
 import '../pages/movies/movie_form_page.dart';
 import '../pages/book/book_detail_page.dart';
@@ -178,18 +179,6 @@ class _CustomDrawerState extends State<CustomDrawer> {
     final showHeatmap = userPrefs.showSidebarHeatmap;
     final showRecent = userPrefs.showSidebarRecent;
     final showQuickActions = userPrefs.showSidebarQuickActions;
-    final showTools = userPrefs.showSidebarEncounter ||
-        userPrefs.showSidebarStroll ||
-        userPrefs.showSidebarWatchlist ||
-        userPrefs.showSidebarReviewed ||
-        userPrefs.showSidebarPlaylist ||
-        userPrefs.showSidebarCalendar ||
-        userPrefs.showSidebarPerson ||
-        userPrefs.showSidebarPublisher ||
-        userPrefs.showSidebarMovieReview ||
-        userPrefs.showSidebarBookReview ||
-        userPrefs.showSidebarExcerpt ||
-        userPrefs.showSidebarTags;
 
     final content = SafeArea(
       child: SingleChildScrollView(
@@ -215,13 +204,11 @@ class _CustomDrawerState extends State<CustomDrawer> {
               else
                 const _RecentSkeleton(),
             ],
-            if (showTools) ...[
-              const SizedBox(height: 16),
-              if (_deferReady)
-                _buildToolsCard(context)
-              else
-                const _ToolsSkeleton(),
-            ],
+            const SizedBox(height: 16),
+            if (_deferReady)
+              _buildToolsCard(context)
+            else
+              const _ToolsSkeleton(),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
               child: Row(
@@ -755,6 +742,12 @@ class _CustomDrawerState extends State<CustomDrawer> {
         const CustomModuleManagePage(),
       ));
     }
+
+    toolItems.add((
+      const Icon(Icons.dashboard_customize_outlined, size: 20),
+      '自定义详情页',
+      const DetailPageManagePage(),
+    ));
 
     if (exploreItems.isEmpty && toolItems.isEmpty) return const SizedBox.shrink();
 

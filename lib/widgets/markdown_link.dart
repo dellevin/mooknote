@@ -6,23 +6,33 @@ import '../l10n/app_strings.dart';
 import '../utils/markdown_utils.dart';
 import 'app_overlay.dart';
 
+String preserveMarkdownBlankLines(String data) {
+  final normalized = data.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  return normalized
+      .split('\n')
+      .map((line) => line.trim().isEmpty ? String.fromCharCode(0x00A0) : line)
+      .join('\n');
+}
+
 class MarkdownLinkText extends StatelessWidget {
   final String data;
   final TextStyle style;
   final Color? linkColor;
+  final bool preserveBlankLines;
 
   const MarkdownLinkText({
     super.key,
     required this.data,
     required this.style,
     this.linkColor,
+    this.preserveBlankLines = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final color = linkColor ?? Theme.of(context).colorScheme.primary;
     return MarkdownBody(
-      data: data,
+      data: preserveBlankLines ? preserveMarkdownBlankLines(data) : data,
       softLineBreak: true,
       styleSheet: MarkdownStyleSheet(
         p: style,
