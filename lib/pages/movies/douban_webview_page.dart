@@ -238,10 +238,25 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
             initialUrlRequest: URLRequest(url: WebUri(_effectiveUrl)),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
+              javaScriptCanOpenWindowsAutomatically: false,
+              supportMultipleWindows: false,
               userAgent: _userAgent,
+              useShouldOverrideUrlLoading: true,
             ),
             onWebViewCreated: (controller) {
               _controller = controller;
+            },
+            shouldOverrideUrlLoading: (_, navigationAction) async {
+              final url = navigationAction.request.url?.toString() ?? '';
+              final scheme = Uri.tryParse(url)?.scheme.toLowerCase() ?? '';
+              // 快捷添加只在当前 WebView 中解析网页。允许普通网页及
+              // WebView 内部资源，统一拦截 App 私有协议和系统外部协议。
+              const webSchemes = {'http', 'https', 'about', 'data', 'file'};
+              if (scheme.isNotEmpty && !webSchemes.contains(scheme)) {
+                debugPrint('[QuickAdd] 已拦截外部协议跳转: $url');
+                return NavigationActionPolicy.CANCEL;
+              }
+              return NavigationActionPolicy.ALLOW;
             },
             onLoadStart: (_, __) {
               if (mounted) {
@@ -292,7 +307,10 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
     await controller.setSettings(
       settings: InAppWebViewSettings(
         javaScriptEnabled: true,
+        javaScriptCanOpenWindowsAutomatically: false,
+        supportMultipleWindows: false,
         userAgent: _userAgent,
+        useShouldOverrideUrlLoading: true,
       ),
     );
     await controller.loadUrl(

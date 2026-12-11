@@ -86,7 +86,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 
 <div id="quickRulesView" style="display:none">
 <div class="card">
-<div class="card-header"><div><div class="card-title">快捷添加解析规则</div><div class="card-sub">可为同类链接发布多条云端 JavaScript 规则，由 App 用户手动选择使用</div></div><div style="display:flex;gap:8px"><button class="btn btn-xs" onclick="addQuickRule()">+ 添加规则</button><button class="btn btn-black btn-xs" onclick="saveQuickRules()">发布规则</button></div></div>
+<div class="card-header"><div><div class="card-title">快捷添加解析规则</div><div class="card-sub">配置多条云端 JavaScript 规则，修改后自动保存，App 刷新规则后可用</div></div><button class="btn btn-xs" onclick="addQuickRule()">+ 添加规则</button></div>
 <div id="quickRulesStatus" style="font-size:10px;color:var(--light);margin-bottom:12px"></div>
 <div style="font-size:11px;color:var(--gray);line-height:1.7;margin-bottom:12px">列表顺序用于后台管理展示；App 默认使用本地规则，用户可手动选择任意一条云端规则。UA 与网页显示方式由 App 本地独立切换。</div>
 <div id="quickRulesList"></div>
@@ -268,7 +268,7 @@ function editQuickRule(index){
       if(!name||!script){showToast('请完整填写规则名称和 JavaScript',false);return}
       var value={name:name,script:script};
       if(index>=0)_quickRules[index]=value;else _quickRules.push(value);
-      closeModal();renderQuickRules();showToast(index>=0?'规则已更新':'规则已添加',true);
+      persistQuickRules(index>=0?'规则已更新':'规则已添加',function(){closeModal();renderQuickRules()});
     })
   ]);
   modal.box.classList.add('quick-rule-modal');
@@ -276,11 +276,13 @@ function editQuickRule(index){
 function moveQuickRule(index,delta){
   var target=index+delta;if(target<0||target>=_quickRules.length)return;
   var tmp=_quickRules[index];_quickRules[index]=_quickRules[target];_quickRules[target]=tmp;renderQuickRules();
+  persistQuickRules('规则顺序已更新');
 }
 function removeQuickRule(index){
   var rule=_quickRules[index];if(!rule)return;
-  showConfirm('删除解析规则','确定删除“'+escHtml(rule.name)+'”吗？此操作将在发布后对 App 生效。',function(){
-    _quickRules.splice(index,1);renderQuickRules();showToast('规则已删除，请发布后生效',true);
+  if(_quickRules.length===1){showToast('至少需要保留一条规则',false);return}
+  showConfirm('删除解析规则','确定删除“'+escHtml(rule.name)+'”吗？',function(){
+    _quickRules.splice(index,1);renderQuickRules();persistQuickRules('规则已删除');
   });
 }
 function loadQuickRules(){
@@ -289,18 +291,19 @@ function loadQuickRules(){
     var rules=Array.isArray(b.rules)?b.rules:[];
     _quickRules=rules.map(function(rule){return{name:rule.name||'',script:rule.script||''}});
     renderQuickRules();
-    document.getElementById('quickRulesStatus').textContent=d.updated_at?'上次发布：'+d.updated_at:'尚未发布';
+    document.getElementById('quickRulesStatus').textContent=d.updated_at?'上次更新：'+d.updated_at:'暂无规则';
   }).catch(function(){});
 }
-function saveQuickRules(){
+function persistQuickRules(successMessage,onSuccess){
   if(_quickRules.length===0){showToast('至少需要一条规则',false);return}
   apiFetch('/api/admin/quick-add/rules',{
     method:'PUT',
     body:JSON.stringify({schema_version:5,rules:_quickRules})
   }).then(function(d){
-    document.getElementById('quickRulesStatus').textContent='已发布：'+(d.updated_at||'');
-    showToast('解析规则已发布',true);
-  }).catch(function(){});
+    document.getElementById('quickRulesStatus').textContent='上次更新：'+(d.updated_at||'');
+    if(onSuccess)onSuccess();
+    showToast(successMessage||'规则已保存',true);
+  }).catch(function(){loadQuickRules()});
 }
 
 // ---- 带图导出任务 ----
@@ -685,7 +688,7 @@ showHome();
 setInterval(updateHomeClock,1000);
 
 window.showHome=showHome;window.showChangelog=showChangelog;
-window.showQuickRules=showQuickRules;window.saveQuickRules=saveQuickRules;window.addQuickRule=addQuickRule;
+window.showQuickRules=showQuickRules;window.addQuickRule=addQuickRule;
 window.editQuickRule=editQuickRule;window.moveQuickRule=moveQuickRule;window.removeQuickRule=removeQuickRule;
 window.showExports=showExports;window.loadExports=loadExports;window.showExportError=showExportError;
 window.changePassword=changePassword;window.logout=logout;window.closeModal=closeModal;

@@ -38,6 +38,9 @@ class ProgressConfig<T> {
   /// 完成日期名称，如「观看日期」
   final String dateLabel;
 
+  /// 完成后是否允许不填写日期（目前仅影视分集支持）
+  final bool dateOptional;
+
   final Future<List<T>> Function(AppProvider p, String parentId) load;
   final Future<void> Function(AppProvider p, T item) add;
   final Future<void> Function(AppProvider p, List<T> items) addBatch;
@@ -96,6 +99,7 @@ class ProgressConfig<T> {
     required this.itemNoun,
     required this.doneLabel,
     required this.dateLabel,
+    this.dateOptional = false,
     required this.load,
     required this.add,
     required this.addBatch,
@@ -129,6 +133,7 @@ class ProgressConfig<T> {
     itemNoun: '第{n}集',
     doneLabel: '已观看',
     dateLabel: '观看日期',
+    dateOptional: true,
     durationLabel: '本集时长',
     load: (p, id) => p.getMovieEpisodes(id),
     add: (p, e) => p.addMovieEpisode(e),
@@ -628,7 +633,9 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     final updated = _cfg.edit(
       item,
       done: nowDone,
-      date: nowDone ? (_cfg.dateOf(item) ?? DateTime.now()) : _cfg.dateOf(item),
+      date: nowDone
+          ? (_cfg.dateOf(item) ?? (_cfg.dateOptional ? null : DateTime.now()))
+          : _cfg.dateOf(item),
       updatedAt: DateTime.now(),
     );
     await _cfg.update(context.read<AppProvider>(), updated);
@@ -734,7 +741,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
         _cfg.edit(
           item,
           done: true,
-          date: _cfg.dateOf(item) ?? now,
+          date: _cfg.dateOf(item) ?? (_cfg.dateOptional ? null : now),
           updatedAt: now,
         ),
       );
@@ -1295,7 +1302,9 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
             seq: _seq,
             title: _titleController.text.trim(),
             done: _done,
-            date: _done ? (_date ?? DateTime.now()) : null,
+            date: _done
+                ? (_date ?? (_cfg.dateOptional ? null : DateTime.now()))
+                : null,
             rating: _rating,
             review: _reviewController.text.trim(),
             images: images,
@@ -1312,7 +1321,9 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
             seq: _seq,
             title: _titleController.text.trim(),
             done: _done,
-            date: _done ? (_date ?? DateTime.now()) : null,
+            date: _done
+                ? (_date ?? (_cfg.dateOptional ? null : DateTime.now()))
+                : null,
             rating: _rating,
             review: _reviewController.text.trim(),
             images: _images,
@@ -1446,6 +1457,7 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
     required VoidCallback onTap,
     required ColorScheme colors,
     bool muted = false,
+    VoidCallback? onClear,
   }) {
     return InkWell(
       onTap: onTap,
@@ -1472,9 +1484,22 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
                           ? colors.onSurface.withValues(alpha: 0.32)
                           : colors.onSurface)),
             ),
-            const SizedBox(width: 3),
-            Icon(Icons.chevron_right,
-                size: 18, color: colors.onSurface.withValues(alpha: 0.25)),
+            if (onClear != null)
+              IconButton(
+                onPressed: onClear,
+                tooltip: '清空日期'.tr,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 17,
+                  color: colors.onSurface.withValues(alpha: 0.45),
+                ),
+              )
+            else ...[
+              const SizedBox(width: 3),
+              Icon(Icons.chevron_right,
+                  size: 18, color: colors.onSurface.withValues(alpha: 0.25)),
+            ],
           ],
         ),
       ),
@@ -1505,7 +1530,9 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
                 value: _done,
                 onChanged: (v) => setState(() {
                   _done = v;
-                  if (v && _date == null) _date = DateTime.now();
+                  if (v && _date == null && !_cfg.dateOptional) {
+                    _date = DateTime.now();
+                  }
                 }),
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
@@ -1517,9 +1544,12 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
         _divider(colors),
         _buildRow(
           icon: Icons.event_outlined,
-          label: _cfg.dateLabel.tr,
+          label: (_cfg.dateOptional ? '观看日期（选填）' : _cfg.dateLabel).tr,
           value: _date == null ? '未选择'.tr : _fmtDate(_date!),
           muted: _date == null,
+          onClear: _cfg.dateOptional && _date != null
+              ? () => setState(() => _date = null)
+              : null,
           onTap: () async {
             final picked = await showDatePickerSheet(
               context: context,

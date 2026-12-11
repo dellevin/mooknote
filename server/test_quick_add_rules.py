@@ -268,7 +268,9 @@ class QuickAddRulesApiTest(unittest.TestCase):
 
     def test_dashboard_exports_quick_rule_handlers(self):
         self.assertIn("window.showQuickRules=showQuickRules", DASHBOARD_HTML)
-        self.assertIn("window.saveQuickRules=saveQuickRules", DASHBOARD_HTML)
+        self.assertNotIn("发布规则", DASHBOARD_HTML)
+        self.assertNotIn("window.saveQuickRules", DASHBOARD_HTML)
+        self.assertIn("persistQuickRules", DASHBOARD_HTML)
         self.assertIn("window.addQuickRule=addQuickRule", DASHBOARD_HTML)
         self.assertIn("window.editQuickRule=editQuickRule", DASHBOARD_HTML)
         self.assertIn('id="quickRulesList"', DASHBOARD_HTML)

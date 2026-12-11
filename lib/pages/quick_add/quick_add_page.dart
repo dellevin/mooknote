@@ -267,7 +267,9 @@ class _QuickAddPageState extends State<QuickAddPage> {
   }
 
   String _detectSource(String url) {
-    if (url.contains('fanqienovel.com')) return 'fanqie';
+    if (url.contains('fanqienovel.com') || url.contains('changdunovel.com')) {
+      return 'fanqie';
+    }
     if (url.contains('steampowered.com')) return 'steam';
     return 'douban';
   }

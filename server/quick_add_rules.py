@@ -5,7 +5,6 @@ MAX_NAME_LENGTH = 100
 MAX_SCRIPT_LENGTH = 64 * 1024
 MAX_BUNDLE_LENGTH = 256 * 1024
 
-
 def empty_rule_bundle():
     return {"schema_version": 5, "rules": []}
 
