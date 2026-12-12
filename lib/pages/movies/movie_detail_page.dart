@@ -5,6 +5,7 @@ import '../../utils/theme/app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/genre_icon.dart';
 import '../../widgets/markdown_link.dart';
 import '../../widgets/app_back_button.dart';
 import '../../providers/app_provider.dart';
@@ -2719,8 +2720,10 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          _movieGenreIcon(genre),
+                        GenreIcon(
+                          mediaType: DetailPageMediaType.movie,
+                          genre: genre,
+                          fallback: _movieGenreIcon(genre),
                           size: 15,
                           color: colors.onSecondaryContainer,
                         ),

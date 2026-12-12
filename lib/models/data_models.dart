@@ -2656,6 +2656,7 @@ abstract final class DetailPageModuleStyle {
   static const String magazine = 'magazine';
   static const String outline = 'outline';
   static const String card = 'card';
+  static const String cardDouble = 'card_double';
   static const String people = 'people';
   static const String focus = 'focus';
   static const String iconTags = 'icon_tags';
@@ -2716,6 +2717,7 @@ abstract final class DetailPageModuleStyle {
     standard,
     grid,
     card,
+    cardDouble,
   ];
   static const List<String> moviePosterValues = [
     grid,
@@ -2752,6 +2754,7 @@ abstract final class DetailPageModuleStyle {
     ...movieHeaderValues,
     outline,
     card,
+    cardDouble,
     people,
     focus,
     iconTags,

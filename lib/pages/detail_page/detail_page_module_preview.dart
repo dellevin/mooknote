@@ -997,6 +997,48 @@ class DetailPageModulePreview extends StatelessWidget {
       );
     }
 
+    if (style == DetailPageModuleStyle.card ||
+        style == DetailPageModuleStyle.cardDouble) {
+      final columns = style == DetailPageModuleStyle.cardDouble ? 2 : 1;
+      return Row(
+        children: [
+          for (var index = 0; index < columns; index++) ...[
+            Expanded(
+              child: Container(
+                height: 68,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Container(
+                        width: double.infinity,
+                        color: colors.surfaceContainerHighest,
+                        child: Icon(
+                          Icons.image_outlined,
+                          size: 16,
+                          color: foreground.withValues(alpha: 0.25),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: _bar(foreground, 0.48, 5),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (index < columns - 1) const SizedBox(width: 7),
+          ],
+        ],
+      );
+    }
+
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [

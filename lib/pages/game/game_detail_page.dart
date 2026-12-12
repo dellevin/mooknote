@@ -232,6 +232,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
           result.add(KeyedSubtree(
             key: ValueKey('game-credits-${module!.style}'),
             child: CustomDetailModuleContent(
+              mediaType: DetailPageMediaType.game,
               moduleId: id,
               style: module.style,
               metadata: rows,
@@ -245,6 +246,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
           result.add(KeyedSubtree(
             key: ValueKey('game-genres-${module!.style}'),
             child: CustomDetailModuleContent(
+              mediaType: DetailPageMediaType.game,
               moduleId: id,
               style: module.style,
               genres: game.genres,
@@ -257,6 +259,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
         result.add(KeyedSubtree(
           key: ValueKey('game-summary-${module!.style}'),
           child: CustomDetailModuleContent(
+            mediaType: DetailPageMediaType.game,
             moduleId: id,
             style: module.style,
             summary: game.summary ?? '',

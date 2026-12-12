@@ -79,6 +79,8 @@ const Map<String, String> enDetailPage = {
   '分集列表': 'Episode List',
   '集数网格': 'Episode Grid',
   '图文卡片': 'Media Cards',
+  '图文卡片（单列）': 'Media Cards (Single Column)',
+  '图文卡片（双列）': 'Media Cards (Two Columns)',
   '三列网格': 'Three-column Grid',
   '四列网格': 'Four-column Grid',
   '横向海报': 'Horizontal Posters',

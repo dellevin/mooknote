@@ -191,6 +191,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
           result.add(KeyedSubtree(
             key: ValueKey('book-credits-${module!.style}'),
             child: CustomDetailModuleContent(
+              mediaType: DetailPageMediaType.book,
               moduleId: id,
               style: module.style,
               metadata: rows,
@@ -204,6 +205,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
           result.add(KeyedSubtree(
             key: ValueKey('book-genres-${module!.style}'),
             child: CustomDetailModuleContent(
+              mediaType: DetailPageMediaType.book,
               moduleId: id,
               style: module.style,
               genres: book.genres,
@@ -216,6 +218,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
         result.add(KeyedSubtree(
           key: ValueKey('book-summary-${module!.style}'),
           child: CustomDetailModuleContent(
+            mediaType: DetailPageMediaType.book,
             moduleId: id,
             style: module.style,
             summary: book.summary ?? '',

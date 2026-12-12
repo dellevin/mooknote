@@ -39,7 +39,7 @@ abstract final class DetailPageLabels {
           _ => '影评',
         },
       'progress' => switch (mediaType) {
-          DetailPageMediaType.book => '阅读进度',
+          DetailPageMediaType.book => '章节记录',
           DetailPageMediaType.game => '关卡记录',
           _ => '分集记录',
         },
@@ -139,7 +139,8 @@ abstract final class DetailPageLabels {
   static String movieProgressStyle(String style) {
     return switch (style) {
       DetailPageModuleStyle.grid => '集数网格',
-      DetailPageModuleStyle.card => '图文卡片',
+      DetailPageModuleStyle.card => '图文卡片（单列）',
+      DetailPageModuleStyle.cardDouble => '图文卡片（双列）',
       _ => '分集列表',
     };
   }

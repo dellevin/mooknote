@@ -170,18 +170,20 @@ class _MediaExtraTabContentState extends State<MediaExtraTabContent> {
         ],
       );
     }
-    if (widget.style == DetailPageModuleStyle.card) {
-      return SizedBox(
-        height: 116,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: _items.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 10),
-          itemBuilder: (_, index) => SizedBox(
-            width: 170,
-            child: _progressTile(colors, index),
-          ),
+    if (widget.style == DetailPageModuleStyle.card ||
+        widget.style == DetailPageModuleStyle.cardDouble) {
+      final columns = widget.style == DetailPageModuleStyle.cardDouble ? 2 : 1;
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: _items.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          mainAxisExtent: 116,
         ),
+        itemBuilder: (_, index) => _progressTile(colors, index),
       );
     }
     return Column(

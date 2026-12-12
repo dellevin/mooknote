@@ -180,80 +180,81 @@ class _MovieExtraTabContentState extends State<MovieExtraTabContent> {
       );
     }
 
-    if (widget.style == DetailPageModuleStyle.card) {
-      return SizedBox(
-        height: 154,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: _episodes.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 10),
-          itemBuilder: (context, index) {
-            final episode = _episodes[index];
-            final image = episode.images.firstOrNull;
-            return SizedBox(
-              width: 196,
-              child: InkWell(
-                key: ValueKey('movie-episode-${episode.id}'),
-                onTap: _openAll,
+    if (widget.style == DetailPageModuleStyle.card ||
+        widget.style == DetailPageModuleStyle.cardDouble) {
+      final columns = widget.style == DetailPageModuleStyle.cardDouble ? 2 : 1;
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: _episodes.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          mainAxisExtent: 154,
+        ),
+        itemBuilder: (context, index) {
+          final episode = _episodes[index];
+          final image = episode.images.firstOrNull;
+          return InkWell(
+            key: ValueKey('movie-episode-${episode.id}'),
+            onTap: _openAll,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: colors.outlineVariant.withValues(alpha: 0.55),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        height: 88,
-                        width: double.infinity,
-                        child: image != null && image.isNotEmpty
-                            ? FadeInLocalImage(path: image, fit: BoxFit.cover)
-                            : Container(
-                                color: colors.surfaceContainerHigh,
-                                child: Icon(
-                                  Icons.play_circle_outline,
-                                  color:
-                                      colors.onSurface.withValues(alpha: 0.3),
-                                ),
-                              ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _episodeTitle(episode),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              episode.watched ? '已观看'.tr : '未观看'.tr,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: colors.onSurface.withValues(alpha: 0.45),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
                 ),
               ),
-            );
-          },
-        ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: 88,
+                    width: double.infinity,
+                    child: image != null && image.isNotEmpty
+                        ? FadeInLocalImage(path: image, fit: BoxFit.cover)
+                        : Container(
+                            color: colors.surfaceContainerHigh,
+                            child: Icon(
+                              Icons.play_circle_outline,
+                              color: colors.onSurface.withValues(alpha: 0.3),
+                            ),
+                          ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _episodeTitle(episode),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          episode.watched ? '已观看'.tr : '未观看'.tr,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.onSurface.withValues(alpha: 0.45),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       );
     }
 

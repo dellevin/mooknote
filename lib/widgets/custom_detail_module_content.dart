@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/data_models.dart';
+import 'genre_icon.dart';
 import 'markdown_link.dart';
 
 /// 书籍与游戏自定义详情页共用的元数据、标签和简介样式。
 class CustomDetailModuleContent extends StatefulWidget {
+  final String mediaType;
   final String moduleId;
   final String style;
   final List<({String label, String value})> metadata;
@@ -14,6 +16,7 @@ class CustomDetailModuleContent extends StatefulWidget {
 
   const CustomDetailModuleContent({
     super.key,
+    required this.mediaType,
     required this.moduleId,
     required this.style,
     this.metadata = const [],
@@ -221,7 +224,12 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
           for (var index = 0; index < widget.genres.length; index++)
             widget.style == DetailPageModuleStyle.iconTags
                 ? Chip(
-                    avatar: const Icon(Icons.local_offer_outlined, size: 14),
+                    avatar: GenreIcon(
+                      mediaType: widget.mediaType,
+                      genre: widget.genres[index],
+                      fallback: Icons.local_offer_outlined,
+                      size: 14,
+                    ),
                     label: Text(widget.genres[index]),
                     visualDensity: VisualDensity.compact,
                   )
