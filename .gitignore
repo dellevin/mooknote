@@ -63,3 +63,5 @@ coverage/
 *.tmp
 *.temp
 
+# Server is maintained locally and must not be added to app branches
+/server/
