@@ -1635,6 +1635,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             'progress' => ProgressEntryCard(
                 parentId: movie.id,
                 parentTitle: movie.title,
+                coverPath: movie.posterPath,
                 config: ProgressConfig.movie,
                 icon: Icons.video_library_outlined,
                 frosted: frosted,

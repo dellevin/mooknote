@@ -24,6 +24,16 @@ const Map<String, String> enProgress = {
   '阅读日期': 'Read Date',
   '通关日期': 'Clear Date',
   '暂无记录': 'No records',
+  '章': 'Ch.',
+  '关': 'Lv.',
+  '通关进度': 'Clear Progress',
+  '未观看': 'Not watched',
+  '未阅读': 'Not read',
+  '未通关': 'Not cleared',
+  '还没有{type}': 'No {type} yet',
+  '可以逐条添加，也可以批量生成':
+      'Add records one by one or generate them in a batch.',
+  '添加第一条': 'Add First',
 
   // 编辑页
   '名称（选填）': 'Title (optional)',

@@ -44,6 +44,12 @@ class _MediaExtraTabContentState extends State<MediaExtraTabContent> {
         _ => '',
       };
 
+  String? get _coverPath => switch (widget.media) {
+        Book book => book.coverPath,
+        Game game => game.coverPath,
+        _ => null,
+      };
+
   @override
   void initState() {
     super.initState();
@@ -88,6 +94,7 @@ class _MediaExtraTabContentState extends State<MediaExtraTabContent> {
             builder: (_) => ProgressListPage<BookChapter>(
               parentId: _id,
               parentTitle: _title,
+              coverPath: _coverPath,
               config: ProgressConfig.book,
             ),
           ),
@@ -99,6 +106,7 @@ class _MediaExtraTabContentState extends State<MediaExtraTabContent> {
             builder: (_) => ProgressListPage<GameLevel>(
               parentId: _id,
               parentTitle: _title,
+              coverPath: _coverPath,
               config: ProgressConfig.game,
             ),
           ),

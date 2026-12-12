@@ -6,6 +6,7 @@ import '../../providers/app_provider.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/fade_in_local_image.dart';
+import 'character_detail_page.dart';
 import 'character_form_page.dart';
 import '../../widgets/app_overlay.dart';
 
@@ -52,6 +53,20 @@ class _MovieCharactersPageState extends State<MovieCharactersPage> {
     if (result == true) _loadCharacters();
   }
 
+  Future<void> _openDetails(MovieCharacter c) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CharacterDetailPage(
+          entityType: 'movie',
+          entityId: widget.movie.id,
+          character: c,
+        ),
+      ),
+    );
+    if (mounted) _loadCharacters();
+  }
+
   Future<void> _delete(MovieCharacter c) async {
     await context.read<AppProvider>().deleteMovieCharacter(c.id);
     _loadCharacters();
@@ -65,7 +80,7 @@ class _MovieCharactersPageState extends State<MovieCharactersPage> {
       isLoading: _isLoading,
       characters: _characters,
       onAdd: () => _openForm(),
-      onTap: (c) => _openForm(c),
+      onTap: (c) => _openDetails(c),
       onDelete: (c) => _delete(c),
     );
   }
@@ -114,6 +129,20 @@ class _BookCharactersPageState extends State<BookCharactersPage> {
     if (result == true) _loadCharacters();
   }
 
+  Future<void> _openDetails(BookCharacter c) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CharacterDetailPage(
+          entityType: 'book',
+          entityId: widget.book.id,
+          character: c,
+        ),
+      ),
+    );
+    if (mounted) _loadCharacters();
+  }
+
   Future<void> _delete(BookCharacter c) async {
     await context.read<AppProvider>().deleteBookCharacter(c.id);
     _loadCharacters();
@@ -127,7 +156,7 @@ class _BookCharactersPageState extends State<BookCharactersPage> {
       isLoading: _isLoading,
       characters: _characters,
       onAdd: () => _openForm(),
-      onTap: (c) => _openForm(c),
+      onTap: (c) => _openDetails(c),
       onDelete: (c) => _delete(c),
     );
   }
@@ -176,6 +205,20 @@ class _GameCharactersPageState extends State<GameCharactersPage> {
     if (result == true) _loadCharacters();
   }
 
+  Future<void> _openDetails(GameCharacter c) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CharacterDetailPage(
+          entityType: 'game',
+          entityId: widget.game.id,
+          character: c,
+        ),
+      ),
+    );
+    if (mounted) _loadCharacters();
+  }
+
   Future<void> _delete(GameCharacter c) async {
     await context.read<AppProvider>().deleteGameCharacter(c.id);
     _loadCharacters();
@@ -189,7 +232,7 @@ class _GameCharactersPageState extends State<GameCharactersPage> {
       isLoading: _isLoading,
       characters: _characters,
       onAdd: () => _openForm(),
-      onTap: (c) => _openForm(c),
+      onTap: (c) => _openDetails(c),
       onDelete: (c) => _delete(c),
     );
   }

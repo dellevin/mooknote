@@ -18,6 +18,7 @@ import '../../widgets/edit_sheets.dart';
 import '../../widgets/duration_picker.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/image_grid_editor.dart';
+import '../../widgets/shimmer_skeleton.dart';
 import '../../data/gallery/image_asset_dao.dart';
 import '../../l10n/app_strings.dart';
 
@@ -363,6 +364,7 @@ String _fmtDuration(int minutes) {
 class ProgressEntryCard<T> extends StatefulWidget {
   final String parentId;
   final String parentTitle;
+  final String? coverPath;
   final ProgressConfig<T> config;
   final IconData icon;
 
@@ -376,6 +378,7 @@ class ProgressEntryCard<T> extends StatefulWidget {
     super.key,
     required this.parentId,
     required this.parentTitle,
+    this.coverPath,
     required this.config,
     this.icon = Icons.play_circle_outline,
     this.frosted = false,
@@ -406,6 +409,7 @@ class _ProgressEntryCardState<T> extends State<ProgressEntryCard<T>> {
         page: ProgressListPage<T>(
           parentId: widget.parentId,
           parentTitle: widget.parentTitle,
+          coverPath: widget.coverPath,
           config: widget.config,
         ),
       ),
@@ -584,12 +588,14 @@ class _ProgressEntryCardState<T> extends State<ProgressEntryCard<T>> {
 class ProgressListPage<T> extends StatefulWidget {
   final String parentId;
   final String parentTitle;
+  final String? coverPath;
   final ProgressConfig<T> config;
 
   const ProgressListPage({
     super.key,
     required this.parentId,
     required this.parentTitle,
+    this.coverPath,
     required this.config,
   });
 
@@ -621,12 +627,6 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
   }
 
   int get _doneCount => _items.where(_cfg.doneOf).length;
-
-  double? get _avgRating {
-    final rated = _items.map(_cfg.ratingOf).whereType<double>().toList();
-    if (rated.isEmpty) return null;
-    return rated.reduce((a, b) => a + b) / rated.length;
-  }
 
   Future<void> _toggleDone(T item) async {
     final nowDone = !_cfg.doneOf(item);
@@ -803,6 +803,18 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     );
   }
 
+  bool get _isMovie => identical(_cfg, ProgressConfig.movie);
+  bool get _isBook => identical(_cfg, ProgressConfig.book);
+
+  String get _unitLabel => _isMovie ? '集' : (_isBook ? '章' : '关');
+  String get _progressLabel =>
+      _isMovie ? '观看进度' : (_isBook ? '阅读进度' : '通关进度');
+  String get _pendingLabel =>
+      _isMovie ? '未观看' : (_isBook ? '未阅读' : '未通关');
+  IconData get _emptyIcon => _isMovie
+      ? Icons.video_library_outlined
+      : (_isBook ? Icons.menu_book_outlined : Icons.flag_outlined);
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -812,6 +824,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
         if (!didPop) _exitSelect();
       },
       child: Scaffold(
+        backgroundColor: colors.surface,
         appBar: _selecting
             ? AppBar(
                 leading: IconButton(
@@ -833,7 +846,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
                       }
                     }),
                   ),
-                  if (identical(_cfg, ProgressConfig.movie))
+                  if (_isMovie)
                     IconButton(
                       tooltip: '标记已看'.tr,
                       icon: const Icon(Icons.done_all),
@@ -852,7 +865,24 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
               )
             : AppBar(
                 leading: const AppBackButton(),
-                title: Text(_cfg.listTitle.tr),
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_cfg.listTitle.tr),
+                    const SizedBox(height: 1),
+                    Text(
+                      widget.parentTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w400,
+                        color: colors.onSurface.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ],
+                ),
                 actions: [
                   IconButton(
                     tooltip: '批量生成'.tr,
@@ -870,83 +900,118 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
                 child: const Icon(Icons.add),
               ),
         body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
-                children: [
-                  _buildHeader(colors),
-                  Expanded(
-                    child: _items.isEmpty
-                        ? _buildEmpty(colors)
-                        : ListView.separated(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            itemCount: _items.length,
-                            separatorBuilder: (_, __) => Divider(
-                              height: 0.5,
-                              indent: 64,
-                              color:
-                                  colors.outlineVariant.withValues(alpha: 0.4),
-                            ),
-                            itemBuilder: (context, i) =>
-                                _buildTile(_items[i], colors),
-                          ),
+            ? _buildLoading(colors)
+            : _items.isEmpty
+                ? _buildEmpty(colors)
+                : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 96),
+                    itemCount: _items.length + 1,
+                    itemBuilder: (context, i) {
+                      if (i == 0) return _buildHeader(colors);
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: _buildTile(_items[i - 1], colors),
+                      );
+                    },
                   ),
-                ],
-              ),
       ),
     );
   }
 
   Widget _buildHeader(ColorScheme colors) {
     final total = _items.length;
-    final ratio = total == 0 ? 0.0 : _doneCount / total;
-    final avg = _avgRating;
+    final ratio = _doneCount / total;
+    final percent = (ratio * 100).round();
+    final hasCover = widget.coverPath != null && widget.coverPath!.isNotEmpty;
+    final foreground = hasCover ? Colors.white : colors.onSurface;
+
     return Container(
-      margin: const EdgeInsets.all(12),
-      padding: const EdgeInsets.all(14),
+      height: 96,
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: hasCover
+              ? Colors.white.withValues(alpha: 0.16)
+              : colors.outlineVariant.withValues(alpha: 0.45),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          Row(
-            children: [
-              Text(
-                widget.parentTitle,
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurface),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const Spacer(),
-              Text(
-                '$_doneCount / $total',
-                style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: colors.primary),
-              ),
-              if (avg != null) ...[
-                const SizedBox(width: 10),
-                const Icon(Icons.star, size: 15, color: Color(0xFFFFB800)),
-                Text(avg.toStringAsFixed(1),
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: colors.onSurface.withValues(alpha: 0.7))),
-              ],
-            ],
+          if (hasCover)
+            FadeInLocalImage(path: widget.coverPath, fit: BoxFit.cover)
+          else
+            ColoredBox(color: colors.surfaceContainerLow),
+          BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: ColoredBox(
+              color: hasCover
+                  ? Colors.black.withValues(alpha: 0.28)
+                  : colors.surface.withValues(alpha: 0.18),
+            ),
           ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: ratio,
-              minHeight: 6,
-              backgroundColor: colors.outlineVariant.withValues(alpha: 0.4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _progressLabel.tr,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: foreground,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '$_doneCount / $total',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: foreground,
+                      ),
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 6,
+                          backgroundColor: hasCover
+                              ? Colors.white.withValues(alpha: 0.24)
+                              : colors.outlineVariant.withValues(alpha: 0.45),
+                          valueColor: AlwaysStoppedAnimation(
+                            hasCover ? Colors.white : colors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 38,
+                      child: Text(
+                        '$percent%',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: foreground.withValues(alpha: 0.78),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -954,24 +1019,109 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     );
   }
 
+  Widget _buildLoading(ColorScheme colors) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      children: [
+        Container(
+          height: 96,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  ShimmerSkeleton(width: 88, height: 16),
+                  ShimmerSkeleton(width: 52, height: 22),
+                ],
+              ),
+              SizedBox(height: 18),
+              ShimmerSkeleton(
+                  width: double.infinity, height: 6, borderRadius: 3),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        ...List.generate(
+          5,
+          (_) => const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: ShimmerSkeleton(
+              width: double.infinity,
+              height: 88,
+              borderRadius: 14,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildEmpty(ColorScheme colors) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.inbox_outlined,
-              size: 56, color: colors.onSurface.withValues(alpha: 0.2)),
-          const SizedBox(height: 12),
-          Text('暂无记录，点击右下角添加'.tr,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(28, 32, 28, 120),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                _emptyIcon,
+                size: 38,
+                color: colors.onSurface.withValues(alpha: 0.3),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              '还没有{type}'.trf({'type': _cfg.listTitle.tr}),
+              textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 14,
-                  color: colors.onSurface.withValues(alpha: 0.4))),
-          const SizedBox(height: 6),
-          Text('或点击右上角「批量生成」'.tr,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '可以逐条添加，也可以批量生成'.tr,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 12,
-                  color: colors.onSurface.withValues(alpha: 0.3))),
-        ],
+                fontSize: 13,
+                height: 1.5,
+                color: colors.onSurface.withValues(alpha: 0.5),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                FilledButton.icon(
+                  onPressed: () => _openEdit(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text('添加第一条'.tr),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _batchGenerate,
+                  icon: const Icon(Icons.playlist_add_outlined, size: 18),
+                  label: Text('批量生成'.tr),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -987,153 +1137,276 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     final duration = _cfg.durationOf?.call(item) ?? 0;
     final selected = _selectedIds.contains(_cfg.idOf(item));
 
-    return InkWell(
-      onTap: () => _selecting ? _toggleSelect(item) : _openEdit(existing: item),
-      onLongPress: () => _selecting ? _toggleSelect(item) : _enterSelect(item),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 44,
-              child: _selecting
-                  ? Icon(
-                      selected
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      color: selected ? colors.primary : colors.outline,
-                      size: 26,
-                    )
-                  : IconButton(
-                      padding: EdgeInsets.zero,
-                      onPressed: () => _toggleDone(item),
-                      icon: Icon(
-                        done
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
-                        color: done ? colors.primary : colors.outline,
-                        size: 26,
-                      ),
-                    ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: selected
+            ? colors.primaryContainer.withValues(alpha: 0.42)
+            : colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: selected
+              ? colors.primary.withValues(alpha: 0.55)
+              : colors.outlineVariant.withValues(alpha: 0.42),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () =>
+              _selecting ? _toggleSelect(item) : _openEdit(existing: item),
+          onLongPress: () =>
+              _selecting ? _toggleSelect(item) : _enterSelect(item),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _buildSequenceBadge(seq, done, selected, images, colors),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(_cfg.itemName(seq),
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: done
-                                  ? colors.onSurface
-                                  : colors.onSurface.withValues(alpha: 0.55))),
-                      if (title.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(title,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title.isEmpty ? _cfg.itemName(seq) : title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                  fontSize: 14,
-                                  color: colors.onSurface
-                                      .withValues(alpha: done ? 0.9 : 0.5))),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (date != null ||
-                      rating != null ||
-                      duration > 0 ||
-                      review.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        if (date != null)
-                          Text(_fmtDate(date),
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color:
-                                      colors.onSurface.withValues(alpha: 0.4))),
-                        if (date != null && duration > 0)
-                          const SizedBox(width: 8),
-                        if (duration > 0) ...[
-                          Icon(Icons.schedule_outlined,
-                              size: 12,
-                              color: colors.onSurface.withValues(alpha: 0.4)),
-                          const SizedBox(width: 2),
-                          Text(_fmtDuration(duration),
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color:
-                                      colors.onSurface.withValues(alpha: 0.4))),
-                        ],
-                        if ((date != null || duration > 0) && rating != null)
-                          const SizedBox(width: 8),
-                        if (rating != null) ...[
-                          const Icon(Icons.star,
-                              size: 12, color: Color(0xFFFFB800)),
-                          const SizedBox(width: 2),
-                          Text(rating.toStringAsFixed(1),
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color:
-                                      colors.onSurface.withValues(alpha: 0.5))),
-                        ],
-                        if (review.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(review,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 11,
-                                    color: colors.onSurface
-                                        .withValues(alpha: 0.4))),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (images.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      FadeInLocalImage(path: images.first, fit: BoxFit.cover),
-                      if (images.length > 1)
-                        Positioned(
-                          right: 2,
-                          bottom: 2,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 4, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.55),
-                              borderRadius: BorderRadius.circular(6),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface,
+                              ),
                             ),
-                            child: Text('${images.length}',
-                                style: const TextStyle(
-                                    fontSize: 9, color: Colors.white)),
+                          ),
+                          if (!_selecting)
+                            IconButton(
+                              tooltip: done ? _cfg.doneLabel.tr : _pendingLabel.tr,
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints(
+                                minWidth: 40,
+                                minHeight: 40,
+                              ),
+                              padding: EdgeInsets.zero,
+                              onPressed: () => _toggleDone(item),
+                              icon: Icon(
+                                done
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                color: done ? colors.primary : colors.outline,
+                                size: 24,
+                              ),
+                            ),
+                        ],
+                      ),
+                      _buildMetadataRow(
+                        date: date,
+                        duration: duration,
+                        rating: rating,
+                        done: done,
+                        colors: colors,
+                      ),
+                      if (review.isNotEmpty) ...[
+                        const SizedBox(height: 7),
+                        Text(
+                          review,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.35,
+                            color: colors.onSurface.withValues(alpha: 0.52),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
-              ),
-            ],
-          ],
+              ],
+            ),
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSequenceBadge(
+    int seq,
+    bool done,
+    bool selected,
+    List<String> images,
+    ColorScheme colors,
+  ) {
+    final hasImage = images.isNotEmpty;
+    return Container(
+      width: 64,
+      height: 48,
+      decoration: BoxDecoration(
+        color: selected
+            ? colors.primary.withValues(alpha: 0.12)
+            : done
+                ? colors.primaryContainer.withValues(alpha: 0.55)
+                : colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (hasImage)
+            FadeInLocalImage(path: images.first, fit: BoxFit.cover),
+          if (hasImage && _selecting)
+            ColoredBox(color: Colors.black.withValues(alpha: 0.38)),
+          if (_selecting)
+            Icon(
+              selected ? Icons.check_circle : Icons.radio_button_unchecked,
+              color: selected ? colors.primaryContainer : Colors.white,
+              size: 25,
+            )
+          else if (hasImage) ...[
+            Positioned(
+              left: 4,
+              bottom: 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '$seq ${_unitLabel.tr}',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+            if (images.length > 1)
+              Positioned(
+                right: 4,
+                top: 4,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${images.length}',
+                    style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+          ] else
+            Center(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '$seq',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    TextSpan(
+                      text: ' ${_unitLabel.tr}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: colors.onSurface.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
+                style: TextStyle(color: colors.onSurface),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetadataRow({
+    required DateTime? date,
+    required int duration,
+    required double? rating,
+    required bool done,
+    required ColorScheme colors,
+  }) {
+    final items = <Widget>[];
+    if (date != null) {
+      items.add(_buildMetadataItem(
+        Icons.calendar_today_outlined,
+        _fmtDate(date),
+        colors,
+      ));
+    }
+    if (duration > 0) {
+      items.add(_buildMetadataItem(
+        Icons.schedule_outlined,
+        _fmtDuration(duration),
+        colors,
+      ));
+    }
+    if (rating != null) {
+      items.add(_buildMetadataItem(
+        Icons.star_rounded,
+        rating.toStringAsFixed(1),
+        colors,
+        iconColor: const Color(0xFFFFB800),
+      ));
+    }
+    if (items.isEmpty) {
+      items.add(_buildMetadataItem(
+        done ? Icons.check_rounded : Icons.schedule_outlined,
+        done ? _cfg.doneLabel.tr : _pendingLabel.tr,
+        colors,
+      ));
+    }
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      children: items,
+    );
+  }
+
+  Widget _buildMetadataItem(
+    IconData icon,
+    String text,
+    ColorScheme colors, {
+    Color? iconColor,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          icon,
+          size: 13,
+          color: iconColor ?? colors.onSurface.withValues(alpha: 0.4),
+        ),
+        const SizedBox(width: 3),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 11,
+            color: colors.onSurface.withValues(alpha: 0.48),
+          ),
+        ),
+      ],
     );
   }
 }

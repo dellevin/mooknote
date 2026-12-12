@@ -69,6 +69,7 @@ class _MovieExtraTabContentState extends State<MovieExtraTabContent> {
           builder: (_) => ProgressListPage<MovieEpisode>(
             parentId: widget.movie.id,
             parentTitle: widget.movie.title,
+            coverPath: widget.movie.posterPath,
             config: ProgressConfig.movie,
           ),
         ),

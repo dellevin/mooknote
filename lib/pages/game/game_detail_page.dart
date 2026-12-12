@@ -1623,6 +1623,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
             'progress' => ProgressEntryCard(
                 parentId: game.id,
                 parentTitle: game.title,
+                coverPath: game.coverPath,
                 config: ProgressConfig.game,
                 icon: Icons.flag_outlined,
                 frosted: frosted,

@@ -1502,6 +1502,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
             'progress' => ProgressEntryCard(
                 parentId: book.id,
                 parentTitle: book.title,
+                coverPath: book.coverPath,
                 config: ProgressConfig.book,
                 icon: Icons.menu_book_outlined,
                 frosted: frosted,
