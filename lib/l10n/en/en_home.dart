@@ -12,6 +12,22 @@ const Map<String, String> enHome = {
   '随机': 'Random',
   '暂无': 'None',
 
+  // ── 分享二维码扫码导入 ──
+  '扫描分享二维码': 'Scan share QR code',
+  '切换闪光灯': 'Toggle flashlight',
+  '将 MookNote 分享二维码放入框内': 'Place a MookNote share QR code in the frame',
+  '从相册选择二维码': 'Choose QR code from gallery',
+  '正在识别二维码…': 'Scanning QR code…',
+  '图片中未识别到二维码': 'No QR code was found in the image',
+  '无法识别所选图片': 'Could not scan the selected image',
+  '扫描到{name}分享': '{name} share found',
+  '本地已有同名内容，将作为新条目添加。':
+      'An item with the same title already exists. This will be added as a new item.',
+  '添加到{name}': 'Add to {name}',
+  '已添加到{name}': 'Added to {name}',
+  '正在添加分享内容…': 'Adding shared content…',
+  '添加失败：{e}': 'Could not add: {e}',
+
   // ── BUG 反馈 ──
   '作者邮箱': 'Author Email',
   'QQ 群': 'QQ Group',

@@ -178,6 +178,53 @@ const Map<String, String> enMovie = {
 
   // 分享
   '分享海报': 'Share Poster',
+  '选择分享方式': 'Choose Share Method',
+  '图片分享': 'Share Image',
+  '生成并发送当前海报图片': 'Generate and send the current poster image',
+  '链接分享': 'Share Link',
+  '只发送公开网页，不发送海报图片':
+      'Send only the public webpage URL, without the poster image',
+  '首次复制会自动创建分享链接': 'The first copy creates a share link automatically',
+  '复制公开网页链接': 'Copy the public webpage link',
+  '分享链接已复制': 'Share link copied',
+  '扫码打开': 'Scan to open',
+  '分享链接失败：{e}': 'Failed to share the link: {e}',
+  '复制链接失败：{e}': 'Failed to copy the link: {e}',
+  '正在生成链接': 'Creating Link',
+  '分享内容过长，请精简简介后重试':
+      'The share content is too long. Shorten the summary and try again.',
+  '封面读取失败，请更换封面后重试':
+      'Unable to read the cover. Choose another cover and try again.',
+  '封面原图过大，请更换较小的封面': 'The original cover is too large. Choose a smaller cover.',
+  '封面像素过大，请更换较小的封面': 'The cover has too many pixels. Choose a smaller cover.',
+  '封面压缩后仍超过 5 MiB，请更换较小的封面':
+      'The cover is still larger than 5 MiB after compression. Choose a smaller cover.',
+  '封面图片无法解码，请更换 JPG、PNG 或 WebP 封面':
+      'The cover cannot be decoded. Please use a JPG, PNG, or WebP image.',
+  '封面图片超过 5 MiB，请更换较小的封面': 'The cover exceeds 5 MiB. Choose a smaller cover.',
+  '封面下载失败：重定向次数过多': 'Unable to download the cover: too many redirects.',
+  '封面下载失败：地址无效': 'Unable to download the cover: invalid URL.',
+  '封面下载失败（HTTP {code}）': 'Unable to download the cover (HTTP {code}).',
+  '封面地址无效': 'Invalid cover URL.',
+  '当前封面 HTTP 地址不在允许列表中': 'The cover HTTP host is not allowed.',
+  '封面加载失败，请更换封面后重试':
+      'The cover failed to load. Choose another cover and try again.',
+  '封面加载超时，请稍后重试': 'The cover took too long to load. Try again later.',
+  '生成分享链接失败：{e}': 'Failed to create share link: {e}',
+  '分享内容不符合要求，请检查内容信息':
+      'The shared content is invalid. Please check it and try again.',
+  '封面或分享内容过大，请更换较小的封面':
+      'The cover or shared content is too large. Please choose a smaller cover.',
+  '封面格式不受支持，请使用 JPG、PNG 或 WebP 图片':
+      'Unsupported cover format. Please use a JPG, PNG, or WebP image.',
+  '操作过于频繁，请稍后重试': 'Too many requests. Please try again later.',
+  '分享服务繁忙，请稍后重试': 'The sharing service is busy. Please try again later.',
+  '分享存储空间已满，请稍后重试': 'Share storage is full. Please try again later.',
+  '生成分享链接失败，请稍后重试': 'Failed to create the share link. Please try again later.',
+  '分享服务返回了无效数据，请稍后重试':
+      'The sharing service returned invalid data. Please try again later.',
+  '无法连接分享服务，请检查网络后重试':
+      'Unable to reach the sharing service. Check your connection and try again.',
   '分享影视：{title}': 'Share movie: {title}',
   '选择样式': 'Select Style',
   '经典票根': 'Classic Ticket',

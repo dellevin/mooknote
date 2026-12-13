@@ -3,18 +3,22 @@ import '../../utils/markdown_utils.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/data_models.dart';
+import '../../services/movie_share_service.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/app_overlay.dart';
 import 'package:mooknote/l10n/app_strings.dart';
 
 /// 书籍分享海报页面
 class BookSharePage extends StatefulWidget {
   final Book book;
+  final MovieShareService? shareService;
 
-  const BookSharePage({super.key, required this.book});
+  const BookSharePage({super.key, required this.book, this.shareService});
 
   @override
   State<BookSharePage> createState() => _BookSharePageState();
@@ -23,6 +27,25 @@ class BookSharePage extends StatefulWidget {
 class _BookSharePageState extends State<BookSharePage> {
   final GlobalKey _posterKey = GlobalKey();
   bool _isGenerating = false;
+  bool _isCreatingLink = false;
+  String? _shareUrl;
+  late final MovieShareService _shareService;
+  late final bool _ownsShareService;
+
+  bool get _isBusy => _isGenerating || _isCreatingLink;
+
+  @override
+  void initState() {
+    super.initState();
+    _shareService = widget.shareService ?? MovieShareService();
+    _ownsShareService = widget.shareService == null;
+  }
+
+  @override
+  void dispose() {
+    if (_ownsShareService) _shareService.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,22 +69,16 @@ class _BookSharePageState extends State<BookSharePage> {
         ),
         centerTitle: true,
         actions: [
-          TextButton(
-            onPressed: _isGenerating ? null : _generateAndShare,
-            child: _isGenerating
+          IconButton(
+            icon: _isCreatingLink
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : Text(
-                    '分享'.tr,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurface,
-                    ),
-                  ),
+                : Icon(Icons.share_outlined, color: colors.onSurface),
+            tooltip: '分享'.tr,
+            onPressed: _isBusy ? null : _showShareOptions,
           ),
           const SizedBox(width: 8),
         ],
@@ -104,7 +121,8 @@ class _BookSharePageState extends State<BookSharePage> {
           // 封面图片
           if (hasCover)
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(16)),
               child: FadeInLocalImage(
                 path: book.coverPath,
                 width: 320,
@@ -283,6 +301,7 @@ class _BookSharePageState extends State<BookSharePage> {
 
   /// 生成并分享海报
   Future<void> _generateAndShare() async {
+    if (_isBusy) return;
     setState(() => _isGenerating = true);
 
     try {
@@ -303,7 +322,8 @@ class _BookSharePageState extends State<BookSharePage> {
 
       // 保存到临时文件
       final tempDir = await getTemporaryDirectory();
-      final fileName = 'book_poster_${DateTime.now().millisecondsSinceEpoch}.png';
+      final fileName =
+          'book_poster_${DateTime.now().millisecondsSinceEpoch}.png';
       final file = File('${tempDir.path}/$fileName');
       await file.writeAsBytes(bytes);
 
@@ -321,5 +341,105 @@ class _BookSharePageState extends State<BookSharePage> {
         setState(() => _isGenerating = false);
       }
     }
+  }
+
+  Future<String?> _ensureShareUrl() async {
+    if (_shareUrl != null) return _shareUrl;
+    setState(() => _isCreatingLink = true);
+    try {
+      final result = await _shareService.createBookShare(widget.book);
+      if (!mounted) return null;
+      setState(() => _shareUrl = result.url);
+      return result.url;
+    } catch (e) {
+      if (mounted) ToastUtil.show(context, '生成分享链接失败：{e}'.trf({'e': e}));
+      return null;
+    } finally {
+      if (mounted) setState(() => _isCreatingLink = false);
+    }
+  }
+
+  Future<void> _shareLink() async {
+    if (_isBusy) return;
+    final url = await _ensureShareUrl();
+    if (url == null || !mounted) return;
+    final title = '分享书籍：{title}'.trf({'title': widget.book.title});
+    try {
+      await Share.share('$title\n$url', subject: title);
+    } catch (e) {
+      if (mounted) ToastUtil.show(context, '分享链接失败：{e}'.trf({'e': e}));
+    }
+  }
+
+  Future<void> _copyShareLink() async {
+    if (_isBusy) return;
+    final url = await _ensureShareUrl();
+    if (url == null || !mounted) return;
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (mounted) ToastUtil.show(context, '分享链接已复制'.tr);
+    } catch (e) {
+      if (mounted) ToastUtil.show(context, '复制链接失败：{e}'.trf({'e': e}));
+    }
+  }
+
+  void _showShareOptions() {
+    if (_isBusy) return;
+    final colors = Theme.of(context).colorScheme;
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                  color: colors.onSurface.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(2))),
+          const SizedBox(height: 18),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Text('选择分享方式'.tr,
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface))),
+          const SizedBox(height: 10),
+          ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.image_outlined),
+              title: Text('图片分享'.tr),
+              subtitle: Text('生成并发送当前海报图片'.tr),
+              onTap: () {
+                Navigator.pop(ctx);
+                _generateAndShare();
+              }),
+          ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.link),
+              title: Text('链接分享'.tr),
+              subtitle: Text('只发送公开网页，不发送海报图片'.tr),
+              onTap: () {
+                Navigator.pop(ctx);
+                _shareLink();
+              }),
+          ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.copy_outlined),
+              title: Text('复制链接'.tr),
+              subtitle: Text(_shareUrl ?? '首次复制会自动创建分享链接'.tr,
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              onTap: () {
+                Navigator.pop(ctx);
+                _copyShareLink();
+              }),
+        ]),
+      ),
+    );
   }
 }

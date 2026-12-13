@@ -14,3 +14,27 @@ BACKUP_HOURS = tuple(int(h) for h in os.environ.get("BACKUP_HOURS", "6,18").spli
 BACKUP_KEEP_DAYS = int(os.environ.get("BACKUP_KEEP_DAYS", "5"))
 # 增强搜索 Token 校验服务（vipapi）
 VIP_API_BASE = os.environ.get("VIP_API_BASE", "http://vipapi.mooknote.iletter.top")
+# 公开分享链接只使用该固定地址，不信任请求 Host。
+PUBLIC_BASE_URL = os.environ.get(
+    "PUBLIC_BASE_URL", "https://api.mooknote.iletter.top"
+).rstrip("/")
+SHARE_ASSET_DIR = os.path.join(BASE_DIR, "data", "movie_shares")
+# 匿名分享创建限流（单进程内按 request.remote_addr 计数）。
+SHARE_RATE_LIMIT_REQUESTS = int(os.environ.get("SHARE_RATE_LIMIT_REQUESTS", "10"))
+SHARE_RATE_LIMIT_WINDOW_SECONDS = int(
+    os.environ.get("SHARE_RATE_LIMIT_WINDOW_SECONDS", "60")
+)
+SHARE_RATE_LIMIT_MAX_SOURCES = int(
+    os.environ.get("SHARE_RATE_LIMIT_MAX_SOURCES", "10000")
+)
+# 分享存储是永久快照，不自动过期；创建时在数据库写事务内检查以下硬上限。
+SHARE_MAX_RECORDS = int(os.environ.get("SHARE_MAX_RECORDS", "100000"))
+SHARE_MAX_ASSET_BYTES = int(
+    os.environ.get("SHARE_MAX_ASSET_BYTES", str(10 * 1024 * 1024 * 1024))
+)
+# 崩溃遗留文件至少保留一小时，避免误删仍在编码/提交的上传。
+SHARE_ORPHAN_GRACE_SECONDS = int(
+    os.environ.get("SHARE_ORPHAN_GRACE_SECONDS", "3600")
+)
+# 兼容 Excel 导入接口的既有 300 MiB 请求体；分享接口另行限制为约 5.31 MiB。
+MAX_REQUEST_BODY_BYTES = 300 * 1024 * 1024

@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/app_provider.dart';
@@ -17,6 +19,7 @@ import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../models/data_models.dart';
 import '../online_search/search_hub_page.dart';
+import 'share_qr_scanner_page.dart';
 import '../sync/webdav_sync_page.dart';
 import '../sync/lan_sync_page.dart';
 import '../../services/sync/lan_sync_service.dart';
@@ -54,7 +57,9 @@ class _MainContentPageState extends State<MainContentPage> {
     if (provider.mainTabIndex != -1 &&
         target == _mapToEnabledTabIndex(provider.mainTabIndex)) {
       final type = _tabType(originalIndex);
-      if (type != null && _isStatusMode(provider, type) && _statusBarStyle(provider, type) == 4) {
+      if (type != null &&
+          _isStatusMode(provider, type) &&
+          _statusBarStyle(provider, type) == 4) {
         _showStatusPicker(type);
       }
       return;
@@ -71,15 +76,21 @@ class _MainContentPageState extends State<MainContentPage> {
       };
 
   /// 标签文字；「模块内点击」样式下在模块名下方补一行当前状态小字
-  Widget _buildTabLabel(_TabItem tab, bool selected, ColorScheme colors, AppProvider provider) {
+  Widget _buildTabLabel(
+      _TabItem tab, bool selected, ColorScheme colors, AppProvider provider) {
     final titleStyle = TextStyle(
         fontSize: 13,
         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-        color: selected ? colors.onSurface : colors.onSurface.withValues(alpha: 0.35));
-    final title = Text(tab.label.tr, textAlign: TextAlign.center, style: titleStyle);
+        color: selected
+            ? colors.onSurface
+            : colors.onSurface.withValues(alpha: 0.35));
+    final title =
+        Text(tab.label.tr, textAlign: TextAlign.center, style: titleStyle);
 
     final type = _tabType(tab.originalIndex);
-    if (type == null || !_isStatusMode(provider, type) || _statusBarStyle(provider, type) != 4) {
+    if (type == null ||
+        !_isStatusMode(provider, type) ||
+        _statusBarStyle(provider, type) != 4) {
       return title;
     }
 
@@ -99,7 +110,9 @@ class _MainContentPageState extends State<MainContentPage> {
               style: TextStyle(
                   fontSize: 9.5,
                   height: 1,
-                  color: (selected ? colors.onSurface : colors.onSurface.withValues(alpha: 0.35))
+                  color: (selected
+                          ? colors.onSurface
+                          : colors.onSurface.withValues(alpha: 0.35))
                       .withValues(alpha: selected ? 0.55 : 0.3))),
         ),
       ],
@@ -195,7 +208,8 @@ class _MainContentPageState extends State<MainContentPage> {
     // 自定义模块统一排在固定模块之后，索引 100+i，不参与长按排序
     final customs = _customModules;
     for (var i = 0; i < customs.length; i++) {
-      tabs.add(_TabItem(customs[i].name, AppProvider.customModuleTabBase + i, customIcon: customs[i].icon));
+      tabs.add(_TabItem(customs[i].name, AppProvider.customModuleTabBase + i,
+          customIcon: customs[i].icon));
     }
     return tabs;
   }
@@ -292,6 +306,7 @@ class _MainContentPageState extends State<MainContentPage> {
             actionsPadding: const EdgeInsets.only(right: 4),
             actions: [
               _buildCloudSyncButton(context),
+              if (Platform.isAndroid) _buildShareScannerButton(context),
               IconButton(
                 icon: const Icon(Icons.search),
                 onPressed: () => Navigator.push(context,
@@ -316,10 +331,13 @@ class _MainContentPageState extends State<MainContentPage> {
                       categoryOverride: categoryOverride),
           title: isDropdown && _enabledTabs.length > 1
               ? _buildDropdownTitle(context, provider, colors)
-              : (showLeading ? const SizedBox.shrink() : Text(_getAppBarTitle(provider))),
+              : (showLeading
+                  ? const SizedBox.shrink()
+                  : Text(_getAppBarTitle(provider))),
           actionsPadding: const EdgeInsets.only(right: 4),
           actions: [
             _buildCloudSyncButton(context),
+            if (Platform.isAndroid) _buildShareScannerButton(context),
             IconButton(
               icon: const Icon(Icons.search),
               onPressed: () => Navigator.push(context,
@@ -332,15 +350,31 @@ class _MainContentPageState extends State<MainContentPage> {
   }
 
   /// 模块标签模式左上角：竖排月份 + 大号日期 + 红框分类印章，点击展开侧边栏
-  Widget _buildDateStampLeading(BuildContext context, AppProvider provider, ColorScheme colors,
+  Widget _buildDateStampLeading(
+      BuildContext context, AppProvider provider, ColorScheme colors,
       {String? categoryOverride}) {
     final now = DateTime.now();
-    const monthNames = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+    const monthNames = [
+      '一月',
+      '二月',
+      '三月',
+      '四月',
+      '五月',
+      '六月',
+      '七月',
+      '八月',
+      '九月',
+      '十月',
+      '十一月',
+      '十二月'
+    ];
     final tabs = _enabledTabs;
     final safeIndex = tabs.isEmpty
         ? 0
-        : _mapToEnabledTabIndex(provider.mainTabIndex).clamp(0, tabs.length - 1);
-    final category = categoryOverride ?? (tabs.isEmpty ? '主页' : tabs[safeIndex].label);
+        : _mapToEnabledTabIndex(provider.mainTabIndex)
+            .clamp(0, tabs.length - 1);
+    final category =
+        categoryOverride ?? (tabs.isEmpty ? '主页' : tabs[safeIndex].label);
     Widget verticalText(String text, {required TextStyle style}) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -378,7 +412,8 @@ class _MainContentPageState extends State<MainContentPage> {
             ),
             const SizedBox(width: 8),
             // 做旧印章：缺口边框 + 粗重竖排 + 斑驳擦除 + 轻微倾斜
-            _WeatheredStamp(text: category, color: _stampRed, bgColor: colors.surface),
+            _WeatheredStamp(
+                text: category, color: _stampRed, bgColor: colors.surface),
           ],
         ),
       ),
@@ -386,13 +421,16 @@ class _MainContentPageState extends State<MainContentPage> {
   }
 
   /// 模块标签模式左上角（通用样式）：菜单图标 + 当前分类名，点击图标展开侧边栏
-  Widget _buildMenuLeading(BuildContext context, AppProvider provider, ColorScheme colors,
+  Widget _buildMenuLeading(
+      BuildContext context, AppProvider provider, ColorScheme colors,
       {String? categoryOverride}) {
     final tabs = _enabledTabs;
     final safeIndex = tabs.isEmpty
         ? 0
-        : _mapToEnabledTabIndex(provider.mainTabIndex).clamp(0, tabs.length - 1);
-    final category = categoryOverride ?? (tabs.isEmpty ? '主页' : tabs[safeIndex].label);
+        : _mapToEnabledTabIndex(provider.mainTabIndex)
+            .clamp(0, tabs.length - 1);
+    final category =
+        categoryOverride ?? (tabs.isEmpty ? '主页' : tabs[safeIndex].label);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => Scaffold.of(context).openDrawer(),
@@ -411,7 +449,8 @@ class _MainContentPageState extends State<MainContentPage> {
                 child: Text(
                   category.tr,
                   maxLines: 1,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w600),
                 ),
               ),
             ),
@@ -421,9 +460,11 @@ class _MainContentPageState extends State<MainContentPage> {
     );
   }
 
-  Widget _buildDropdownTitle(BuildContext context, AppProvider provider, ColorScheme colors) {
+  Widget _buildDropdownTitle(
+      BuildContext context, AppProvider provider, ColorScheme colors) {
     final tabs = _enabledTabs;
-    final safeIndex = _mapToEnabledTabIndex(provider.mainTabIndex).clamp(0, tabs.length - 1);
+    final safeIndex =
+        _mapToEnabledTabIndex(provider.mainTabIndex).clamp(0, tabs.length - 1);
     final currentLabel = tabs.isEmpty ? '主页' : tabs[safeIndex].label;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -433,26 +474,41 @@ class _MainContentPageState extends State<MainContentPage> {
         children: [
           _tabLeadingIcon(tabs[safeIndex], size: 20, color: colors.primary),
           const SizedBox(width: 6),
-          Text(currentLabel.tr, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          Text(currentLabel.tr,
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(width: 2),
-          Icon(Icons.arrow_drop_down, size: 22, color: colors.onSurface.withValues(alpha: 0.5)),
+          Icon(Icons.arrow_drop_down,
+              size: 22, color: colors.onSurface.withValues(alpha: 0.5)),
         ],
       ),
     );
   }
 
-  void _showModulePicker(BuildContext context, List<_TabItem> tabs, int currentIndex) {
+  void _showModulePicker(
+      BuildContext context, List<_TabItem> tabs, int currentIndex) {
     final colors = Theme.of(context).colorScheme;
     appModalBottomSheet(
       context: context,
       backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 36, height: 4, margin: const EdgeInsets.only(top: 12, bottom: 16),
-              decoration: BoxDecoration(color: colors.onSurface.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2))),
+          Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(top: 12, bottom: 16),
+              decoration: BoxDecoration(
+                  color: colors.onSurface.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(2))),
           for (int i = 0; i < tabs.length; i++) ...[
-            if (i > 0) Divider(height: 0.5, indent: 20, endIndent: 20, color: colors.outlineVariant),
+            if (i > 0)
+              Divider(
+                  height: 0.5,
+                  indent: 20,
+                  endIndent: 20,
+                  color: colors.outlineVariant),
             _modulePickerItem(ctx, tabs[i], i, i == currentIndex, colors),
           ],
           const SizedBox(height: 12),
@@ -461,14 +517,28 @@ class _MainContentPageState extends State<MainContentPage> {
     );
   }
 
-  Widget _modulePickerItem(BuildContext ctx, _TabItem tab, int idx, bool selected, ColorScheme colors) {
+  Widget _modulePickerItem(BuildContext ctx, _TabItem tab, int idx,
+      bool selected, ColorScheme colors) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-      leading: Container(width: 36, height: 36,
-          decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
-          child: _tabLeadingIcon(tab, size: 20, color: selected ? colors.primary : colors.onSurface.withValues(alpha: 0.6))),
-      title: Text(tab.label.tr, style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w600 : FontWeight.w400, color: colors.onSurface)),
-      trailing: selected ? Icon(Icons.check, size: 20, color: colors.primary) : null,
+      leading: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10)),
+          child: _tabLeadingIcon(tab,
+              size: 20,
+              color: selected
+                  ? colors.primary
+                  : colors.onSurface.withValues(alpha: 0.6))),
+      title: Text(tab.label.tr,
+          style: TextStyle(
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: colors.onSurface)),
+      trailing:
+          selected ? Icon(Icons.check, size: 20, color: colors.primary) : null,
       onTap: () {
         Navigator.pop(ctx);
         _switchToTab(tab.originalIndex);
@@ -476,11 +546,14 @@ class _MainContentPageState extends State<MainContentPage> {
     );
   }
 
-
   String _getAppBarTitle(AppProvider provider) {
     switch (provider.mainTabIndex) {
-      case -1: return '主页'.tr;
-      case 0: case 1: case 2: case 3:
+      case -1:
+        return '主页'.tr;
+      case 0:
+      case 1:
+      case 2:
+      case 3:
         // 只剩一个模块时，不显示模块分类名称
         if (_enabledTabs.length <= 1) return 'MookNote';
         return const ['影视', '阅读', '笔记', '游戏'][provider.mainTabIndex].tr;
@@ -497,7 +570,6 @@ class _MainContentPageState extends State<MainContentPage> {
         return 'MookNote';
     }
   }
-
 
   // ─── 海报模块主页 ──────────────────────────────────────
 
@@ -620,7 +692,9 @@ class _MainContentPageState extends State<MainContentPage> {
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(
-                  alpha: Theme.of(context).brightness == Brightness.dark ? 0.24 : 0.12,
+                  alpha: Theme.of(context).brightness == Brightness.dark
+                      ? 0.24
+                      : 0.12,
                 ),
                 blurRadius: 22,
                 offset: const Offset(0, 9),
@@ -796,6 +870,26 @@ class _MainContentPageState extends State<MainContentPage> {
     );
   }
 
+  Widget _buildShareScannerButton(BuildContext context) {
+    return IconButton(
+      icon: SvgPicture.asset(
+        'assets/svg/saoma.svg',
+        width: 23,
+        height: 23,
+        colorFilter: ColorFilter.mode(
+          IconTheme.of(context).color ??
+              Theme.of(context).colorScheme.onSurface,
+          BlendMode.srcIn,
+        ),
+      ),
+      tooltip: '扫描分享二维码'.tr,
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const ShareQrScannerPage()),
+      ),
+    );
+  }
+
   // ─── 云备份 ──────────────────────────────────────────
 
   Widget _buildCloudSyncButton(BuildContext context) {
@@ -813,7 +907,8 @@ class _MainContentPageState extends State<MainContentPage> {
     appModalBottomSheet(
       context: context,
       backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) {
         return _CloudSheetContent(hasConfig: hasConfig);
       },
@@ -827,7 +922,8 @@ class _MainContentPageState extends State<MainContentPage> {
       builder: (context, provider, child) {
         final colors = Theme.of(context).colorScheme;
         final tabs = _enabledTabs;
-        final safeIndex = _mapToEnabledTabIndex(provider.mainTabIndex).clamp(0, tabs.length - 1);
+        final safeIndex = _mapToEnabledTabIndex(provider.mainTabIndex)
+            .clamp(0, tabs.length - 1);
 
         return Container(
           color: colors.surface,
@@ -838,7 +934,9 @@ class _MainContentPageState extends State<MainContentPage> {
             builder: (context, outer) {
               const maxVisibleTabs = 4;
               // 宽度不足 48（热身帧/极窄窗口）时兜底为 0，避免负宽度约束崩溃
-              final tabWidth = outer.maxWidth > 48 ? (outer.maxWidth - 48) / maxVisibleTabs : 0.0;
+              final tabWidth = outer.maxWidth > 48
+                  ? (outer.maxWidth - 48) / maxVisibleTabs
+                  : 0.0;
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Column(
@@ -863,69 +961,221 @@ class _MainContentPageState extends State<MainContentPage> {
                                   ? () {
                                       // 年份网格：排序由分组依据决定，仅提供年份依据切换
                                       if (UserPrefs().movieLayoutStyle == 3) {
-                                        _showSortMenu(context, '年份依据', UserPrefs().movieYearGridBasis, [
-                                          (0, '上映时间', Icons.movie_creation_outlined),
-                                          (1, '观看日期', Icons.visibility_outlined),
-                                        ], (v) { UserPrefs().setMovieYearGridBasis(v); context.read<AppProvider>().loadMovies(); });
+                                        _showSortMenu(context, '年份依据',
+                                            UserPrefs().movieYearGridBasis, [
+                                          (
+                                            0,
+                                            '上映时间',
+                                            Icons.movie_creation_outlined
+                                          ),
+                                          (
+                                            1,
+                                            '观看日期',
+                                            Icons.visibility_outlined
+                                          ),
+                                        ], (v) {
+                                          UserPrefs().setMovieYearGridBasis(v);
+                                          context
+                                              .read<AppProvider>()
+                                              .loadMovies();
+                                        });
                                         return;
                                       }
-                                      final isWallMode = UserPrefs().movieWallMode;
-                                      _showSortMenu(context, isWallMode ? '影视墙排序' : '影视排序', UserPrefs().effectiveMovieSortMode, [
+                                      final isWallMode =
+                                          UserPrefs().movieWallMode;
+                                      _showSortMenu(
+                                          context,
+                                          isWallMode ? '影视墙排序' : '影视排序',
+                                          UserPrefs().effectiveMovieSortMode, [
                                         (0, '按更新时间排序', Icons.update),
-                                        (1, '按创建时间排序', Icons.calendar_today_outlined),
+                                        (
+                                          1,
+                                          '按创建时间排序',
+                                          Icons.calendar_today_outlined
+                                        ),
                                         (2, '按影视评分排序', Icons.star_outline),
-                                        (3, '按观看日期排序', Icons.visibility_outlined),
-                                        (4, '按上映时间排序', Icons.movie_creation_outlined),
-                                      ], (v) { UserPrefs().setMovieSortMode(v); context.read<AppProvider>().loadMovies(); });
+                                        (
+                                          3,
+                                          '按观看日期排序',
+                                          Icons.visibility_outlined
+                                        ),
+                                        (
+                                          4,
+                                          '按上映时间排序',
+                                          Icons.movie_creation_outlined
+                                        ),
+                                      ], (v) {
+                                        UserPrefs().setMovieSortMode(v);
+                                        context
+                                            .read<AppProvider>()
+                                            .loadMovies();
+                                      });
                                     }
                                   : tab.label == '阅读'
                                       ? () {
-                                          if (UserPrefs().bookLayoutStyle == 2) {
-                                            _showSortMenu(context, '年份依据', UserPrefs().bookYearGridBasis, [
-                                              (0, '出版时间', Icons.auto_stories_outlined),
-                                              (1, '开始阅读', Icons.auto_stories_outlined),
-                                              (2, '读完时间', Icons.done_all_outlined),
-                                            ], (v) { UserPrefs().setBookYearGridBasis(v); context.read<AppProvider>().loadBooks(); });
+                                          if (UserPrefs().bookLayoutStyle ==
+                                              2) {
+                                            _showSortMenu(context, '年份依据',
+                                                UserPrefs().bookYearGridBasis, [
+                                              (
+                                                0,
+                                                '出版时间',
+                                                Icons.auto_stories_outlined
+                                              ),
+                                              (
+                                                1,
+                                                '开始阅读',
+                                                Icons.auto_stories_outlined
+                                              ),
+                                              (
+                                                2,
+                                                '读完时间',
+                                                Icons.done_all_outlined
+                                              ),
+                                            ], (v) {
+                                              UserPrefs()
+                                                  .setBookYearGridBasis(v);
+                                              context
+                                                  .read<AppProvider>()
+                                                  .loadBooks();
+                                            });
                                             return;
                                           }
-                                          final isWallMode = UserPrefs().bookshelfMode;
-                                          _showSortMenu(context, isWallMode ? '书架排序' : '书籍排序', UserPrefs().effectiveBookSortMode, [
-                                            (0, '按更新时间排序', Icons.update),
-                                            (1, '按创建时间排序', Icons.calendar_today_outlined),
-                                            (2, '按书籍评分排序', Icons.star_outline),
-                                            (3, '按开始阅读时间排序', Icons.auto_stories_outlined),
-                                            (4, '按出版时间排序', Icons.auto_stories_outlined),
-                                          ], (v) { UserPrefs().setBookSortMode(v); context.read<AppProvider>().loadBooks(); });
+                                          final isWallMode =
+                                              UserPrefs().bookshelfMode;
+                                          _showSortMenu(
+                                              context,
+                                              isWallMode ? '书架排序' : '书籍排序',
+                                              UserPrefs().effectiveBookSortMode,
+                                              [
+                                                (0, '按更新时间排序', Icons.update),
+                                                (
+                                                  1,
+                                                  '按创建时间排序',
+                                                  Icons.calendar_today_outlined
+                                                ),
+                                                (
+                                                  2,
+                                                  '按书籍评分排序',
+                                                  Icons.star_outline
+                                                ),
+                                                (
+                                                  3,
+                                                  '按开始阅读时间排序',
+                                                  Icons.auto_stories_outlined
+                                                ),
+                                                (
+                                                  4,
+                                                  '按出版时间排序',
+                                                  Icons.auto_stories_outlined
+                                                ),
+                                              ], (v) {
+                                            UserPrefs().setBookSortMode(v);
+                                            context
+                                                .read<AppProvider>()
+                                                .loadBooks();
+                                          });
                                         }
                                       : tab.label == '笔记'
-                                          ? () => _showSortMenu(context, '笔记排序', UserPrefs().noteSortMode, [
-                                              (0, '按更新时间排序', Icons.update),
-                                              (1, '按创建时间排序', Icons.calendar_today_outlined),
-                                            ], (v) { UserPrefs().setNoteSortMode(v); context.read<AppProvider>().loadNotes(); })
+                                          ? () => _showSortMenu(context, '笔记排序',
+                                                  UserPrefs().noteSortMode, [
+                                                (0, '按更新时间排序', Icons.update),
+                                                (
+                                                  1,
+                                                  '按创建时间排序',
+                                                  Icons.calendar_today_outlined
+                                                ),
+                                              ], (v) {
+                                                UserPrefs().setNoteSortMode(v);
+                                                context
+                                                    .read<AppProvider>()
+                                                    .loadNotes();
+                                              })
                                           : tab.label == '游戏'
                                               ? () {
-                                                  if (UserPrefs().gameLayoutStyle == 3) {
-                                                    _showSortMenu(context, '年份依据', UserPrefs().gameYearGridBasis, [
-                                                      (0, '发售时间', Icons.event_outlined),
-                                                      (1, '游玩时间', Icons.sports_esports_outlined),
-                                                    ], (v) { UserPrefs().setGameYearGridBasis(v); context.read<AppProvider>().loadGames(); });
+                                                  if (UserPrefs()
+                                                          .gameLayoutStyle ==
+                                                      3) {
+                                                    _showSortMenu(
+                                                        context,
+                                                        '年份依据',
+                                                        UserPrefs()
+                                                            .gameYearGridBasis,
+                                                        [
+                                                          (
+                                                            0,
+                                                            '发售时间',
+                                                            Icons.event_outlined
+                                                          ),
+                                                          (
+                                                            1,
+                                                            '游玩时间',
+                                                            Icons
+                                                                .sports_esports_outlined
+                                                          ),
+                                                        ], (v) {
+                                                      UserPrefs()
+                                                          .setGameYearGridBasis(
+                                                              v);
+                                                      context
+                                                          .read<AppProvider>()
+                                                          .loadGames();
+                                                    });
                                                     return;
                                                   }
-                                                  final isWallMode = UserPrefs().gameWallMode;
-                                                  _showSortMenu(context, isWallMode ? '游戏墙排序' : '游戏排序', UserPrefs().effectiveGameSortMode, [
-                                                    (0, '按更新时间排序', Icons.update),
-                                                    (1, '按创建时间排序', Icons.calendar_today_outlined),
-                                                    (2, '按游戏评分排序', Icons.star_outline),
-                                                    (3, '按发售时间排序', Icons.event_outlined),
-                                                    (4, '按通关时间排序', Icons.emoji_events_outlined),
-                                                  ], (v) { UserPrefs().setGameSortMode(v); context.read<AppProvider>().loadGames(); });
+                                                  final isWallMode =
+                                                      UserPrefs().gameWallMode;
+                                                  _showSortMenu(
+                                                      context,
+                                                      isWallMode
+                                                          ? '游戏墙排序'
+                                                          : '游戏排序',
+                                                      UserPrefs()
+                                                          .effectiveGameSortMode,
+                                                      [
+                                                        (
+                                                          0,
+                                                          '按更新时间排序',
+                                                          Icons.update
+                                                        ),
+                                                        (
+                                                          1,
+                                                          '按创建时间排序',
+                                                          Icons
+                                                              .calendar_today_outlined
+                                                        ),
+                                                        (
+                                                          2,
+                                                          '按游戏评分排序',
+                                                          Icons.star_outline
+                                                        ),
+                                                        (
+                                                          3,
+                                                          '按发售时间排序',
+                                                          Icons.event_outlined
+                                                        ),
+                                                        (
+                                                          4,
+                                                          '按通关时间排序',
+                                                          Icons
+                                                              .emoji_events_outlined
+                                                        ),
+                                                      ], (v) {
+                                                    UserPrefs()
+                                                        .setGameSortMode(v);
+                                                    context
+                                                        .read<AppProvider>()
+                                                        .loadGames();
+                                                  });
                                                 }
                                               : null,
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 5),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 5),
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
-                                  child: _buildTabLabel(tab, selected, colors, provider),
+                                  child: _buildTabLabel(
+                                      tab, selected, colors, provider),
                                 ),
                               ),
                             ),
@@ -939,16 +1189,25 @@ class _MainContentPageState extends State<MainContentPage> {
                       curve: Curves.easeOutCubic,
                       builder: (context, page, _) {
                         // 短粗指示线：居中于当前标签，宽度约为标签的 40%
-                        final indicatorWidth = tabWidth <= 0 ? 20.0 : (tabWidth * 0.4).clamp(18.0, 36.0);
+                        final indicatorWidth = tabWidth <= 0
+                            ? 20.0
+                            : (tabWidth * 0.4).clamp(18.0, 36.0);
                         return SizedBox(
                           width: 48 + tabWidth * tabs.length,
                           height: 3,
                           child: Stack(children: [
                             Positioned(
-                              left: 24 + page * tabWidth + (tabWidth - indicatorWidth) / 2,
+                              left: 24 +
+                                  page * tabWidth +
+                                  (tabWidth - indicatorWidth) / 2,
                               top: 0,
                               width: indicatorWidth,
-                              child: Container(height: 3, decoration: BoxDecoration(color: colors.onSurface, borderRadius: BorderRadius.circular(1.5))),
+                              child: Container(
+                                  height: 3,
+                                  decoration: BoxDecoration(
+                                      color: colors.onSurface,
+                                      borderRadius:
+                                          BorderRadius.circular(1.5))),
                             ),
                           ]),
                         );
@@ -964,22 +1223,42 @@ class _MainContentPageState extends State<MainContentPage> {
     );
   }
 
-  void _showSortMenu(BuildContext context, String title, int current, List<(int, String, IconData)> options, ValueChanged<int> onSelected) {
+  void _showSortMenu(BuildContext context, String title, int current,
+      List<(int, String, IconData)> options, ValueChanged<int> onSelected) {
     final colors = Theme.of(context).colorScheme;
     appModalBottomSheet(
       context: context,
       backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 36, height: 4, margin: const EdgeInsets.only(top: 12, bottom: 16),
-              decoration: BoxDecoration(color: colors.onSurface.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2))),
-          Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(title.tr, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface)))),
+          Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(top: 12, bottom: 16),
+              decoration: BoxDecoration(
+                  color: colors.onSurface.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(2))),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(title.tr,
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface)))),
           const SizedBox(height: 8),
           for (int i = 0; i < options.length; i++) ...[
-            if (i > 0) Divider(height: 0.5, indent: 20, endIndent: 20, color: colors.outlineVariant),
-            _sortOption(ctx, options[i].$1, options[i].$2, options[i].$3, current, colors, onSelected),
+            if (i > 0)
+              Divider(
+                  height: 0.5,
+                  indent: 20,
+                  endIndent: 20,
+                  color: colors.outlineVariant),
+            _sortOption(ctx, options[i].$1, options[i].$2, options[i].$3,
+                current, colors, onSelected),
           ],
           const SizedBox(height: 12),
         ]),
@@ -987,14 +1266,29 @@ class _MainContentPageState extends State<MainContentPage> {
     );
   }
 
-  Widget _sortOption(BuildContext ctx, int value, String label, IconData icon, int current, ColorScheme colors, ValueChanged<int> onSelected) {
+  Widget _sortOption(BuildContext ctx, int value, String label, IconData icon,
+      int current, ColorScheme colors, ValueChanged<int> onSelected) {
     final selected = current == value;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-      leading: Container(width: 36, height: 36, decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
-          child: Icon(icon, size: 20, color: selected ? colors.primary : colors.onSurface.withValues(alpha: 0.6))),
-      title: Text(label.tr, style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w600 : FontWeight.w400, color: colors.onSurface)),
-      trailing: selected ? Icon(Icons.check, size: 20, color: colors.primary) : null,
+      leading: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10)),
+          child: Icon(icon,
+              size: 20,
+              color: selected
+                  ? colors.primary
+                  : colors.onSurface.withValues(alpha: 0.6))),
+      title: Text(label.tr,
+          style: TextStyle(
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: colors.onSurface)),
+      trailing:
+          selected ? Icon(Icons.check, size: 20, color: colors.primary) : null,
       onTap: () {
         Navigator.pop(ctx);
         onSelected(value);
@@ -1008,7 +1302,8 @@ class _MainContentPageState extends State<MainContentPage> {
     return Consumer<AppProvider>(
       builder: (context, provider, child) {
         final tabs = _enabledTabs;
-        final safeIndex = _mapToEnabledTabIndex(provider.mainTabIndex).clamp(0, tabs.length - 1);
+        final safeIndex = _mapToEnabledTabIndex(provider.mainTabIndex)
+            .clamp(0, tabs.length - 1);
 
         final pages = <Widget>[
           if (_showMovieTab) const MovieTabPage(),
@@ -1051,18 +1346,24 @@ class _MainContentPageState extends State<MainContentPage> {
 
   IconData _tabIcon(String label) {
     switch (label) {
-      case '影视': return Icons.movie_outlined;
-      case '阅读': return Icons.menu_book_outlined;
-      case '笔记': return Icons.sticky_note_2_outlined;
-      case '游戏': return Icons.sports_esports_outlined;
-      default: return Icons.dashboard_customize_outlined;
+      case '影视':
+        return Icons.movie_outlined;
+      case '阅读':
+        return Icons.menu_book_outlined;
+      case '笔记':
+        return Icons.sticky_note_2_outlined;
+      case '游戏':
+        return Icons.sports_esports_outlined;
+      default:
+        return Icons.dashboard_customize_outlined;
     }
   }
 
   /// 标签前导图标：自定义模块用 FontAwesome 图标（兼容旧 emoji 数据），固定模块用 IconData
   Widget _tabLeadingIcon(_TabItem tab, {double size = 20, Color? color}) {
     if (tab.customIcon.isNotEmpty) {
-      return buildCustomModuleIcon(tab.customIcon, size: size - 2, color: color);
+      return buildCustomModuleIcon(tab.customIcon,
+          size: size - 2, color: color);
     }
     return Icon(_tabIcon(tab.label), size: size, color: color);
   }
@@ -1074,6 +1375,7 @@ class _TabItem {
   final String customIcon; // 自定义模块图标字符串，固定模块为空串
   _TabItem(this.label, this.originalIndex, {this.customIcon = ''});
 }
+
 class _PosterModule {
   final _TabItem tab;
   final int? count;
@@ -1087,7 +1389,6 @@ class _PosterModule {
     this.imagePath,
   });
 }
-
 
 /// 云备份弹窗内容（异步加载远程信息，避免阻塞弹窗弹出）
 class _CloudSheetContent extends StatefulWidget {
@@ -1113,7 +1414,9 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
     super.initState();
     _lanSync.addListener(_onLanSyncChanged);
     SharedPreferences.getInstance().then((prefs) {
-      if (mounted) setState(() => _backupMode = prefs.getString('webdav_backup_mode') ?? 'full');
+      if (mounted)
+        setState(() =>
+            _backupMode = prefs.getString('webdav_backup_mode') ?? 'full');
     });
     if (widget.hasConfig) {
       _loadRemoteInfo();
@@ -1169,9 +1472,12 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
         setState(() => _syncing = false);
         Navigator.pop(context); // 关闭 bottom sheet
       }
-      _showResultDialog(navigator,
+      _showResultDialog(
+        navigator,
         title: (result.success ? '同步成功' : '同步失败').tr,
-        message: result.message.isNotEmpty ? result.message : (result.success ? '同步成功' : '同步失败').tr,
+        message: result.message.isNotEmpty
+            ? result.message
+            : (result.success ? '同步成功' : '同步失败').tr,
         isSuccess: result.success,
         details: {
           'uploaded': result.uploadedRecords + result.uploadedImages,
@@ -1189,14 +1495,18 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
       if (!exportResult.success || exportResult.zipPath == null) {
         if (mounted) {
           Navigator.pop(context); // 关闭 bottom sheet
-          _showResultDialog(navigator, title: '同步失败'.tr, message: exportResult.errorMessage ?? '创建备份失败'.tr, isSuccess: false);
+          _showResultDialog(navigator,
+              title: '同步失败'.tr,
+              message: exportResult.errorMessage ?? '创建备份失败'.tr,
+              isSuccess: false);
         }
         return;
       }
       if (!mounted) return;
       setState(() => _syncStep = '正在上传到云端...'.tr);
       await Future.delayed(Duration.zero); // 让 UI 先渲染进度动画
-      final result = await WebDAVService.instance.uploadExportedData(exportResult);
+      final result =
+          await WebDAVService.instance.uploadExportedData(exportResult);
       if (result.success && result.needReload && mounted) {
         final provider = context.read<AppProvider>();
         await provider.loadMovies();
@@ -1212,11 +1522,17 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
         setState(() => _syncing = false);
         Navigator.pop(context); // 关闭 bottom sheet
       }
-      _showResultDialog(navigator,
+      _showResultDialog(
+        navigator,
         title: (result.success ? '同步成功' : '同步失败').tr,
-        message: result.message.isNotEmpty ? result.message : (result.success ? '同步成功' : '同步失败').tr,
+        message: result.message.isNotEmpty
+            ? result.message
+            : (result.success ? '同步成功' : '同步失败').tr,
         isSuccess: result.success,
-        details: {'uploaded': result.uploadedFiles + result.uploadedImages, 'downloaded': result.downloadedFiles + result.downloadedImages},
+        details: {
+          'uploaded': result.uploadedFiles + result.uploadedImages,
+          'downloaded': result.downloadedFiles + result.downloadedImages
+        },
       );
     } else {
       // 下载
@@ -1226,11 +1542,15 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
       if (config == null) {
         if (mounted) {
           Navigator.pop(context);
-          _showResultDialog(navigator, title: '同步失败'.tr, message: '请先配置 WebDAV 服务器'.tr, isSuccess: false);
+          _showResultDialog(navigator,
+              title: '同步失败'.tr,
+              message: '请先配置 WebDAV 服务器'.tr,
+              isSuccess: false);
         }
         return;
       }
-      final result = await WebDAVService.instance.syncData(direction: SyncDirection.download);
+      final result = await WebDAVService.instance
+          .syncData(direction: SyncDirection.download);
       if (result.success && result.needReload && mounted) {
         final provider = context.read<AppProvider>();
         await provider.loadMovies();
@@ -1246,11 +1566,17 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
         setState(() => _syncing = false);
         Navigator.pop(context); // 关闭 bottom sheet
       }
-      _showResultDialog(navigator,
+      _showResultDialog(
+        navigator,
         title: (result.success ? '同步成功' : '同步失败').tr,
-        message: result.message.isNotEmpty ? result.message : (result.success ? '同步成功' : '同步失败').tr,
+        message: result.message.isNotEmpty
+            ? result.message
+            : (result.success ? '同步成功' : '同步失败').tr,
         isSuccess: result.success,
-        details: {'uploaded': result.uploadedFiles + result.uploadedImages, 'downloaded': result.downloadedFiles + result.downloadedImages},
+        details: {
+          'uploaded': result.uploadedFiles + result.uploadedImages,
+          'downloaded': result.downloadedFiles + result.downloadedImages
+        },
       );
     }
   }
@@ -1270,7 +1596,8 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Center(child: Container(
+          Center(
+              child: Container(
             width: 34,
             height: 4,
             margin: const EdgeInsets.only(bottom: 16),
@@ -1291,7 +1618,9 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
               transitionBuilder: (child, animation) => FadeTransition(
                 opacity: animation,
                 child: SlideTransition(
-                  position: Tween<Offset>(begin: const Offset(0.025, 0), end: Offset.zero).animate(animation),
+                  position: Tween<Offset>(
+                          begin: const Offset(0.025, 0), end: Offset.zero)
+                      .animate(animation),
                   child: child,
                 ),
               ),
@@ -1311,8 +1640,12 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
               borderRadius: BorderRadius.circular(13),
             ),
             child: Row(children: [
-              Expanded(child: _syncTypeButton(colors, Icons.lan_outlined, '局域网同步'.tr, 0)),
-              Expanded(child: _syncTypeButton(colors, Icons.cloud_outlined, 'WebDAV 备份'.tr, 1)),
+              Expanded(
+                  child: _syncTypeButton(
+                      colors, Icons.lan_outlined, '局域网同步'.tr, 0)),
+              Expanded(
+                  child: _syncTypeButton(
+                      colors, Icons.cloud_outlined, 'WebDAV 备份'.tr, 1)),
             ]),
           ),
         ]),
@@ -1333,14 +1666,22 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
           borderRadius: BorderRadius.circular(12),
         ),
         child: Icon(
-          _selectedSyncType == 0 ? Icons.lan_outlined : Icons.cloud_sync_outlined,
+          _selectedSyncType == 0
+              ? Icons.lan_outlined
+              : Icons.cloud_sync_outlined,
           size: 22,
           color: colors.primary,
         ),
       ),
       const SizedBox(width: 12),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('备份与同步'.tr, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: colors.onSurface)),
+      Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('备份与同步'.tr,
+            style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
         const SizedBox(height: 2),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
@@ -1349,7 +1690,9 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
             key: ValueKey(subtitle),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, color: colors.onSurface.withValues(alpha: 0.45)),
+            style: TextStyle(
+                fontSize: 11.5,
+                color: colors.onSurface.withValues(alpha: 0.45)),
           ),
         ),
       ])),
@@ -1357,7 +1700,8 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
         onPressed: () => Navigator.pop(context),
         tooltip: '关闭'.tr,
         visualDensity: VisualDensity.compact,
-        icon: Icon(Icons.close_rounded, size: 20, color: colors.onSurface.withValues(alpha: 0.45)),
+        icon: Icon(Icons.close_rounded,
+            size: 20, color: colors.onSurface.withValues(alpha: 0.45)),
       ),
     ]);
   }
@@ -1368,31 +1712,57 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
         Container(
           height: 58,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
-          child: SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary)),
+          decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12)),
+          child: SizedBox(
+              width: 17,
+              height: 17,
+              child: CircularProgressIndicator(
+                  strokeWidth: 2, color: colors.primary)),
         )
       else if (_backupMode == 'full')
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-          decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12)),
           child: Row(children: [
             Container(
               width: 32,
               height: 32,
-              decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(9)),
-              child: Icon(Icons.cloud_done_outlined, size: 18, color: colors.primary),
+              decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(9)),
+              child: Icon(Icons.cloud_done_outlined,
+                  size: 18, color: colors.primary),
             ),
             const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('云端备份'.tr, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: colors.onSurface)),
-              const SizedBox(height: 2),
-              Text(
-                _modifiedTime == null ? '暂无备份文件'.tr : _formatDateTime(_modifiedTime!),
-                style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.43)),
-              ),
-            ])),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text('云端备份'.tr,
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: colors.onSurface)),
+                  const SizedBox(height: 2),
+                  Text(
+                    _modifiedTime == null
+                        ? '暂无备份文件'.tr
+                        : _formatDateTime(_modifiedTime!),
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurface.withValues(alpha: 0.43)),
+                  ),
+                ])),
             if (_remoteSize != null)
-              Text(_formatFileSize(_remoteSize!), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.onSurface.withValues(alpha: 0.58))),
+              Text(_formatFileSize(_remoteSize!),
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: colors.onSurface.withValues(alpha: 0.58))),
           ]),
         ),
       const SizedBox(height: 10),
@@ -1400,7 +1770,9 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-          decoration: BoxDecoration(color: colors.primary.withValues(alpha: 0.055), borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.055),
+              borderRadius: BorderRadius.circular(12)),
           child: Column(children: [
             LinearProgressIndicator(
               backgroundColor: colors.primary.withValues(alpha: 0.09),
@@ -1409,7 +1781,10 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
               borderRadius: BorderRadius.circular(2),
             ),
             const SizedBox(height: 11),
-            Text(_syncStep, style: TextStyle(fontSize: 12.5, color: colors.onSurface.withValues(alpha: 0.58))),
+            Text(_syncStep,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    color: colors.onSurface.withValues(alpha: 0.58))),
           ]),
         )
       else ...[
@@ -1417,9 +1792,13 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
           _cloudCard(
             icon: Icons.sync_rounded,
             title: '同步数据'.tr,
-            desc: widget.hasConfig ? '推送本地变更到云端，并拉取云端变更与本地合并（同一条记录以最后修改为准）'.tr : '请先配置 WebDAV 服务器'.tr,
+            desc: widget.hasConfig
+                ? '推送本地变更到云端，并拉取云端变更与本地合并（同一条记录以最后修改为准）'.tr
+                : '请先配置 WebDAV 服务器'.tr,
             enabled: widget.hasConfig,
-            onTap: widget.hasConfig ? () => _startSync(SyncDirection.upload) : null,
+            onTap: widget.hasConfig
+                ? () => _startSync(SyncDirection.upload)
+                : null,
             colors: colors,
           )
         else ...[
@@ -1428,7 +1807,9 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
             title: '上传数据'.tr,
             desc: widget.hasConfig ? '将本地数据打包上传到云端'.tr : '请先配置 WebDAV 服务器'.tr,
             enabled: widget.hasConfig,
-            onTap: widget.hasConfig ? () => _startSync(SyncDirection.upload) : null,
+            onTap: widget.hasConfig
+                ? () => _startSync(SyncDirection.upload)
+                : null,
             colors: colors,
           ),
           const SizedBox(height: 8),
@@ -1437,7 +1818,9 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
             title: '下载数据'.tr,
             desc: widget.hasConfig ? '从云端恢复数据到本地'.tr : '请先配置 WebDAV 服务器'.tr,
             enabled: widget.hasConfig,
-            onTap: widget.hasConfig ? () => _startSync(SyncDirection.download) : null,
+            onTap: widget.hasConfig
+                ? () => _startSync(SyncDirection.download)
+                : null,
             colors: colors,
           ),
         ],
@@ -1449,7 +1832,8 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
           enabled: true,
           onTap: () {
             Navigator.pop(context);
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const WebDAVSyncPage()));
+            Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const WebDAVSyncPage()));
           },
           colors: colors,
         ),
@@ -1457,7 +1841,8 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
     ]);
   }
 
-  Widget _syncTypeButton(ColorScheme colors, IconData icon, String label, int index) {
+  Widget _syncTypeButton(
+      ColorScheme colors, IconData icon, String label, int index) {
     final selected = _selectedSyncType == index;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -1469,12 +1854,27 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
         decoration: BoxDecoration(
           color: selected ? colors.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: selected ? colors.outlineVariant.withValues(alpha: 0.55) : Colors.transparent),
+          border: Border.all(
+              color: selected
+                  ? colors.outlineVariant.withValues(alpha: 0.55)
+                  : Colors.transparent),
         ),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 17, color: selected ? colors.primary : colors.onSurface.withValues(alpha: 0.4)),
+          Icon(icon,
+              size: 17,
+              color: selected
+                  ? colors.primary
+                  : colors.onSurface.withValues(alpha: 0.4)),
           const SizedBox(width: 7),
-          Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? colors.onSurface : colors.onSurface.withValues(alpha: 0.48)))),
+          Flexible(
+              child: Text(label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected
+                          ? colors.onSurface
+                          : colors.onSurface.withValues(alpha: 0.48)))),
         ]),
       ),
     );
@@ -1482,55 +1882,92 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
 
   Widget _buildLanSyncContent(ColorScheme colors) {
     final running = _lanSync.enabled && _lanSync.running;
-    final status = !_lanSync.enabled ? '未开启'.tr : (running ? '可被发现'.tr : '同步服务启动失败'.tr);
+    final status =
+        !_lanSync.enabled ? '未开启'.tr : (running ? '可被发现'.tr : '同步服务启动失败'.tr);
     final deviceCount = '{n} 台设备'.trf({'n': _lanSync.peers.length});
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () {
         Navigator.pop(context);
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const LanSyncPage()));
+        Navigator.push(
+            context, MaterialPageRoute(builder: (_) => const LanSyncPage()));
       },
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: colors.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.42)),
+          border:
+              Border.all(color: colors.outlineVariant.withValues(alpha: 0.42)),
         ),
         child: Column(children: [
           Row(children: [
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(11)),
-              child: Icon(Icons.devices_outlined, size: 21, color: colors.primary),
+              decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(11)),
+              child:
+                  Icon(Icons.devices_outlined, size: 21, color: colors.primary),
             ),
             const SizedBox(width: 11),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('局域网设备'.tr, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: colors.onSurface)),
-              const SizedBox(height: 2),
-              Text(deviceCount, style: TextStyle(fontSize: 11.5, color: colors.onSurface.withValues(alpha: 0.43))),
-            ])),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text('局域网设备'.tr,
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface)),
+                  const SizedBox(height: 2),
+                  Text(deviceCount,
+                      style: TextStyle(
+                          fontSize: 11.5,
+                          color: colors.onSurface.withValues(alpha: 0.43))),
+                ])),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
               decoration: BoxDecoration(
-                color: running ? colors.primary.withValues(alpha: 0.09) : colors.surface,
+                color: running
+                    ? colors.primary.withValues(alpha: 0.09)
+                    : colors.surface,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Container(width: 6, height: 6, decoration: BoxDecoration(color: running ? colors.primary : colors.onSurface.withValues(alpha: 0.25), shape: BoxShape.circle)),
+                Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                        color: running
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.25),
+                        shape: BoxShape.circle)),
                 const SizedBox(width: 6),
-                Text(status, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: running ? colors.primary : colors.onSurface.withValues(alpha: 0.48))),
+                Text(status,
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: running
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.48))),
               ]),
             ),
           ]),
           const SizedBox(height: 12),
-          Container(height: 1, color: colors.outlineVariant.withValues(alpha: 0.45)),
+          Container(
+              height: 1, color: colors.outlineVariant.withValues(alpha: 0.45)),
           const SizedBox(height: 10),
           Row(children: [
-            Text('局域网同步'.tr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.onSurface.withValues(alpha: 0.62))),
+            Text('局域网同步'.tr,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: colors.onSurface.withValues(alpha: 0.62))),
             const Spacer(),
-            Icon(Icons.arrow_forward_rounded, size: 17, color: colors.onSurface.withValues(alpha: 0.28)),
+            Icon(Icons.arrow_forward_rounded,
+                size: 17, color: colors.onSurface.withValues(alpha: 0.28)),
           ]),
         ]),
       ),
@@ -1553,7 +1990,13 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  Widget _cloudCard({required IconData icon, required String title, required String desc, required bool enabled, required VoidCallback? onTap, required ColorScheme colors}) {
+  Widget _cloudCard(
+      {required IconData icon,
+      required String title,
+      required String desc,
+      required bool enabled,
+      required VoidCallback? onTap,
+      required ColorScheme colors}) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -1562,7 +2005,8 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
         decoration: BoxDecoration(
           color: colors.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.38)),
+          border:
+              Border.all(color: colors.outlineVariant.withValues(alpha: 0.38)),
         ),
         child: Row(children: [
           Container(
@@ -1572,56 +2016,147 @@ class _CloudSheetContentState extends State<_CloudSheetContent> {
               color: enabled ? colors.surface : colors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 19, color: enabled ? colors.primary : colors.onSurface.withValues(alpha: 0.2)),
+            child: Icon(icon,
+                size: 19,
+                color: enabled
+                    ? colors.primary
+                    : colors.onSurface.withValues(alpha: 0.2)),
           ),
           const SizedBox(width: 11),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: enabled ? colors.onSurface : colors.onSurface.withValues(alpha: 0.3))),
-            const SizedBox(height: 2),
-            Text(desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.35, color: enabled ? colors.onSurface.withValues(alpha: 0.43) : colors.onSurface.withValues(alpha: 0.22))),
-          ])),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: enabled
+                            ? colors.onSurface
+                            : colors.onSurface.withValues(alpha: 0.3))),
+                const SizedBox(height: 2),
+                Text(desc,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 11,
+                        height: 1.35,
+                        color: enabled
+                            ? colors.onSurface.withValues(alpha: 0.43)
+                            : colors.onSurface.withValues(alpha: 0.22))),
+              ])),
           const SizedBox(width: 8),
-          Icon(Icons.arrow_forward_ios_rounded, size: 13, color: enabled ? colors.onSurface.withValues(alpha: 0.2) : colors.onSurface.withValues(alpha: 0.08)),
+          Icon(Icons.arrow_forward_ios_rounded,
+              size: 13,
+              color: enabled
+                  ? colors.onSurface.withValues(alpha: 0.2)
+                  : colors.onSurface.withValues(alpha: 0.08)),
         ]),
       ),
     );
   }
 
-  void _showResultDialog(NavigatorState navigator, {required String title, required String message, required bool isSuccess, Map<String, dynamic>? details}) {
+  void _showResultDialog(NavigatorState navigator,
+      {required String title,
+      required String message,
+      required bool isSuccess,
+      Map<String, dynamic>? details}) {
     // 使用保存的 navigator context，而非 state context（bottom sheet 已 pop）
     final overlayCtx = navigator.context;
     final colors = Theme.of(overlayCtx).colorScheme;
     appDialog(
       context: overlayCtx,
       builder: (dialogCtx) => AlertDialog(
-        backgroundColor: colors.surface, elevation: 0,
+        backgroundColor: colors.surface,
+        elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: Row(children: [
-          Container(width: 40, height: 40, decoration: BoxDecoration(color: isSuccess ? const Color(0xFFE8F5E9) : const Color(0xFFFFEBEE), borderRadius: BorderRadius.circular(10)), child: Icon(isSuccess ? Icons.check_circle : Icons.error, color: isSuccess ? const Color(0xFF4CAF50) : const Color(0xFFE57373), size: 24)),
+          Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                  color: isSuccess
+                      ? const Color(0xFFE8F5E9)
+                      : const Color(0xFFFFEBEE),
+                  borderRadius: BorderRadius.circular(10)),
+              child: Icon(isSuccess ? Icons.check_circle : Icons.error,
+                  color: isSuccess
+                      ? const Color(0xFF4CAF50)
+                      : const Color(0xFFE57373),
+                  size: 24)),
           const SizedBox(width: 12),
-          Text(title.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+          Text(title.tr,
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface)),
         ]),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(message.tr, style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6), height: 1.5)),
-          if (details != null) ...[const SizedBox(height: 16), Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(8)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (details['uploaded'] != null) _detailRow('上传文件', '{n} 个'.trf({'n': details['uploaded']}), colors),
-            if (details['downloaded'] != null) _detailRow('下载文件', '{n} 个'.trf({'n': details['downloaded']}), colors),
-          ]))],
-        ]),
-        actions: [ElevatedButton(onPressed: () => Navigator.pop(dialogCtx), style: ElevatedButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12)), child: Text('确定'.tr))],
-        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message.tr,
+                  style: TextStyle(
+                      fontSize: 14,
+                      color: colors.onSurface.withValues(alpha: 0.6),
+                      height: 1.5)),
+              if (details != null) ...[
+                const SizedBox(height: 16),
+                Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                        color: colors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(8)),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (details['uploaded'] != null)
+                            _detailRow(
+                                '上传文件',
+                                '{n} 个'.trf({'n': details['uploaded']}),
+                                colors),
+                          if (details['downloaded'] != null)
+                            _detailRow(
+                                '下载文件',
+                                '{n} 个'.trf({'n': details['downloaded']}),
+                                colors),
+                        ]))
+              ],
+            ]),
+        actions: [
+          ElevatedButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.primary,
+                  foregroundColor: colors.onPrimary,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12)),
+              child: Text('确定'.tr))
+        ],
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
     );
   }
 
   Widget _detailRow(String label, String value, ColorScheme colors) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Row(children: [
-      Text(label.tr, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.5))),
-      const Spacer(),
-      Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface)),
-    ]),
-  );
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(children: [
+          Text(label.tr,
+              style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.5))),
+          const Spacer(),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: colors.onSurface)),
+        ]),
+      );
 }
 
 /// 做旧印章：手绘缺口边框 + 竖排粗字 + 随机斑驳，轻微倾斜模拟盖印

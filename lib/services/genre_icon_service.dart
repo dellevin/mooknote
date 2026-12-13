@@ -45,7 +45,7 @@ class GenreIconService {
   Future<void>? _loadingManifest;
 
   Future<String?> svgFor(String mediaType, String genre) async {
-    await (_loadingManifest ??= _loadManifest());
+    await _ensureManifest();
     final asset = _icons[mediaType]?[genre];
     if (asset == null) return null;
     final key = '$mediaType\u0000$genre\u0000${asset.sha256}';
@@ -53,9 +53,21 @@ class GenreIconService {
   }
 
   Future<void> refresh() async {
-    _loadingManifest = null;
+    final activeLoad = _loadingManifest;
+    if (activeLoad != null) await activeLoad;
     _svgLoads.clear();
-    await (_loadingManifest ??= _loadManifest());
+    await _ensureManifest();
+  }
+
+  Future<void> _ensureManifest() {
+    final activeLoad = _loadingManifest;
+    if (activeLoad != null) return activeLoad;
+
+    final load = _loadManifest();
+    _loadingManifest = load;
+    return load.whenComplete(() {
+      if (identical(_loadingManifest, load)) _loadingManifest = null;
+    });
   }
 
   Future<void> _loadManifest() async {

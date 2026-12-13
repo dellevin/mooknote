@@ -4,6 +4,7 @@ const Map<String, String> enGame = {
   '选择一款游戏查看详情': 'Select a game to view details',
   '没有更多了': 'No more items',
   '暂无游戏': 'No games yet',
+  '未命名游戏': 'Untitled Game',
   '暂无{status}的游戏': 'No {status} games yet',
   '{h}时{m}分': '{h}h {m}m',
 

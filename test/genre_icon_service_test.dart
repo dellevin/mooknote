@@ -80,6 +80,41 @@ void main() {
     expect(await offline.svgFor('movie', '科幻'), svg);
   });
 
+  test('revalidates the manifest when icon widgets are created again',
+      () async {
+    var manifestRequests = 0;
+    final service = GenreIconService(
+      apiUrl: 'https://example.test/api/genre-icons',
+      cacheDirectory: () async => tempDir,
+      client: MockClient((request) async {
+        if (request.url.path != '/api/genre-icons') {
+          return http.Response.bytes(utf8.encode(svg), 200);
+        }
+        manifestRequests++;
+        if (manifestRequests == 1) {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'code': 0,
+              'data': {
+                'schema_version': 1,
+                'revision': 'r0',
+                'icons': {'movie': {}, 'book': {}, 'game': {}}
+              }
+            })),
+            200,
+            headers: {'etag': '"r0"'},
+          );
+        }
+        expect(request.headers['If-None-Match'], '"r0"');
+        return manifestResponse(headers: {'etag': '"r1"'});
+      }),
+    );
+
+    expect(await service.svgFor('movie', '科幻'), isNull);
+    expect(await service.svgFor('movie', '科幻'), svg);
+    expect(manifestRequests, 2);
+  });
+
   test('rejects SVG bytes that do not match the manifest digest', () async {
     final service = GenreIconService(
       apiUrl: 'https://example.test/api/genre-icons',

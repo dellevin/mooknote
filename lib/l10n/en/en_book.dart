@@ -27,6 +27,7 @@ const Map<String, String> enBook = {
   '选择一本书查看详情': 'Select a book to view details',
   '没有更多了': 'No more items',
   '暂无书籍': 'No books yet',
+  '未命名书籍': 'Untitled Book',
   '暂无{status}的书籍': 'No {status} books yet',
 
   // 表单通用

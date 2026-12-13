@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 import '../../utils/markdown_utils.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/data_models.dart';
+import '../../services/movie_share_service.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/app_overlay.dart';
@@ -13,7 +17,8 @@ import '../../l10n/app_strings.dart';
 
 class MovieSharePage extends StatefulWidget {
   final Movie movie;
-  const MovieSharePage({super.key, required this.movie});
+  final MovieShareService? shareService;
+  const MovieSharePage({super.key, required this.movie, this.shareService});
 
   @override
   State<MovieSharePage> createState() => _MovieSharePageState();
@@ -22,7 +27,16 @@ class MovieSharePage extends StatefulWidget {
 class _MovieSharePageState extends State<MovieSharePage> {
   final GlobalKey _posterKey = GlobalKey();
   bool _isGenerating = false;
+  bool _isCreatingLink = false;
+  bool _isCapturing = false;
+  String? _shareUrl;
   int _currentStyle = 0;
+
+  late final MovieShareService _shareService;
+  late final bool _ownsShareService;
+
+  int? _loadedCoverStyle, _failedCoverStyle, _waitingCoverStyle;
+  Completer<void>? _coverLoadCompleter;
 
   static const _styleNames = ['海报', '经典票根', '喵眼电影票根', '收藏版票根'];
 
@@ -42,10 +56,15 @@ class _MovieSharePageState extends State<MovieSharePage> {
   @override
   void initState() {
     super.initState();
+    _shareService = widget.shareService ?? MovieShareService();
+    _ownsShareService = widget.shareService == null;
     final now = DateTime.now();
-    final dateStr = '{y}年{m}月{d}日'.trf({'y': now.year, 'm': now.month, 'd': now.day});
-    final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-    final issueStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final dateStr =
+        '{y}年{m}月{d}日'.trf({'y': now.year, 'm': now.month, 'd': now.day});
+    final timeStr =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final issueStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final codeStr = 'MK${now.millisecondsSinceEpoch.toString().substring(1)}';
 
     _cinemaCtrl = TextEditingController(text: '万大影城'.tr);
@@ -59,10 +78,18 @@ class _MovieSharePageState extends State<MovieSharePage> {
     _issueTimeCtrl = TextEditingController(text: issueStr);
     _platformCtrl = TextEditingController(text: '喵眼电影'.tr);
     _ticketCodeCtrl = TextEditingController(text: codeStr);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_ensureShareUrl(silent: true));
+    });
   }
 
   @override
   void dispose() {
+    if (_ownsShareService) _shareService.dispose();
+    final pendingCover = _coverLoadCompleter;
+    if (pendingCover != null && !pendingCover.isCompleted)
+      pendingCover.completeError(StateError('share page disposed'));
     _cinemaCtrl.dispose();
     _hallCtrl.dispose();
     _seatRowCtrl.dispose();
@@ -78,14 +105,22 @@ class _MovieSharePageState extends State<MovieSharePage> {
   }
 
   bool get _isCinemaStyle => _currentStyle >= 2;
+  bool get _isBusy => _isGenerating || _isCreatingLink || _isCapturing;
+  bool get _hasPoster => widget.movie.posterPath?.isNotEmpty ?? false;
+  bool get _currentStyleShowsCover => _currentStyle <= 1;
 
   Widget _buildBody() {
     switch (_currentStyle) {
-      case 0: return _buildPosterWidget();
-      case 1: return _buildTicketClassic();
-      case 2: return _buildTicketCinema();
-      case 3: return _buildTicketCollectible();
-      default: return _buildPosterWidget();
+      case 0:
+        return _buildPosterWidget();
+      case 1:
+        return _buildTicketClassic();
+      case 2:
+        return _buildTicketCinema();
+      case 3:
+        return _buildTicketCollectible();
+      default:
+        return _buildPosterWidget();
     }
   }
 
@@ -97,30 +132,46 @@ class _MovieSharePageState extends State<MovieSharePage> {
       appBar: AppBar(
         backgroundColor: colors.surface,
         elevation: 0,
-        leading: IconButton(icon: Icon(Icons.close, color: colors.onSurface), onPressed: () => Navigator.pop(context)),
-        title: Text('分享海报'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        leading: IconButton(
+            icon: Icon(Icons.close, color: colors.onSurface),
+            onPressed: () => Navigator.pop(context)),
+        title: Text('分享海报'.tr,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
         centerTitle: true,
         actions: [
-          IconButton(icon: Icon(Icons.palette_outlined, color: colors.onSurface, size: 22), tooltip: '选择样式'.tr, onPressed: _showStylePicker),
-          TextButton(
-            onPressed: _isGenerating ? null : _generateAndShare,
-            child: _isGenerating
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : Text('分享'.tr, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface)),
+          IconButton(
+              icon: Icon(Icons.palette_outlined,
+                  color: colors.onSurface, size: 22),
+              tooltip: '选择样式'.tr,
+              onPressed: _isBusy ? null : _showStylePicker),
+          IconButton(
+            icon: _isCreatingLink
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(Icons.share_outlined, color: colors.onSurface),
+            tooltip: '分享'.tr,
+            onPressed: _isBusy ? null : _showShareOptions,
           ),
           const SizedBox(width: 4),
         ],
       ),
       body: Column(children: [
         // 预览
-        Expanded(child: Center(
+        Expanded(
+            child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: RepaintBoundary(key: _posterKey, child: _buildBody()),
           ),
         )),
-        // 底部编辑按钮（仅票根样式）
-        if (_isCinemaStyle) _buildBottomEditBar(colors),
+        if (_isCinemaStyle) _buildTicketEditBar(colors),
       ]),
     );
   }
@@ -129,31 +180,74 @@ class _MovieSharePageState extends State<MovieSharePage> {
 
   void _showStylePicker() {
     final colors = Theme.of(context).colorScheme;
-    const icons = [Icons.image_outlined, Icons.confirmation_num_outlined, Icons.local_movies_outlined, Icons.card_giftcard_outlined];
+    const icons = [
+      Icons.image_outlined,
+      Icons.confirmation_num_outlined,
+      Icons.local_movies_outlined,
+      Icons.card_giftcard_outlined
+    ];
     const subtitles = ['简约海报风格', '经典复古票根', '电影票票根样式', '高端收藏版票根'];
     appModalBottomSheet(
       context: context,
       backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 36, height: 4, decoration: BoxDecoration(color: colors.onSurface.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2))),
+          Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                  color: colors.onSurface.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(2))),
           const SizedBox(height: 20),
-          Align(alignment: Alignment.centerLeft, child: Text('选择样式'.tr, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface))),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Text('选择样式'.tr,
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface))),
           const SizedBox(height: 12),
           for (int i = 0; i < _styleNames.length; i++) ...[
             if (i > 0) Divider(height: 0.5, color: colors.outlineVariant),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Container(width: 36, height: 36, decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
-                  child: Icon(icons[i], size: 20, color: _currentStyle == i ? colors.primary : colors.onSurface.withValues(alpha: 0.6))),
-              title: Text(_styleNames[i].tr, style: TextStyle(fontSize: 13, fontWeight: _currentStyle == i ? FontWeight.w600 : FontWeight.w500, color: colors.onSurface)),
-              subtitle: Text(subtitles[i].tr, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.4))),
+              leading: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(10)),
+                  child: Icon(icons[i],
+                      size: 20,
+                      color: _currentStyle == i
+                          ? colors.primary
+                          : colors.onSurface.withValues(alpha: 0.6))),
+              title: Text(_styleNames[i].tr,
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: _currentStyle == i
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: colors.onSurface)),
+              subtitle: Text(subtitles[i].tr,
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onSurface.withValues(alpha: 0.4))),
               trailing: _currentStyle == i
                   ? Icon(Icons.check_circle, size: 20, color: colors.primary)
-                  : Icon(Icons.chevron_right, color: colors.onSurface.withValues(alpha: 0.25)),
-              onTap: () { setState(() => _currentStyle = i); Navigator.pop(ctx); },
+                  : Icon(Icons.chevron_right,
+                      color: colors.onSurface.withValues(alpha: 0.25)),
+              onTap: () {
+                setState(() {
+                  _currentStyle = i;
+                  _loadedCoverStyle = null;
+                  _failedCoverStyle = null;
+                });
+                Navigator.pop(ctx);
+              },
             ),
           ],
           const SizedBox(height: 12),
@@ -162,26 +256,94 @@ class _MovieSharePageState extends State<MovieSharePage> {
     );
   }
 
-  // ─── 底部编辑栏 ───
-
-  Widget _buildBottomEditBar(ColorScheme colors) {
+  // 票根样式保留编辑入口；分享统一从顶部图标进入。
+  Widget _buildTicketEditBar(ColorScheme colors) {
     return Container(
-      padding: EdgeInsets.only(left: 24, right: 24, bottom: MediaQuery.of(context).padding.bottom + 12, top: 8),
+      padding: EdgeInsets.only(
+        left: 24,
+        right: 24,
+        bottom: MediaQuery.of(context).padding.bottom + 12,
+        top: 8,
+      ),
       color: colors.surface,
       child: SizedBox(
         width: double.infinity,
         height: 44,
-        child: ElevatedButton.icon(
-          onPressed: _showEditSheet,
+        child: OutlinedButton.icon(
+          onPressed: _isBusy ? null : _showEditSheet,
           icon: const Icon(Icons.edit_outlined, size: 18),
-          label: Text('编辑票根信息'.tr),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: colors.primary,
-            foregroundColor: colors.onPrimary,
-            elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          label: Text(
+            '编辑票根信息'.tr,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          style: OutlinedButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  void _showShareOptions() {
+    if (_isBusy) return;
+    final colors = Theme.of(context).colorScheme;
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                  color: colors.onSurface.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(2))),
+          const SizedBox(height: 18),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Text('选择分享方式'.tr,
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface))),
+          const SizedBox(height: 10),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.image_outlined),
+            title: Text('图片分享'.tr),
+            subtitle: Text('生成并发送当前海报图片'.tr),
+            onTap: () {
+              Navigator.pop(ctx);
+              _generateAndShare();
+            },
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.link),
+            title: Text('链接分享'.tr),
+            subtitle: Text('只发送公开网页，不发送海报图片'.tr),
+            onTap: () {
+              Navigator.pop(ctx);
+              _shareLink();
+            },
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.copy_outlined),
+            title: Text('复制链接'.tr),
+            subtitle: Text('复制公开网页链接'.tr),
+            onTap: () {
+              Navigator.pop(ctx);
+              _copyShareLink();
+            },
+          ),
+        ]),
       ),
     );
   }
@@ -192,14 +354,21 @@ class _MovieSharePageState extends State<MovieSharePage> {
       context: context,
       isScrollControlled: true,
       backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-        child: SingleChildScrollView(child: Column(
+        padding: EdgeInsets.fromLTRB(
+            20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        child: SingleChildScrollView(
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('编辑票根信息'.tr, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface)),
+            Text('编辑票根信息'.tr,
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
             const SizedBox(height: 16),
             _sheetField('影院名称'.tr, _cinemaCtrl),
             _sheetField('影厅'.tr, _hallCtrl),
@@ -217,12 +386,19 @@ class _MovieSharePageState extends State<MovieSharePage> {
             _sheetCodeField(),
             const SizedBox(height: 16),
             SizedBox(
-              width: double.infinity, height: 44,
+              width: double.infinity,
+              height: 44,
               child: ElevatedButton(
-                onPressed: () { setState(() {}); Navigator.pop(ctx); },
+                onPressed: () {
+                  setState(() {});
+                  Navigator.pop(ctx);
+                },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: colors.primary, foregroundColor: colors.onPrimary, elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  backgroundColor: colors.primary,
+                  foregroundColor: colors.onPrimary,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
                 ),
                 child: Text('完成'.tr),
               ),
@@ -242,18 +418,26 @@ class _MovieSharePageState extends State<MovieSharePage> {
         style: TextStyle(fontSize: 14, color: colors.onSurface),
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.5)),
+          labelStyle: TextStyle(
+              fontSize: 12, color: colors.onSurface.withValues(alpha: 0.5)),
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          filled: true, fillColor: colors.surfaceContainerHighest,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: colors.primary, width: 1)),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          filled: true,
+          fillColor: colors.surfaceContainerHighest,
+          border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide.none),
+          focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: colors.primary, width: 1)),
         ),
       ),
     );
   }
 
-  Widget _sheetDatePicker(String label, TextEditingController ctrl, BuildContext sheetCtx) {
+  Widget _sheetDatePicker(
+      String label, TextEditingController ctrl, BuildContext sheetCtx) {
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -268,21 +452,31 @@ class _MovieSharePageState extends State<MovieSharePage> {
             locale: const Locale('zh'),
           );
           if (picked != null) {
-            ctrl.text = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+            ctrl.text =
+                '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
           }
         },
-        child: AbsorbPointer(child: TextField(
+        child: AbsorbPointer(
+            child: TextField(
           controller: ctrl,
           style: TextStyle(fontSize: 14, color: colors.onSurface),
           decoration: InputDecoration(
             labelText: label,
-            labelStyle: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.5)),
+            labelStyle: TextStyle(
+                fontSize: 12, color: colors.onSurface.withValues(alpha: 0.5)),
             isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            filled: true, fillColor: colors.surfaceContainerHighest,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: colors.primary, width: 1)),
-            suffixIcon: Icon(Icons.calendar_today_outlined, size: 18, color: colors.onSurface.withValues(alpha: 0.4)),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            filled: true,
+            fillColor: colors.surfaceContainerHighest,
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide.none),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: colors.primary, width: 1)),
+            suffixIcon: Icon(Icons.calendar_today_outlined,
+                size: 18, color: colors.onSurface.withValues(alpha: 0.4)),
           ),
         )),
       ),
@@ -294,28 +488,42 @@ class _MovieSharePageState extends State<MovieSharePage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(children: [
-        Expanded(child: TextField(
+        Expanded(
+            child: TextField(
           controller: _ticketCodeCtrl,
-          style: TextStyle(fontSize: 14, color: colors.onSurface, fontFamily: 'monospace'),
+          style: TextStyle(
+              fontSize: 14, color: colors.onSurface, fontFamily: 'monospace'),
           decoration: InputDecoration(
             labelText: '编码'.tr,
-            labelStyle: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.5)),
+            labelStyle: TextStyle(
+                fontSize: 12, color: colors.onSurface.withValues(alpha: 0.5)),
             isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            filled: true, fillColor: colors.surfaceContainerHighest,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: colors.primary, width: 1)),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            filled: true,
+            fillColor: colors.surfaceContainerHighest,
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide.none),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: colors.primary, width: 1)),
           ),
         )),
         const SizedBox(width: 8),
         GestureDetector(
           onTap: () {
-            _ticketCodeCtrl.text = 'MK${DateTime.now().millisecondsSinceEpoch.toString().substring(1)}';
+            _ticketCodeCtrl.text =
+                'MK${DateTime.now().millisecondsSinceEpoch.toString().substring(1)}';
           },
           child: Container(
-            width: 40, height: 40,
-            decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-            child: Icon(Icons.casino_outlined, size: 20, color: colors.onSurface.withValues(alpha: 0.6)),
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8)),
+            child: Icon(Icons.casino_outlined,
+                size: 20, color: colors.onSurface.withValues(alpha: 0.6)),
           ),
         ),
       ]),
@@ -333,58 +541,138 @@ class _MovieSharePageState extends State<MovieSharePage> {
 
     return Container(
       width: 320,
-      decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 20, offset: const Offset(0, 10))]),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (hasPoster)
-          ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-            child: FadeInLocalImage(path: movie.posterPath, width: 320, height: 200, fit: BoxFit.cover)),
-        Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(movie.title, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colors.onSurface)),
-          if (movie.alternateTitles.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(movie.alternateTitles.join(' / '), style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.6))),
-          ],
-          const SizedBox(height: 16),
-          if (movie.rating != null && movie.rating! > 0) ...[
-            Row(children: [
-              const Icon(Icons.star, size: 18, color: Color(0xFFFFB800)),
-              const SizedBox(width: 4),
-              Text(movie.rating!.toStringAsFixed(1), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFFFFB800))),
-              const SizedBox(width: 4),
-              Text('/ 10', style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
-            ]),
-            const SizedBox(height: 12),
-          ],
-          if (movie.directors.isNotEmpty) _infoRow('导演'.tr, movie.directors.join(' / '), colors),
-          if (movie.writers.isNotEmpty) _infoRow('编剧'.tr, movie.writers.join(' / '), colors),
-          if (movie.actors.isNotEmpty) _infoRow('主演'.tr, movie.actors.take(3).join(' / '), colors),
-          if (movie.genres.isNotEmpty) _infoRow('类型'.tr, movie.genres.join(' / '), colors),
-          if (movie.releaseDate != null) _infoRow('上映'.tr, _fmtDate(movie.releaseDate!), colors),
-          if (movie.summary != null && movie.summary!.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text('简介'.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
-            const SizedBox(height: 8),
-            Text(markdownToPlainText(movie.summary!), style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.6), height: 1.6), maxLines: 5, overflow: TextOverflow.ellipsis),
-          ],
-          const SizedBox(height: 20),
-          Divider(height: 1, color: colors.outline),
-          const SizedBox(height: 12),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.movie_outlined, size: 14, color: colors.onSurface.withValues(alpha: 0.5)),
-            const SizedBox(width: 6),
-            Text('来自 MookNote'.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.5))),
+      decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withValues(alpha: 0.1),
+                blurRadius: 20,
+                offset: const Offset(0, 10))
           ]),
-        ])),
-      ]),
+      child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (hasPoster)
+              ClipRRect(
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(16)),
+                  child: FadeInLocalImage(
+                      path: movie.posterPath,
+                      width: 320,
+                      height: 200,
+                      fit: BoxFit.cover,
+                      fadeIn: !_isCapturing,
+                      onImageLoaded: () => _onCoverLoaded(0),
+                      onImageError: () => _onCoverError(0))),
+            Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(movie.title,
+                          style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: colors.onSurface)),
+                      if (movie.alternateTitles.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(movie.alternateTitles.join(' / '),
+                            style: TextStyle(
+                                fontSize: 14,
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.6))),
+                      ],
+                      const SizedBox(height: 16),
+                      if (movie.rating != null && movie.rating! > 0) ...[
+                        Row(children: [
+                          const Icon(Icons.star,
+                              size: 18, color: Color(0xFFFFB800)),
+                          const SizedBox(width: 4),
+                          Text(movie.rating!.toStringAsFixed(1),
+                              style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFFFFB800))),
+                          const SizedBox(width: 4),
+                          Text('/ 10',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color:
+                                      colors.onSurface.withValues(alpha: 0.4))),
+                        ]),
+                        const SizedBox(height: 12),
+                      ],
+                      if (movie.directors.isNotEmpty)
+                        _infoRow('导演'.tr, movie.directors.join(' / '), colors),
+                      if (movie.writers.isNotEmpty)
+                        _infoRow('编剧'.tr, movie.writers.join(' / '), colors),
+                      if (movie.actors.isNotEmpty)
+                        _infoRow(
+                            '主演'.tr, movie.actors.take(3).join(' / '), colors),
+                      if (movie.genres.isNotEmpty)
+                        _infoRow('类型'.tr, movie.genres.join(' / '), colors),
+                      if (movie.releaseDate != null)
+                        _infoRow('上映'.tr, _fmtDate(movie.releaseDate!), colors),
+                      if (movie.summary != null &&
+                          movie.summary!.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Text('简介'.tr,
+                            style: TextStyle(
+                                fontSize: 12,
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.4))),
+                        const SizedBox(height: 8),
+                        Text(markdownToPlainText(movie.summary!),
+                            style: TextStyle(
+                                fontSize: 13,
+                                color: colors.onSurface.withValues(alpha: 0.6),
+                                height: 1.6),
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis),
+                      ],
+                      const SizedBox(height: 20),
+                      Divider(height: 1, color: colors.outline),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Expanded(
+                            child: Row(children: [
+                          Icon(Icons.movie_outlined,
+                              size: 14,
+                              color: colors.onSurface.withValues(alpha: 0.5)),
+                          const SizedBox(width: 6),
+                          Flexible(
+                              child: Text('来自 MookNote'.tr,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: colors.onSurface
+                                          .withValues(alpha: 0.5)))),
+                        ])),
+                        _buildQrCode(
+                            72, colors.onSurface.withValues(alpha: 0.55)),
+                      ]),
+                    ])),
+          ]),
     );
   }
 
   Widget _infoRow(String label, String value, ColorScheme colors) {
-    return Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('$label：', style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
-      Expanded(child: Text(value, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.75)))),
-    ]));
+    return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$label：',
+              style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4))),
+          Expanded(
+              child: Text(value,
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: colors.onSurface.withValues(alpha: 0.75)))),
+        ]));
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -398,51 +686,156 @@ class _MovieSharePageState extends State<MovieSharePage> {
 
     return Container(
       width: 300,
-      decoration: BoxDecoration(color: const Color(0xFFFFFBF5), borderRadius: BorderRadius.circular(8),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 16, offset: const Offset(0, 6))]),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(padding: const EdgeInsets.all(16), child: Column(children: [
-          if (hasPoster) ClipRRect(borderRadius: BorderRadius.circular(4),
-            child: FadeInLocalImage(path: movie.posterPath, width: 268, height: 160, fit: BoxFit.cover)),
-          const SizedBox(height: 12),
-          Text(movie.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: c, letterSpacing: 1)),
-          if (movie.alternateTitles.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(movie.alternateTitles.join(' / '), textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: c.withValues(alpha: 0.4))),
-          ],
-        ])),
-        _dashedLine(c.withValues(alpha: 0.15)),
-        Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 16), child: Column(children: [
-          _classicRow('DIRECTED BY', movie.directors.isNotEmpty ? movie.directors.join(', ') : '--'),
-          const SizedBox(height: 10),
-          _classicRow('STARRING', movie.actors.isNotEmpty ? movie.actors.take(3).join(', ') : '--'),
-          const SizedBox(height: 10),
-          _classicRow('GENRE', movie.genres.isNotEmpty ? movie.genres.join(' / ') : '--'),
-          const SizedBox(height: 10),
-          _classicRow('RELEASE', movie.releaseDate != null ? _fmtDate(movie.releaseDate!) : '--'),
-          if (movie.rating != null && movie.rating! > 0) ...[
-            const SizedBox(height: 10),
-            _classicRow('RATING', '${movie.rating!.toStringAsFixed(1)} / 10'),
-          ],
-          const SizedBox(height: 14),
-          Row(children: [
-            Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(border: Border.all(color: c.withValues(alpha: 0.2), width: 0.5)),
-              child: Text(_statusEN(movie.status), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, letterSpacing: 2, color: c.withValues(alpha: 0.5)))),
-            const Spacer(),
-            Icon(Icons.movie_outlined, size: 12, color: c.withValues(alpha: 0.3)),
-            const SizedBox(width: 4),
-            Text('MookNote', style: TextStyle(fontSize: 9, letterSpacing: 1, color: c.withValues(alpha: 0.3))),
+      decoration: BoxDecoration(
+          color: const Color(0xFFFFFBF5),
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withValues(alpha: 0.08),
+                blurRadius: 16,
+                offset: const Offset(0, 6))
           ]),
-        ])),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(children: [
+              if (hasPoster)
+                ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: FadeInLocalImage(
+                        path: movie.posterPath,
+                        width: 268,
+                        height: 160,
+                        fit: BoxFit.cover,
+                        fadeIn: !_isCapturing,
+                        onImageLoaded: () => _onCoverLoaded(1),
+                        onImageError: () => _onCoverError(1))),
+              const SizedBox(height: 12),
+              Text(movie.title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: c,
+                      letterSpacing: 1)),
+              if (movie.alternateTitles.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(movie.alternateTitles.join(' / '),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 11, color: c.withValues(alpha: 0.4))),
+              ],
+            ])),
+        _dashedLine(c.withValues(alpha: 0.15)),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+            child: Column(children: [
+              _classicRow(
+                  'DIRECTED BY',
+                  movie.directors.isNotEmpty
+                      ? movie.directors.join(', ')
+                      : '--'),
+              const SizedBox(height: 10),
+              _classicRow(
+                  'STARRING',
+                  movie.actors.isNotEmpty
+                      ? movie.actors.take(3).join(', ')
+                      : '--'),
+              const SizedBox(height: 10),
+              _classicRow('GENRE',
+                  movie.genres.isNotEmpty ? movie.genres.join(' / ') : '--'),
+              const SizedBox(height: 10),
+              _classicRow(
+                  'RELEASE',
+                  movie.releaseDate != null
+                      ? _fmtDate(movie.releaseDate!)
+                      : '--'),
+              if (movie.rating != null && movie.rating! > 0) ...[
+                const SizedBox(height: 10),
+                _classicRow(
+                    'RATING', '${movie.rating!.toStringAsFixed(1)} / 10'),
+              ],
+              const SizedBox(height: 14),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                            border: Border.all(
+                                color: c.withValues(alpha: 0.2), width: 0.5)),
+                        child: Text(_statusEN(movie.status),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 2,
+                                color: c.withValues(alpha: 0.5))),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.movie_outlined,
+                            size: 12, color: c.withValues(alpha: 0.3)),
+                        const SizedBox(width: 4),
+                        Flexible(
+                            child: Text('MookNote',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 9,
+                                    letterSpacing: 1,
+                                    color: c.withValues(alpha: 0.3)))),
+                      ]),
+                    ])),
+                const SizedBox(width: 16),
+                Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 90,
+                    height: 90,
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(
+                          color: c.withValues(alpha: 0.16), width: 0.6),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: _buildQrCode(78, c.withValues(alpha: 0.55)),
+                  ),
+                  const SizedBox(height: 5),
+                  Text('扫码打开'.tr,
+                      style: TextStyle(
+                          fontSize: 8,
+                          letterSpacing: 0.8,
+                          color: c.withValues(alpha: 0.42))),
+                ]),
+              ]),
+            ])),
       ]),
     );
   }
 
   Widget _classicRow(String label, String value) {
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(width: 80, child: Text(label, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, letterSpacing: 1.5, color: const Color(0xFF2D2D2D).withValues(alpha: 0.35)))),
-      Expanded(child: Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF2D2D2D), height: 1.4))),
+      SizedBox(
+          width: 80,
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.5,
+                  color: const Color(0xFF2D2D2D).withValues(alpha: 0.35)))),
+      Expanded(
+          child: Text(value,
+              style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF2D2D2D),
+                  height: 1.4))),
     ]);
   }
 
@@ -458,75 +851,184 @@ class _MovieSharePageState extends State<MovieSharePage> {
 
     return Container(
       width: 340,
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 24, offset: const Offset(0, 6))]),
+      decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 24,
+                offset: const Offset(0, 6))
+          ]),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         // Header
-        Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 14), child: Row(children: [
-          Image.asset('assets/images/ticket/maoyan.png', width: 36, height: 36, errorBuilder: (_, __, ___) => const Icon(Icons.local_movies, size: 36, color: text)),
-          const SizedBox(width: 10),
-          Text(_platformCtrl.text.isNotEmpty ? _platformCtrl.text : 'MookNote', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: text, letterSpacing: 0.5)),
-        ])),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+            child: Row(children: [
+              Image.asset('assets/images/ticket/maoyan.png',
+                  width: 36,
+                  height: 36,
+                  errorBuilder: (_, __, ___) =>
+                      const Icon(Icons.local_movies, size: 36, color: text)),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: Text(
+                      _platformCtrl.text.isNotEmpty
+                          ? _platformCtrl.text
+                          : 'MookNote',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: text,
+                          letterSpacing: 0.5))),
+            ])),
         Container(height: 0.5, color: const Color(0xFFF0EDE5)),
 
         // Body
-        Padding(padding: const EdgeInsets.fromLTRB(20, 18, 20, 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // 影院
-          Text(_cinemaCtrl.text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: text, letterSpacing: 0.5)),
-          const SizedBox(height: 14),
-          // 片名
-          Text(movie.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: text, letterSpacing: 0.5, height: 1.3)),
-          const SizedBox(height: 4),
-          Text(_subtitleText(movie), style: const TextStyle(fontSize: 12, color: Color(0xFF666666), letterSpacing: 0.5)),
-          const SizedBox(height: 16),
-          // 场次
-          Row(children: [
-            Icon(Icons.desktop_windows_outlined, size: 15, color: text.withValues(alpha: 0.6)),
-            const SizedBox(width: 8),
-            Text(_hallCtrl.text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: text.withValues(alpha: 0.8))),
-          ]),
-          const SizedBox(height: 8),
-          Row(children: [
-            Text('{row}排{num}座'.trf({'row': _seatRowCtrl.text, 'num': _seatNumCtrl.text}), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: text.withValues(alpha: 0.8))),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('|', style: TextStyle(color: Color(0xFFD0CCC0), fontWeight: FontWeight.w300))),
-            Text(widget.movie.releaseDate != null
-                ? '{y}年{m}月{d}日'.trf({'y': widget.movie.releaseDate!.year, 'm': widget.movie.releaseDate!.month, 'd': widget.movie.releaseDate!.day})
-                : '待定'.tr, style: TextStyle(fontSize: 14, color: text.withValues(alpha: 0.6))),
-          ]),
-        ])),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // 影院
+              Text(_cinemaCtrl.text,
+                  style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: text,
+                      letterSpacing: 0.5)),
+              const SizedBox(height: 14),
+              // 片名
+              Text(movie.title,
+                  style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      color: text,
+                      letterSpacing: 0.5,
+                      height: 1.3)),
+              const SizedBox(height: 4),
+              Text(_subtitleText(movie),
+                  style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF666666),
+                      letterSpacing: 0.5)),
+              const SizedBox(height: 16),
+              // 场次
+              Row(children: [
+                Icon(Icons.desktop_windows_outlined,
+                    size: 15, color: text.withValues(alpha: 0.6)),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(_hallCtrl.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: text.withValues(alpha: 0.8)))),
+              ]),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                    child: Text(
+                        '{row}排{num}座'.trf({
+                          'row': _seatRowCtrl.text,
+                          'num': _seatNumCtrl.text
+                        }),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: text.withValues(alpha: 0.8)))),
+                const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text('|',
+                        style: TextStyle(
+                            color: Color(0xFFD0CCC0),
+                            fontWeight: FontWeight.w300))),
+                Flexible(
+                    child: Text(
+                        widget.movie.releaseDate != null
+                            ? '{y}年{m}月{d}日'.trf({
+                                'y': widget.movie.releaseDate!.year,
+                                'm': widget.movie.releaseDate!.month,
+                                'd': widget.movie.releaseDate!.day
+                              })
+                            : '待定'.tr,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 14, color: text.withValues(alpha: 0.6)))),
+              ]),
+            ])),
 
         // 撕票线
         _tearScissors(bg),
 
         // Footer
-        Padding(padding: const EdgeInsets.fromLTRB(20, 10, 20, 16), child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Container(width: 100, height: 100, decoration: BoxDecoration(border: Border.all(color: const Color(0xFFE8E4DA), width: 0.5)),
-            child: Image.asset('assets/images/ticket/qr.png', fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink())),
-          const SizedBox(width: 16),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _ticketDetail('票价'.tr, _priceCtrl.text, isPrice: true),
-            _ticketDetail('服务费'.tr, _serviceFeeCtrl.text),
-            _ticketDetail('出票日期'.tr, _issueTimeCtrl.text),
-            _ticketDetail(_platformCtrl.text.isNotEmpty ? _platformCtrl.text : '平台'.tr, '已出票'.tr),
-            const SizedBox(height: 4),
-            Text(_ticketCodeCtrl.text, style: const TextStyle(fontFamily: 'monospace', fontSize: 9, letterSpacing: 0.8, color: muted)),
-          ])),
-        ])),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Container(
+                  width: 100,
+                  height: 100,
+                  decoration: BoxDecoration(
+                      border: Border.all(
+                          color: const Color(0xFFE8E4DA), width: 0.5)),
+                  child: _buildQrCode(100, muted)),
+              const SizedBox(width: 16),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    _ticketDetail('票价'.tr, _priceCtrl.text, isPrice: true),
+                    _ticketDetail('服务费'.tr, _serviceFeeCtrl.text),
+                    _ticketDetail('出票日期'.tr, _issueTimeCtrl.text),
+                    _ticketDetail(
+                        _platformCtrl.text.isNotEmpty
+                            ? _platformCtrl.text
+                            : '平台'.tr,
+                        '已出票'.tr),
+                    const SizedBox(height: 4),
+                    Text(_ticketCodeCtrl.text,
+                        style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 9,
+                            letterSpacing: 0.8,
+                            color: muted)),
+                  ])),
+            ])),
       ]),
     );
   }
 
   Widget _ticketDetail(String label, String value, {bool isPrice = false}) {
-    return Padding(padding: const EdgeInsets.only(bottom: 4), child: Row(children: [
-      Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF999999))),
-      const Spacer(),
-      Text(value, style: TextStyle(
-        fontSize: isPrice ? 16 : 12,
-        fontWeight: isPrice ? FontWeight.w700 : FontWeight.w500,
-        color: isPrice ? const Color(0xFFE5342F) : const Color(0xFF1A1A1A),
-      )),
-    ]));
+    return Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(children: [
+          Flexible(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style:
+                      const TextStyle(fontSize: 11, color: Color(0xFF999999)))),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: isPrice ? 16 : 12,
+                    fontWeight: isPrice ? FontWeight.w700 : FontWeight.w500,
+                    color: isPrice
+                        ? const Color(0xFFE5342F)
+                        : const Color(0xFF1A1A1A),
+                  ))),
+        ]));
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -542,136 +1044,319 @@ class _MovieSharePageState extends State<MovieSharePage> {
 
     return Container(
       width: 360,
-      decoration: BoxDecoration(color: const Color(0xFFFFFFFB),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 2)),
-          BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 40, offset: const Offset(0, 8)),
-        ]),
+      decoration: BoxDecoration(color: const Color(0xFFFFFFFB), boxShadow: [
+        BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 2)),
+        BoxShadow(
+            color: Colors.black.withValues(alpha: 0.10),
+            blurRadius: 40,
+            offset: const Offset(0, 8)),
+      ]),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         // 红色头部
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           color: red,
           child: Row(children: [
-            const Text('MookNote', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white, letterSpacing: 0.5)),
-            const Spacer(),
-            Text('收藏纪念\nCOLLECTIBLE'.tr, textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 8, color: Colors.white.withValues(alpha: 0.7), letterSpacing: 0.5, height: 1.5)),
+            const Expanded(
+                child: Text('MookNote',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        letterSpacing: 0.5))),
+            const SizedBox(width: 8),
+            Text('收藏纪念\nCOLLECTIBLE'.tr,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                    fontSize: 8,
+                    color: Colors.white.withValues(alpha: 0.7),
+                    letterSpacing: 0.5,
+                    height: 1.5)),
           ]),
         ),
 
         // 主体
-        Padding(padding: const EdgeInsets.fromLTRB(24, 22, 24, 0), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // 影院
-          Row(children: [
-            const Icon(Icons.location_on_outlined, size: 14, color: red),
-            const SizedBox(width: 4),
-            Text(_cinemaCtrl.text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Color(0xFF6B6B6B), letterSpacing: 0.3)),
-          ]),
-          const SizedBox(height: 16),
-          // 标题
-          Text(movie.title, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: text, letterSpacing: 0.5, height: 1.15)),
-          const SizedBox(height: 6),
-          // 标签
-          Wrap(spacing: 8, runSpacing: 6, children: [
-            if (movie.genres.isNotEmpty) ...movie.genres.take(3).map((g) => _tagChip(g)),
-            if (movie.releaseDate != null) _tagChip(_fmtDate(movie.releaseDate!)),
-          ]),
-          const SizedBox(height: 20),
-          // 三列网格
-          Container(
-            decoration: const BoxDecoration(border: Border(top: BorderSide(color: line, width: 0.5), bottom: BorderSide(color: line, width: 0.5))),
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Row(children: [
-              _gridCol('影厅'.tr, _hallCtrl.text, red),
-              Container(width: 0.5, height: 36, color: const Color(0xFFF2EDE5)),
-              _gridCol('座位'.tr, '{row}排{num}座'.trf({'row': _seatRowCtrl.text, 'num': _seatNumCtrl.text}), text),
-              Container(width: 0.5, height: 36, color: const Color(0xFFF2EDE5)),
-              _gridCol('上映'.tr, movie.releaseDate != null ? _fmtDate(movie.releaseDate!) : '--', red),
-            ]),
-          ),
-        ])),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // 影院
+              Row(children: [
+                const Icon(Icons.location_on_outlined, size: 14, color: red),
+                const SizedBox(width: 4),
+                Expanded(
+                    child: Text(_cinemaCtrl.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF6B6B6B),
+                            letterSpacing: 0.3))),
+              ]),
+              const SizedBox(height: 16),
+              // 标题
+              Text(movie.title,
+                  style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w700,
+                      color: text,
+                      letterSpacing: 0.5,
+                      height: 1.15)),
+              const SizedBox(height: 6),
+              // 标签
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                if (movie.genres.isNotEmpty)
+                  ...movie.genres.take(3).map((g) => _tagChip(g)),
+                if (movie.releaseDate != null)
+                  _tagChip(_fmtDate(movie.releaseDate!)),
+              ]),
+              const SizedBox(height: 20),
+              // 三列网格
+              Container(
+                decoration: const BoxDecoration(
+                    border: Border(
+                        top: BorderSide(color: line, width: 0.5),
+                        bottom: BorderSide(color: line, width: 0.5))),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(children: [
+                  _gridCol('影厅'.tr, _hallCtrl.text, red),
+                  Container(
+                      width: 0.5, height: 36, color: const Color(0xFFF2EDE5)),
+                  _gridCol(
+                      '座位'.tr,
+                      '{row}排{num}座'.trf(
+                          {'row': _seatRowCtrl.text, 'num': _seatNumCtrl.text}),
+                      text),
+                  Container(
+                      width: 0.5, height: 36, color: const Color(0xFFF2EDE5)),
+                  _gridCol(
+                      '上映'.tr,
+                      movie.releaseDate != null
+                          ? _fmtDate(movie.releaseDate!)
+                          : '--',
+                      red),
+                ]),
+              ),
+            ])),
 
         // 撕票线（圆形缺口）
         _tearCircles(),
 
         // 底部信息
-        Padding(padding: const EdgeInsets.fromLTRB(24, 10, 24, 0), child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Container(width: 120, height: 120, decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFE8E2D8), width: 0.5)),
-            child: Image.asset('assets/images/ticket/qr.png', fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink())),
-          const SizedBox(width: 16),
-          Expanded(child: Column(children: [
-            _collectInfo('票价'.tr, '¥${_priceCtrl.text}', isPrice: true),
-            _collectInfo('服务费'.tr, '¥${_serviceFeeCtrl.text}'),
-            _collectInfo('时间'.tr, _issueTimeCtrl.text),
-            _collectInfo('平台'.tr, 'MookNote'),
-            _collectInfo('编码'.tr, _ticketCodeCtrl.text, isCode: true),
-          ])),
-        ])),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                          color: const Color(0xFFE8E2D8), width: 0.5)),
+                  child: _buildQrCode(120, light)),
+              const SizedBox(width: 16),
+              Expanded(
+                  child: Column(children: [
+                _collectInfo('票价'.tr, '¥${_priceCtrl.text}', isPrice: true),
+                _collectInfo('服务费'.tr, '¥${_serviceFeeCtrl.text}'),
+                _collectInfo('时间'.tr, _issueTimeCtrl.text),
+                _collectInfo('平台'.tr, 'MookNote'),
+                _collectInfo('编码'.tr, _ticketCodeCtrl.text, isCode: true),
+              ])),
+            ])),
 
         // 底部条
-        Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 14), child: Row(children: [
-          Text('MOOKNOTE MOVIE · TICKET', style: TextStyle(fontSize: 9, letterSpacing: 1, color: light.withValues(alpha: 0.7))),
-          const Spacer(),
-          Text(_ticketCodeCtrl.text, style: TextStyle(fontSize: 9, letterSpacing: 0.5, color: light.withValues(alpha: 0.7))),
-        ])),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
+            child: Row(children: [
+              Expanded(
+                  child: Text('MOOKNOTE MOVIE · TICKET',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 9,
+                          letterSpacing: 1,
+                          color: light.withValues(alpha: 0.7)))),
+              const SizedBox(width: 8),
+              Flexible(
+                  child: Text(_ticketCodeCtrl.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                          fontSize: 9,
+                          letterSpacing: 0.5,
+                          color: light.withValues(alpha: 0.7)))),
+            ])),
       ]),
     );
   }
 
   Widget _tagChip(String text) {
-    return Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(border: Border.all(color: const Color(0xFFEBE5D9), width: 0.5), borderRadius: BorderRadius.circular(3)),
-      child: Text(text, style: const TextStyle(fontSize: 10, color: Color(0xFF6B6B6B), letterSpacing: 0.5)));
+    return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+            border: Border.all(color: const Color(0xFFEBE5D9), width: 0.5),
+            borderRadius: BorderRadius.circular(3)),
+        child: Text(text,
+            style: const TextStyle(
+                fontSize: 10, color: Color(0xFF6B6B6B), letterSpacing: 0.5)));
   }
 
   Widget _gridCol(String label, String value, Color valueColor) {
-    return Expanded(child: Column(children: [
-      Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF8C8C8C), letterSpacing: 1)),
+    return Expanded(
+        child: Column(children: [
+      Text(label,
+          style: const TextStyle(
+              fontSize: 9, color: Color(0xFF8C8C8C), letterSpacing: 1)),
       const SizedBox(height: 4),
-      Text(value, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: valueColor, letterSpacing: 0.5)),
+      Text(value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: valueColor,
+              letterSpacing: 0.5)),
     ]));
   }
 
-  Widget _collectInfo(String label, String value, {bool isPrice = false, bool isCode = false}) {
-    return Padding(padding: const EdgeInsets.only(bottom: 3), child: Row(children: [
-      SizedBox(width: 32, child: Text(label, style: const TextStyle(fontSize: 9, color: Color(0xFF8C8C8C), letterSpacing: 0.5))),
-      Expanded(child: Text(value, textAlign: TextAlign.right, style: TextStyle(
-        fontSize: isPrice ? 15 : 10,
-        fontWeight: isPrice ? FontWeight.w700 : FontWeight.w500,
-        color: isPrice ? const Color(0xFFC0392B) : const Color(0xFF1A1A1A).withValues(alpha: 0.8),
-        fontFamily: isCode ? 'monospace' : null,
-        letterSpacing: isCode ? 0.5 : 0,
-      ))),
-    ]));
+  Widget _collectInfo(String label, String value,
+      {bool isPrice = false, bool isCode = false}) {
+    return Padding(
+        padding: const EdgeInsets.only(bottom: 3),
+        child: Row(children: [
+          SizedBox(
+              width: 32,
+              child: Text(label,
+                  style: const TextStyle(
+                      fontSize: 9,
+                      color: Color(0xFF8C8C8C),
+                      letterSpacing: 0.5))),
+          Expanded(
+              child: Text(value,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: isPrice ? 15 : 10,
+                    fontWeight: isPrice ? FontWeight.w700 : FontWeight.w500,
+                    color: isPrice
+                        ? const Color(0xFFC0392B)
+                        : const Color(0xFF1A1A1A).withValues(alpha: 0.8),
+                    fontFamily: isCode ? 'monospace' : null,
+                    letterSpacing: isCode ? 0.5 : 0,
+                  ))),
+        ]));
+  }
+
+  Widget _buildQrCode(double size, Color placeholderColor) {
+    final url = _shareUrl;
+    if (url != null) {
+      return QrImageView(
+          data: url,
+          size: size,
+          padding: const EdgeInsets.all(6),
+          backgroundColor: Colors.white,
+          errorCorrectionLevel: QrErrorCorrectLevel.M);
+    }
+    if (_isCreatingLink) {
+      return Container(
+        key: const ValueKey('movie-share-qr-pending'),
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(size * 0.32),
+        color: Colors.white,
+        child: CircularProgressIndicator(
+            strokeWidth: 1.5, color: placeholderColor),
+      );
+    }
+    return Container(
+      key: const ValueKey('movie-share-qr-brand'),
+      width: size,
+      height: size,
+      color: Colors.white,
+      alignment: Alignment.center,
+      child: Icon(Icons.movie_outlined,
+          size: size * 0.3, color: placeholderColor.withValues(alpha: 0.3)),
+    );
   }
 
   // ─── 通用组件 ───
 
   Widget _dashedLine(Color color) {
-    return Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: CustomPaint(size: const Size(double.infinity, 1), painter: _DashedLinePainter(color: color)));
+    return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: CustomPaint(
+            size: const Size(double.infinity, 1),
+            painter: _DashedLinePainter(color: color)));
   }
 
   Widget _tearScissors(Color bg) {
-    return SizedBox(height: 28, child: Stack(children: [
-      Positioned(left: 20, right: 20, top: 13, child: CustomPaint(
-        size: const Size(double.infinity, 1), painter: _DashedLinePainter(color: const Color(0xFFC8C4B8), dashWidth: 6, dashSpace: 8))),
-      const Positioned(left: 2, top: 4, child: Icon(Icons.content_cut, size: 16, color: Color(0xFF999999))),
-    ]));
+    return SizedBox(
+        height: 28,
+        child: Stack(children: [
+          Positioned(
+              left: 20,
+              right: 20,
+              top: 13,
+              child: CustomPaint(
+                  size: const Size(double.infinity, 1),
+                  painter: _DashedLinePainter(
+                      color: const Color(0xFFC8C4B8),
+                      dashWidth: 6,
+                      dashSpace: 8))),
+          const Positioned(
+              left: 2,
+              top: 4,
+              child:
+                  Icon(Icons.content_cut, size: 16, color: Color(0xFF999999))),
+        ]));
   }
 
   Widget _tearCircles() {
-    return Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: SizedBox(height: 24, child: Stack(children: [
-      Positioned(left: 0, right: 0, top: 11, child: CustomPaint(
-        size: const Size(double.infinity, 1), painter: _DashedLinePainter(color: const Color(0xFFD8D0C0), dashWidth: 9, dashSpace: 9))),
-      Positioned(left: -30, top: 5.5, child: Container(width: 13, height: 13, decoration: const BoxDecoration(color: Color(0xFFEBE5DB), shape: BoxShape.circle))),
-      Positioned(right: -30, top: 5.5, child: Container(width: 13, height: 13, decoration: const BoxDecoration(color: Color(0xFFEBE5DB), shape: BoxShape.circle))),
-    ])));
+    return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: SizedBox(
+            height: 24,
+            child: Stack(children: [
+              Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 11,
+                  child: CustomPaint(
+                      size: const Size(double.infinity, 1),
+                      painter: _DashedLinePainter(
+                          color: const Color(0xFFD8D0C0),
+                          dashWidth: 9,
+                          dashSpace: 9))),
+              Positioned(
+                  left: -30,
+                  top: 5.5,
+                  child: Container(
+                      width: 13,
+                      height: 13,
+                      decoration: const BoxDecoration(
+                          color: Color(0xFFEBE5DB), shape: BoxShape.circle))),
+              Positioned(
+                  right: -30,
+                  top: 5.5,
+                  child: Container(
+                      width: 13,
+                      height: 13,
+                      decoration: const BoxDecoration(
+                          color: Color(0xFFEBE5DB), shape: BoxShape.circle))),
+            ])));
   }
 
-  String _fmtDate(DateTime d) => '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
+  String _fmtDate(DateTime d) =>
+      '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
   String _subtitleText(Movie m) {
     final parts = <String>[];
@@ -694,22 +1379,146 @@ class _MovieSharePageState extends State<MovieSharePage> {
 
   // ─── 生成分享 ───
 
+  void _onCoverLoaded(int style) {
+    if (style != _currentStyle) return;
+    _loadedCoverStyle = style;
+    _failedCoverStyle = null;
+    _completeCoverWait(style);
+  }
+
+  void _onCoverError(int style) {
+    if (style != _currentStyle) return;
+    _failedCoverStyle = style;
+    _completeCoverWait(style);
+  }
+
+  void _completeCoverWait(int style) {
+    if (_waitingCoverStyle != style) return;
+    _waitingCoverStyle = null;
+    final completer = _coverLoadCompleter;
+    _coverLoadCompleter = null;
+    if (completer != null && !completer.isCompleted) completer.complete();
+  }
+
+  Future<void> _ensureCoverReady() async {
+    if (!_hasPoster || !_currentStyleShowsCover) return;
+    final style = _currentStyle;
+    if (_loadedCoverStyle == style) return;
+    if (_failedCoverStyle == style)
+      throw MovieShareException('封面加载失败，请更换封面后重试'.tr);
+    final completer = Completer<void>();
+    _waitingCoverStyle = style;
+    _coverLoadCompleter = completer;
+    try {
+      await completer.future.timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      if (_waitingCoverStyle == style) {
+        _waitingCoverStyle = null;
+        _coverLoadCompleter = null;
+      }
+      throw MovieShareException('封面加载超时，请稍后重试'.tr);
+    }
+    if (_failedCoverStyle == style)
+      throw MovieShareException('封面加载失败，请更换封面后重试'.tr);
+  }
+
   Future<void> _generateAndShare() async {
+    if (_isBusy) return;
     setState(() => _isGenerating = true);
     try {
-      final boundary = _posterKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) throw Exception('无法获取海报边界'.tr);
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) throw Exception('无法生成图片数据'.tr);
-      final tempDir = await getTemporaryDirectory();
-      final file = File('${tempDir.path}/movie_poster_${DateTime.now().millisecondsSinceEpoch}.png');
-      await file.writeAsBytes(byteData.buffer.asUint8List());
-      await Share.shareXFiles([XFile(file.path)], text: '分享影视：{title}'.trf({'title': widget.movie.title}));
+      await _captureAndShare('分享影视：{title}'.trf({'title': widget.movie.title}));
     } catch (e) {
       if (mounted) ToastUtil.show(context, '生成海报失败：{e}'.trf({'e': e}));
     } finally {
       if (mounted) setState(() => _isGenerating = false);
+    }
+  }
+
+  Future<String?> _ensureShareUrl({bool silent = false}) async {
+    final cached = _shareUrl;
+    if (cached != null) return cached;
+    setState(() => _isCreatingLink = true);
+    try {
+      final result = await _shareService.createShare(widget.movie);
+      if (!mounted) return null;
+      setState(() => _shareUrl = result.url);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return null;
+      return result.url;
+    } catch (e) {
+      if (mounted && !silent) {
+        ToastUtil.show(context, '生成分享链接失败：{e}'.trf({'e': e}));
+      }
+      return null;
+    } finally {
+      if (mounted) setState(() => _isCreatingLink = false);
+    }
+  }
+
+  Future<void> _shareLink() async {
+    if (_isBusy) return;
+    final url = await _ensureShareUrl();
+    if (url == null || !mounted) return;
+    final shareTitle = '分享影视：{title}'.trf({'title': widget.movie.title});
+    try {
+      await Share.share('$shareTitle\n$url', subject: shareTitle);
+    } catch (e) {
+      if (mounted) ToastUtil.show(context, '分享链接失败：{e}'.trf({'e': e}));
+    }
+  }
+
+  Future<void> _copyShareLink() async {
+    if (_isBusy) return;
+    final url = await _ensureShareUrl();
+    if (url == null || !mounted) return;
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (mounted) ToastUtil.show(context, '分享链接已复制'.tr);
+    } catch (e) {
+      if (mounted) ToastUtil.show(context, '复制链接失败：{e}'.trf({'e': e}));
+    }
+  }
+
+  Future<void> _captureAndShare(String text) async {
+    await _ensureCoverReady();
+    if (!mounted) return;
+    // 若图片加载回调发生在 post-frame 阶段，先等当前帧结束，
+    // 再等待禁用淡入后的新帧，避免 endOfFrame 命中旧帧。
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    setState(() => _isCapturing = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final boundary = _posterKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary == null) throw Exception('无法获取海报边界'.tr);
+      ui.Image? image;
+      File? tempFile;
+      try {
+        image = await boundary.toImage(pixelRatio: 3.0);
+        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (byteData == null) throw Exception('无法生成图片数据'.tr);
+        final tempDir = await getTemporaryDirectory();
+        tempFile = File(
+            '${tempDir.path}/movie_poster_${DateTime.now().millisecondsSinceEpoch}.png');
+        await tempFile.writeAsBytes(
+            byteData.buffer
+                .asUint8List(byteData.offsetInBytes, byteData.lengthInBytes),
+            flush: true);
+        await Share.shareXFiles([XFile(tempFile.path, mimeType: 'image/png')],
+            text: text);
+      } finally {
+        image?.dispose();
+        // Windows 的系统分享面板可能在 shareXFiles 返回后才读取文件，非 Android 保留临时文件，交由 CacheCleaner 按策略清理。
+        if (Platform.isAndroid && tempFile != null) {
+          try {
+            if (await tempFile.exists()) await tempFile.delete();
+          } catch (_) {} // 临时文件清理失败不影响分享结果。
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isCapturing = false);
     }
   }
 }
@@ -718,13 +1527,20 @@ class _DashedLinePainter extends CustomPainter {
   final Color color;
   final double dashWidth;
   final double dashSpace;
-  _DashedLinePainter({required this.color, this.dashWidth = 4, this.dashSpace = 4});
+  _DashedLinePainter(
+      {required this.color, this.dashWidth = 4, this.dashSpace = 4});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color..strokeWidth = 1..style = PaintingStyle.stroke;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
     double x = 0;
-    while (x < size.width) { canvas.drawLine(Offset(x, 0), Offset(x + dashWidth, 0), paint); x += dashWidth + dashSpace; }
+    while (x < size.width) {
+      canvas.drawLine(Offset(x, 0), Offset(x + dashWidth, 0), paint);
+      x += dashWidth + dashSpace;
+    }
   }
 
   @override

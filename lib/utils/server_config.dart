@@ -10,6 +10,25 @@ class ServerConfig {
 
   static const String apiBase = '$baseUrl/api';
 
+  // 分享环境独立于其他接口：release 测试包可用 --dart-define=MOOKNOTE_ENV=test。
+  static const String shareEnvironment = String.fromEnvironment(
+    'MOOKNOTE_ENV',
+    defaultValue: kDebugMode ? 'test' : 'production',
+  );
+  static const bool isTestShareEnvironment = shareEnvironment == 'test';
+  static const String _testShareBaseUrl = 'http://192.168.31.48:27047';
+  static const String _productionShareBaseUrl =
+      'https://api.mooknote.iletter.top';
+
+  static const String movieShareApiBase = isTestShareEnvironment
+      ? '$_testShareBaseUrl/api'
+      : '$_productionShareBaseUrl/api';
+  static const String shareWebBase =
+      isTestShareEnvironment ? _testShareBaseUrl : _productionShareBaseUrl;
+  static const String productionShareWebBase = _productionShareBaseUrl;
+
+  static String sharePageUrl(String shareId) => '$shareWebBase/s/$shareId';
+
   /// 类型 SVG 图标清单。生产环境使用 HTTPS，图标资源沿同一来源加载。
   static const String genreIconsUrl = kDebugMode
       ? '$apiBase/genre-icons'

@@ -10,6 +10,11 @@ class FadeInLocalImage extends StatefulWidget {
   final Widget? placeholder;
   final Widget? errorWidget;
   final Duration duration;
+  final VoidCallback? onImageLoaded;
+  final VoidCallback? onImageError;
+
+  /// 截图等场景可暂时关闭淡入，确保画面以完全不透明状态绘制。
+  final bool fadeIn;
 
   const FadeInLocalImage({
     super.key,
@@ -20,6 +25,9 @@ class FadeInLocalImage extends StatefulWidget {
     this.placeholder,
     this.errorWidget,
     this.duration = const Duration(milliseconds: 400),
+    this.onImageLoaded,
+    this.onImageError,
+    this.fadeIn = true,
   });
 
   @override
@@ -42,6 +50,7 @@ class _FadeInLocalImageState extends State<FadeInLocalImage>
   late Animation<double> _opacity;
   bool _loaded = false;
   bool _error = false;
+  bool _loadEventNotified = false;
   String? _imageUrl;
   bool _useNetwork = false;
 
@@ -68,7 +77,6 @@ class _FadeInLocalImageState extends State<FadeInLocalImage>
       setState(() => _error = true);
       return;
     }
-
     if (widget.path!.startsWith('http')) {
       _useNetwork = true;
       _imageUrl = widget.path;
@@ -88,7 +96,26 @@ class _FadeInLocalImageState extends State<FadeInLocalImage>
       return;
     }
 
-    if (mounted) setState(() => _error = true);
+    if (mounted) {
+      setState(() => _error = true);
+      _notifyImageError(widget.path);
+    }
+  }
+
+  void _notifyImageLoaded(String? path) {
+    if (_loadEventNotified || widget.onImageLoaded == null) return;
+    _loadEventNotified = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.path == path) widget.onImageLoaded!();
+    });
+  }
+
+  void _notifyImageError(String? path) {
+    if (_loadEventNotified || widget.onImageError == null) return;
+    _loadEventNotified = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.path == path) widget.onImageError!();
+    });
   }
 
   @override
@@ -99,6 +126,7 @@ class _FadeInLocalImageState extends State<FadeInLocalImage>
       _loaded = false;
       _useNetwork = false;
       _imageUrl = null;
+      _loadEventNotified = false;
       _controller.reset();
       _loadImage();
     }
@@ -119,7 +147,8 @@ class _FadeInLocalImageState extends State<FadeInLocalImage>
             width: widget.width,
             height: widget.height,
             color: colors.surfaceContainerHighest,
-            child: Icon(Icons.broken_image_outlined, size: 24, color: colors.onSurface.withValues(alpha: 0.25)),
+            child: Icon(Icons.broken_image_outlined,
+                size: 24, color: colors.onSurface.withValues(alpha: 0.25)),
           );
     }
     if (!_loaded) {
@@ -131,7 +160,8 @@ class _FadeInLocalImageState extends State<FadeInLocalImage>
           );
     }
     return FadeTransition(
-      opacity: _opacity,
+      opacity:
+          widget.fadeIn ? _opacity : const AlwaysStoppedAnimation<double>(1.0),
       // 按显示尺寸 × dpr 限制解码尺寸：原图（如 4000×6000）全尺寸解码可达 ~96MB，
       // 列表快速滚动时有 OOM 风险。未显式给宽高时取父级约束。
       child: LayoutBuilder(
@@ -141,12 +171,10 @@ class _FadeInLocalImageState extends State<FadeInLocalImage>
               (constraints.hasBoundedWidth ? constraints.maxWidth : null);
           final h = widget.height ??
               (constraints.hasBoundedHeight ? constraints.maxHeight : null);
-          var cacheW = (w != null && w.isFinite && w > 0)
-              ? (w * dpr).round()
-              : null;
-          var cacheH = (h != null && h.isFinite && h > 0)
-              ? (h * dpr).round()
-              : null;
+          var cacheW =
+              (w != null && w.isFinite && w > 0) ? (w * dpr).round() : null;
+          var cacheH =
+              (h != null && h.isFinite && h > 0) ? (h * dpr).round() : null;
           // cacheWidth/cacheHeight 同时给定时，ResizeImage 默认 exact 策略会把图
           // 强解成目标尺寸（破坏宽高比：竖/横图被拉成正方形），BoxFit 的裁剪随之失效。
           // 只保留长边约束、按原比例解码，缩放/裁剪交给绘制阶段的 BoxFit。
@@ -165,14 +193,22 @@ class _FadeInLocalImageState extends State<FadeInLocalImage>
                   fit: widget.fit,
                   cacheWidth: cacheW,
                   cacheHeight: cacheH,
+                  frameBuilder:
+                      (context, child, frame, wasSynchronouslyLoaded) {
+                    if (frame != null) _notifyImageLoaded(widget.path);
+                    return child;
+                  },
                   errorBuilder: (_, e, __) {
+                    _notifyImageError(widget.path);
                     debugPrint('[Image] 网络加载失败: $_imageUrl, 错误: $e');
                     return widget.errorWidget ??
                         Container(
                           width: widget.width,
                           height: widget.height,
                           color: colors.surfaceContainerHighest,
-                          child: Icon(Icons.broken_image_outlined, size: 24, color: colors.onSurface.withValues(alpha: 0.25)),
+                          child: Icon(Icons.broken_image_outlined,
+                              size: 24,
+                              color: colors.onSurface.withValues(alpha: 0.25)),
                         );
                   },
                 )
@@ -183,13 +219,23 @@ class _FadeInLocalImageState extends State<FadeInLocalImage>
                   fit: widget.fit,
                   cacheWidth: cacheW,
                   cacheHeight: cacheH,
-                  errorBuilder: (_, __, ___) => widget.errorWidget ??
-                      Container(
-                        width: widget.width,
-                        height: widget.height,
-                        color: colors.surfaceContainerHighest,
-                        child: Icon(Icons.broken_image_outlined, size: 24, color: colors.onSurface.withValues(alpha: 0.25)),
-                      ),
+                  frameBuilder:
+                      (context, child, frame, wasSynchronouslyLoaded) {
+                    if (frame != null) _notifyImageLoaded(widget.path);
+                    return child;
+                  },
+                  errorBuilder: (_, __, ___) {
+                    _notifyImageError(widget.path);
+                    return widget.errorWidget ??
+                        Container(
+                          width: widget.width,
+                          height: widget.height,
+                          color: colors.surfaceContainerHighest,
+                          child: Icon(Icons.broken_image_outlined,
+                              size: 24,
+                              color: colors.onSurface.withValues(alpha: 0.25)),
+                        );
+                  },
                 );
         },
       ),
