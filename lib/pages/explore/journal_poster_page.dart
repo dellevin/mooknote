@@ -39,9 +39,6 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
   // true=截图态：临时挂回全量海报树（供 RepaintBoundary 完整光栅化）；
   // false=预览态：Sliver 懒加载，仅构建可见区，大数据量也不卡
   bool _renderForCapture = false;
-  // 切换布局时的过渡加载态：先画 loading，下一帧再挂重内容，避免同帧卡顿
-  bool _layoutLoading = false;
-  static const _previewWarmImageLimit = 12;
   static const _warmImageConcurrency = 6;
   static const _warmImageTimeout = Duration(seconds: 2);
 
@@ -76,19 +73,10 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
     });
   }
 
-  /// 切换布局：先显示 loading，预解码目标布局的全部封面，
-  /// 等图片真正就绪后再挂内容，loading 才消失（期间转圈持续动画）。
-  Future<void> _switchLayout(int layout) async {
-    if (layout == _layout || _layoutLoading) return;
-    final filtered = _filtered;
-    setState(() {
-      _layout = layout;
-      _layoutLoading = true;
-    });
-    // 预览只预热首屏附近的有限封面，离屏图片交给懒加载按需解码。
-    await _warmImages(filtered, maxImages: _previewWarmImageLimit);
-    if (!mounted) return;
-    setState(() => _layoutLoading = false);
+  /// 预览使用懒加载和分块海报墙，布局切换无需等待图片预解码。
+  void _switchLayout(int layout) {
+    if (layout == _layout) return;
+    setState(() => _layout = layout);
   }
 
   bool _isInScope(JournalItem item) {
@@ -385,32 +373,13 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
                     sliver: SliverToBoxAdapter(child: _emptyHint()),
                   )
                 else ...[
-                  if (_layoutLoading)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(
-                              width: 28,
-                              height: 28,
-                              child: CircularProgressIndicator(strokeWidth: 2.5),
-                            ),
-                            const SizedBox(height: 14),
-                            Text('加载中...'.tr,
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    color: _ink.withValues(alpha: 0.5))),
-                          ],
-                        ),
-                      ),
-                    )
-                  else if (_layout == 2 || _layout == 3)
+                  if (_layout == 2 || _layout == 3)
                     SliverPadding(
                       padding: hPad,
-                      sliver: SliverToBoxAdapter(
-                        child: _buildWall(filtered, _layout == 3 ? 72 : 104),
+                      sliver: _lazyWall(
+                        filtered,
+                        _layout == 3 ? 72 : 104,
+                        _layout == 3 ? 36 : 24,
                       ),
                     )
                   else
@@ -696,6 +665,24 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
   static const _wallSidePadding = 14.0;
   // 从浅到深的倾角候选（弧度，约 14°~29°）
   static const _wallAngles = [0.24, 0.32, 0.40, 0.50];
+
+  /// 预览按固定数量分块，由 SliverList 只构建可见区块；
+  /// 每条有封面的数据都会进入一个区块，不做抽样或截断。
+  Widget _lazyWall(List<JournalItem> filtered, double tileW, int chunkSize) {
+    final withCover = filtered.where((e) => e.path != null).toList();
+    final items = withCover.isNotEmpty ? withCover : filtered;
+    final chunkCount = (items.length / chunkSize).ceil();
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (context, index) {
+          final start = index * chunkSize;
+          final end = math.min(start + chunkSize, items.length);
+          return _buildWall(items.sublist(start, end), tileW);
+        },
+        childCount: chunkCount,
+      ),
+    );
+  }
 
   Widget _buildWall(List<JournalItem> filtered, double tileW) {
     if (filtered.isEmpty) return const SizedBox.shrink();
@@ -1398,9 +1385,9 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
 
   // ─── 截图分享 ───
 
-  /// 预解码封面。预览切换通过 [maxImages] 只处理首屏附近图片；截图不传上限。
-  /// 每张图都有独立超时，并按固定并发数分批，避免坏链接长期阻塞界面。
-  Future<void> _warmImages(List<JournalItem> filtered, {int? maxImages}) async {
+  /// 截图前预解码封面。每张图都有独立超时，并按固定并发数分批，
+  /// 避免坏链接长期阻塞界面。
+  Future<void> _warmImages(List<JournalItem> filtered) async {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final screenW = MediaQuery.sizeOf(context).width;
     final posterW = math.min(screenW - 32, 420.0);
@@ -1420,7 +1407,6 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
       providers.add(path.startsWith('http')
           ? NetworkImage(path)
           : FileImage(File(path)));
-      if (maxImages != null && providers.length >= maxImages) break;
     }
 
     Future<void> warm(ImageProvider provider) async {

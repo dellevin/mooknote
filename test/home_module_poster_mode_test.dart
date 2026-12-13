@@ -40,6 +40,19 @@ void main() {
 
     expect(provider.mainTabIndex, -1);
   });
+  test('switching modules does not change the configured startup tab', () {
+    final provider = AppProvider()..initMainTabIndex();
+
+    expect(provider.mainTabIndex, 1);
+    provider.setMainTabIndex(2);
+
+    expect(provider.mainTabIndex, 2);
+    expect(UserPrefs().defaultMainTabIndex, 1);
+
+    final restartedProvider = AppProvider()..initMainTabIndex();
+    expect(restartedProvider.mainTabIndex, 1);
+  });
+
   test('existing mode value 1 remains the top dropdown style', () async {
     SharedPreferences.setMockInitialValues({
       'showMovieTab': true,

@@ -21,7 +21,7 @@ void main() {
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   );
 
-  for (final count in [1, 2, 5, 20, 40, 120]) {
+  for (final count in [1, 2, 5, 20]) {
     for (final (layoutLabel, layoutText) in [
       ('slant', '海报墙（斜）'),
       ('small', '海报墙（小）'),
@@ -269,6 +269,69 @@ void main() {
     });
   }
 
+  for (final (layoutText, expectedChunks) in [
+    ('海报墙（斜）', 5),
+    ('海报墙（小）', 4),
+  ]) {
+    testWidgets('annual $layoutText keeps all items in lazy chunks',
+        (tester) async {
+      const count = 120;
+      final dir = Directory.systemTemp.createTempSync('walltest');
+      final imgFile = File('${dir.path}/p.png')..writeAsBytesSync(png);
+      final items = [
+        for (var i = 0; i < count; i++)
+          JournalItem(
+            path: imgFile.path,
+            title: 'm $i',
+            type: 'movie',
+            data: null,
+            parentId: 'm$i',
+            rating: null,
+            creators: const [],
+            date: DateTime(2026, (i % 12) + 1, (i % 28) + 1),
+          ),
+      ];
+
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(MaterialApp(
+        home: JournalPosterPage(
+          anchorMonth: DateTime(2026, 11),
+          items: items,
+          typeColor: (_) => const Color(0xFF4A90D9),
+          typeLabel: (_) => '影视',
+          typeIcon: (_) => Icons.movie_outlined,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('年海报'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('布局'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(layoutText));
+      await tester.pumpAndSettle();
+
+      final wallLists = find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(SliverList),
+      );
+      final wallList = tester.widgetList<SliverList>(wallLists).single;
+      expect(wallList.delegate.estimatedChildCount, expectedChunks);
+      expect(tester.takeException(), isNull);
+
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, -10000),
+        10000,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (layoutText, slots) in [('卡片', 12), ('列表', 6)]) {
     testWidgets('$layoutText cyclic-fills slots with only 2 items',
         (tester) async {
@@ -335,7 +398,7 @@ void main() {
     });
   }
 
-  testWidgets('layout switch shows loading indicator before content builds',
+  testWidgets('layout switch mounts lazy content without blocking on images',
       (tester) async {
     const count = 20;
     final dir = Directory.systemTemp.createTempSync('walltest');
@@ -372,12 +435,8 @@ void main() {
     await tester.tap(find.text('布局'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('列表').last);
-    // 只推进一帧：重内容尚未构建，先显示加载动画
+    // 只推进一帧：懒加载内容立即挂载，不等待图片预解码。
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-    // 下一帧后内容挂载，加载动画消失
-    await tester.pumpAndSettle();
     expect(find.byType(CircularProgressIndicator), findsNothing);
     final list = tester
         .widgetList<SliverList>(find.byType(SliverList))

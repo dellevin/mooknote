@@ -1057,10 +1057,6 @@ class AppProvider extends ChangeNotifier {
       debugPrint('[主页] 切换标签: ${_mainTabName(index)}');
     }
     _mainTabIndex = index;
-    // 非海报模式记录上次选择；海报主页的卡片进入不改写默认启动标签。
-    if (_homeModuleSwitchMode != 2) {
-      UserPrefs().setDefaultMainTabIndex(index);
-    }
     notifyListeners();
   }
 

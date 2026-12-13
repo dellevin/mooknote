@@ -98,6 +98,15 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
     }
   }
 
+  bool get _isShowingTodayPeriod {
+    final now = DateTime.now();
+    if (_granularity == 1) return _currentYear == now.year;
+    return _currentMonth.year == now.year &&
+        _currentMonth.month == now.month;
+  }
+
+  bool get _showTodayChip => _viewMode == 0 && !_isShowingTodayPeriod;
+
   /// 回到当前真实日期：重置选中日，并把日历平滑滑回基准页
   void _backToToday() {
     final now = DateTime.now();
@@ -744,12 +753,6 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           ],
         ),
         actions: [
-          if (_viewMode == 0)
-            IconButton(
-              tooltip: '回到今天'.tr,
-              icon: const Icon(Icons.today_outlined),
-              onPressed: _backToToday,
-            ),
           IconButton(
             tooltip: '更多'.tr,
             icon: const Icon(Icons.more_horiz),
@@ -784,16 +787,50 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                     // 仅左右安全边距；dock 避让由各滚动视图末尾的 120 间距承担
                     // （与“我的”页一致）
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Column(
+                    child: Stack(
                       children: [
-                        _buildSwitcher(colors),
-                        const SizedBox(height: 6),
-                        Expanded(
-                          child: _viewMode == 0
-                              ? (_granularity == 0
-                                  ? _buildMonthPager(colors)
-                                  : _buildYearPager(colors))
-                              : _buildTimelineView(colors),
+                        Column(
+                          children: [
+                            _buildSwitcher(colors),
+                            const SizedBox(height: 6),
+                            Expanded(
+                              child: _viewMode == 0
+                                  ? (_granularity == 0
+                                      ? _buildMonthPager(colors)
+                                      : _buildYearPager(colors))
+                                  : _buildTimelineView(colors),
+                            ),
+                          ],
+                        ),
+                        Positioned(
+                          bottom: 104,
+                          left: 0,
+                          right: 0,
+                          child: IgnorePointer(
+                            ignoring: !_showTodayChip,
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 180),
+                              switchInCurve: Curves.easeOutBack,
+                              switchOutCurve: Curves.easeIn,
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(begin: 0.9, end: 1)
+                                      .animate(animation),
+                                  child: child,
+                                ),
+                              ),
+                              child: _showTodayChip
+                                  ? Center(
+                                      key: const ValueKey('today-visible'),
+                                      child: _todayChip(),
+                                    )
+                                  : const SizedBox.shrink(
+                                      key: ValueKey('today-hidden'),
+                                    ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -840,6 +877,41 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           onChanged: (v) => setState(() => _viewMode = v),
         ),
       ],
+    );
+  }
+
+  Widget _todayChip() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xFF202020),
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _backToToday,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Text(
+              '回到今天'.tr,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
