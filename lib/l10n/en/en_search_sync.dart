@@ -492,6 +492,7 @@ const Map<String, String> enSearchSync = {
       'Importing completely overwrites data on this device; proceed with caution',
   '已取消导出': 'Export cancelled',
   '导出成功': 'Export succeeded',
+  '保存位置：{path}': 'Saved to: {path}',
   '备份文件已保存，包含:\n影视 {movies} · 书籍 {books} · 笔记 {notes} · 图片 {images}':
       'Backup saved, including:\nMovies {movies} · Books {books} · Notes {notes} · Images {images}',
   '导出失败': 'Export failed',

@@ -31,7 +31,7 @@ void main() {
     expect(productionConfig['MOOKNOTE_SHARE_BASE_URL'],
         'https://api.mooknote.iletter.top');
     expect(productionConfig['MOOKNOTE_VIP_BASE_URL'],
-        'http://vipapi.mooknote.iletter.top');
+        'https://vipapi.mooknote.iletter.top');
     expect(productionConfig, isNot(contains('MOOKNOTE_CLOUD_API_BASE')));
 
     final activeConfig = ServerConfig.shareEnvironment == 'production'

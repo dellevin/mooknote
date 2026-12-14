@@ -10,11 +10,14 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import com.umeng.commonsdk.UMConfigure
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -24,11 +27,15 @@ class MainActivity : FlutterActivity() {
     private val CHANNEL = "top.iletter.mooknote/icon"
     private val UMENG_PRIVACY_CHANNEL = "top.iletter.mooknote/umeng_privacy"
     private val IMAGE_SAVE_CHANNEL = "top.iletter.mooknote/image_save"
+    private val FILE_EXPORT_CHANNEL = "top.iletter.mooknote/file_export"
     private val IMAGE_SAVE_REQUEST_CODE = 8472
+    private val FILE_EXPORT_REQUEST_CODE = 8473
     private val LAN_SYNC_CHANNEL = "top.iletter.mooknote/lan_sync"
     private var multicastLock: WifiManager.MulticastLock? = null
     private var pendingImageSaveResult: MethodChannel.Result? = null
     private var pendingImageBytes: ByteArray? = null
+    private var pendingFileExportResult: MethodChannel.Result? = null
+    private var pendingFileExportSourcePath: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -123,6 +130,39 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FILE_EXPORT_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "saveFileFromPath" -> {
+                    val sourcePath = call.argument<String>("sourcePath")
+                    val fileName = call.argument<String>("fileName")
+                    val mimeType = call.argument<String>("mimeType") ?: "*/*"
+                    if (sourcePath.isNullOrBlank() || fileName.isNullOrBlank()) {
+                        result.error("INVALID_ARGUMENT", "sourcePath and fileName are required", null)
+                    } else if (!File(sourcePath).isFile) {
+                        result.error("SOURCE_NOT_FOUND", "Source file does not exist", null)
+                    } else if (pendingFileExportResult != null) {
+                        result.error("SAVE_IN_PROGRESS", "Another file is being saved", null)
+                    } else {
+                        pendingFileExportResult = result
+                        pendingFileExportSourcePath = sourcePath
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = mimeType
+                            putExtra(Intent.EXTRA_TITLE, fileName)
+                        }
+                        try {
+                            startActivityForResult(intent, FILE_EXPORT_REQUEST_CODE)
+                        } catch (e: Exception) {
+                            pendingFileExportResult = null
+                            pendingFileExportSourcePath = null
+                            result.error("OPEN_DOCUMENT_FAILED", e.message, null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, IMAGE_SAVE_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "saveImage" -> {
@@ -187,6 +227,10 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Android API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == FILE_EXPORT_REQUEST_CODE) {
+            handleFileExportResult(resultCode, data)
+            return
+        }
         if (requestCode != IMAGE_SAVE_REQUEST_CODE) return
         val result = pendingImageSaveResult
         val bytes = pendingImageBytes
@@ -206,6 +250,91 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result?.error("SAVE_FAILED", e.message, null) }
             }
         }.start()
+    }
+
+    private fun handleFileExportResult(resultCode: Int, data: Intent?) {
+        val result = pendingFileExportResult
+        val sourcePath = pendingFileExportSourcePath
+        pendingFileExportResult = null
+        pendingFileExportSourcePath = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null || sourcePath == null) {
+            result?.success(null)
+            return
+        }
+        Thread {
+            try {
+                File(sourcePath).inputStream().use { input ->
+                    contentResolver.openOutputStream(uri)?.use { output ->
+                        input.copyTo(output, 64 * 1024)
+                        output.flush()
+                    } ?: throw IllegalStateException("Cannot open file output stream")
+                }
+                val displayPath = readableDocumentPath(uri)
+                runOnUiThread {
+                    result?.success(mapOf(
+                        "uri" to uri.toString(),
+                        "displayPath" to displayPath
+                    ))
+                }
+            } catch (e: Exception) {
+                runOnUiThread { result?.error("SAVE_FAILED", e.message, null) }
+            }
+        }.start()
+    }
+
+    private fun readableDocumentPath(uri: Uri): String {
+        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment ?: ""
+        if (DocumentsContract.isDocumentUri(this, uri)) {
+            val documentId = try {
+                DocumentsContract.getDocumentId(uri)
+            } catch (_: Exception) {
+                null
+            }
+            if (documentId != null) {
+                if (uri.authority == "com.android.externalstorage.documents") {
+                    val parts = documentId.split(":", limit = 2)
+                    val volume = parts[0]
+                    val relative = parts.getOrElse(1) { "" }
+                    val root = when (volume.lowercase()) {
+                        "primary" -> "/storage/emulated/0"
+                        "home" -> "/storage/emulated/0/Documents"
+                        else -> "/storage/$volume"
+                    }
+                    return if (relative.isEmpty()) root else "$root/$relative"
+                }
+                if (uri.authority == "com.android.providers.downloads.documents") {
+                    if (documentId.startsWith("raw:")) {
+                        return documentId.removePrefix("raw:")
+                    }
+                    return "Download/$displayName"
+                }
+            }
+        }
+
+        val providerName = uri.authority?.let { authority ->
+            packageManager.resolveContentProvider(authority, 0)
+                ?.loadLabel(packageManager)?.toString()
+        }
+        return if (providerName.isNullOrBlank()) displayName else "$providerName/$displayName"
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index < 0) null else cursor.getString(index)
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun switchLauncherIcon(iconName: String) {

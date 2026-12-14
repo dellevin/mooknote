@@ -325,6 +325,7 @@ class BackupService {
 
       return ExportResult.success(
         filePath: finalPath,
+        fileName: fileName,
         movieCount: data.movieCount,
         bookCount: data.bookCount,
         noteCount: data.noteCount,
@@ -1692,6 +1693,7 @@ class ExportResult {
   final bool cancelled;
   final String? errorMessage;
   final String? filePath;
+  final String? fileName;
   final int movieCount;
   final int bookCount;
   final int noteCount;
@@ -1702,6 +1704,7 @@ class ExportResult {
     this.cancelled = false,
     this.errorMessage,
     this.filePath,
+    this.fileName,
     this.movieCount = 0,
     this.bookCount = 0,
     this.noteCount = 0,
@@ -1710,6 +1713,7 @@ class ExportResult {
 
   factory ExportResult.success({
     required String filePath,
+    required String fileName,
     required int movieCount,
     required int bookCount,
     required int noteCount,
@@ -1718,6 +1722,7 @@ class ExportResult {
     return ExportResult._(
       success: true,
       filePath: filePath,
+      fileName: fileName,
       movieCount: movieCount,
       bookCount: bookCount,
       noteCount: noteCount,

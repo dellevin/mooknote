@@ -1,12 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 
 /// 通过系统文件保存器导出文件，不需要共享存储权限。
 class FileExportHelper {
   const FileExportHelper._();
+
+  static const _androidFileExportChannel =
+      MethodChannel('top.iletter.mooknote/file_export');
 
   static Future<String?> saveBytes({
     required Uint8List bytes,
@@ -52,11 +55,38 @@ class FileExportHelper {
     String? dialogTitle,
     List<String>? allowedExtensions,
   }) async {
-    return saveBytes(
-      bytes: await source.readAsBytes(),
-      fileName: fileName,
+    if (Platform.isAndroid) {
+      final result =
+          await _androidFileExportChannel.invokeMapMethod<String, dynamic>(
+        'saveFileFromPath',
+        {
+          'sourcePath': source.path,
+          'fileName': fileName,
+          // 保持原有 FileType.any 行为，兼容部分 Android 文档提供器。
+          'mimeType': '*/*',
+        },
+      );
+      return result?['displayPath'] as String?;
+    }
+
+    if (Platform.isIOS) {
+      return saveBytes(
+        bytes: await source.readAsBytes(),
+        fileName: fileName,
+        dialogTitle: dialogTitle,
+        allowedExtensions: allowedExtensions,
+      );
+    }
+
+    final useExtensionFilter = allowedExtensions != null;
+    final outputPath = await FilePicker.platform.saveFile(
       dialogTitle: dialogTitle,
-      allowedExtensions: allowedExtensions,
+      fileName: fileName,
+      type: useExtensionFilter ? FileType.custom : FileType.any,
+      allowedExtensions: useExtensionFilter ? allowedExtensions : null,
     );
+    if (outputPath == null) return null;
+    await source.copy(outputPath);
+    return outputPath;
   }
 }

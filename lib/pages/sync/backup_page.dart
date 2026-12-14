@@ -619,13 +619,12 @@ class _BackupPageState extends State<BackupPage> {
                     color: colors.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(
+                  child: SelectableText(
                     detail,
                     style: TextStyle(
                         fontSize: 11,
                         color: colors.onSurface.withValues(alpha: 0.4)),
                     maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -680,7 +679,11 @@ class _BackupPageState extends State<BackupPage> {
             'notes': result.noteCount,
             'images': result.imageCount,
           }),
-          detail: result.filePath ?? '',
+          detail: Platform.isAndroid
+              ? '保存位置：{path}'.trf({
+                  'path': result.filePath ?? result.fileName ?? '',
+                })
+              : result.filePath ?? '',
         );
       } else {
         ToastUtil.show(context, result.errorMessage ?? '导出失败'.tr);
