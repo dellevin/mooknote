@@ -34,7 +34,8 @@ class CloudDomainDataService {
     );
     final http.BaseRequest request = http.Request(method, uri)
       ..headers.addAll(_headers);
-    if (body != null && (method == 'POST' || method == 'PUT' || method == 'PATCH')) {
+    if (body != null &&
+        (method == 'POST' || method == 'PUT' || method == 'PATCH')) {
       (request as http.Request).body = jsonEncode(body);
     }
     final streamed = await request.send().timeout(const Duration(seconds: 30));
@@ -72,7 +73,16 @@ class CloudDomainDataService {
   Future<Map<String, dynamic>> _withClientId(Map<String, dynamic> body) async =>
       {'clientId': await SyncIdentity.clientId(), ...body};
 
-  static List<T> _parseList<T>(dynamic data, T Function(Map<String, dynamic>) parser) =>
+  Map<String, dynamic> _entityRow(String resource, Map<String, dynamic> row) {
+    if (resource != 'tags' || row.containsKey('updated_at')) return row;
+    return {
+      ...row,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+  }
+
+  static List<T> _parseList<T>(
+          dynamic data, T Function(Map<String, dynamic>) parser) =>
       ((data as List?) ?? const [])
           .map((e) => parser(Map<String, dynamic>.from(e as Map)))
           .toList();
@@ -133,13 +143,17 @@ class CloudDomainDataService {
 
   Future<void> createMain(String domain, Map<String, dynamic> row,
           {Map<String, dynamic>? groups}) async =>
-      _post('domains/$domain',
-          await _withClientId({'row': row, if (groups != null) 'groups': groups}));
+      _post(
+          'domains/$domain',
+          await _withClientId(
+              {'row': row, if (groups != null) 'groups': groups}));
 
   Future<void> updateMain(String domain, String id, Map<String, dynamic> row,
           {Map<String, dynamic>? groups}) async =>
-      _put('domains/$domain/$id',
-          await _withClientId({'row': row, if (groups != null) 'groups': groups}));
+      _put(
+          'domains/$domain/$id',
+          await _withClientId(
+              {'row': row, if (groups != null) 'groups': groups}));
 
   Future<void> updateCoverOffset(String domain, String id, double offset) =>
       _patch('domains/$domain/$id/cover', {'cover_offset': offset});
@@ -157,25 +171,27 @@ class CloudDomainDataService {
   // 子资源（resource 为服务端注册的本地表名）
   // ------------------------------------------------------------------
 
-  Future<List<T>> listChildren<T>(String domain, String parentId, String resource,
-          T Function(Map<String, dynamic>) parser) async =>
+  Future<List<T>> listChildren<T>(String domain, String parentId,
+          String resource, T Function(Map<String, dynamic>) parser) async =>
       _parseList(await _get('domains/$domain/$parentId/$resource'), parser);
 
-  Future<int> countChildren(String domain, String parentId, String resource) async {
+  Future<int> countChildren(
+      String domain, String parentId, String resource) async {
     final data = await _get('domains/$domain/$parentId/$resource/count');
     return (data as num?)?.toInt() ?? 0;
   }
 
-  Future<List<T>> allChildren<T>(String resource,
-          T Function(Map<String, dynamic>) parser) async =>
+  Future<List<T>> allChildren<T>(
+          String resource, T Function(Map<String, dynamic>) parser) async =>
       _parseList(await _get('domain-child/$resource/all'), parser);
 
-  Future<void> createChild(
-          String domain, String parentId, String resource, Map<String, dynamic> row) async =>
+  Future<void> createChild(String domain, String parentId, String resource,
+          Map<String, dynamic> row) async =>
       _post('domains/$domain/$parentId/$resource',
           await _withClientId({'row': row}));
 
-  Future<void> updateChild(String resource, String rowId, Map<String, dynamic> row) async =>
+  Future<void> updateChild(
+          String resource, String rowId, Map<String, dynamic> row) async =>
       _put('domain-child/$resource/$rowId', await _withClientId({'row': row}));
 
   Future<void> deleteChild(String resource, String rowId) =>
@@ -187,19 +203,24 @@ class CloudDomainDataService {
   Future<void> permanentDeleteChild(String resource, String rowId) =>
       _delete('domain-child/$resource/$rowId/permanent');
 
-  Future<List<T>> deletedChildren<T>(String resource,
-          T Function(Map<String, dynamic>) parser) async =>
+  Future<List<T>> deletedChildren<T>(
+          String resource, T Function(Map<String, dynamic>) parser) async =>
       _parseList(await _get('domain-child/$resource/deleted'), parser);
 
-  Future<void> replacePeople(
-          String domain, String parentId, List<Map<String, dynamic>> rows) async =>
+  Future<void> replacePeople(String domain, String parentId,
+          List<Map<String, dynamic>> rows) async =>
       _post('domains/$domain/$parentId/people/replace',
           await _withClientId({'rows': rows}));
 
   /// 人物参与的书籍/游戏：返回 (主行, 关联行列表) 原始 map 集合，由调用方按模型解析
-  Future<List<({Map<String, dynamic> work, List<Map<String, dynamic>> relations})>>
-      personWorks(String domain, String personId) async {
-    final data = await _get('people/$personId/works', query: {'domain': domain}) as List?;
+  Future<
+      List<
+          ({
+            Map<String, dynamic> work,
+            List<Map<String, dynamic>> relations
+          })>> personWorks(String domain, String personId) async {
+    final data = await _get('people/$personId/works', query: {'domain': domain})
+        as List?;
     return (data ?? const []).map((e) {
       final map = Map<String, dynamic>.from(e as Map);
       final work = Map<String, dynamic>.from(map['work'] as Map);
@@ -210,7 +231,8 @@ class CloudDomainDataService {
     }).toList();
   }
 
-  Future<void> reorderMedia(String domain, String parentId, List<String> orderedIds) async =>
+  Future<void> reorderMedia(
+          String domain, String parentId, List<String> orderedIds) async =>
       _post('domains/$domain/$parentId/media/reorder',
           await _withClientId({'ids': orderedIds}));
 
@@ -246,16 +268,19 @@ class CloudDomainDataService {
   }
 
   Future<void> createEntity(String resource, Map<String, dynamic> row) async =>
-      _post('domain-entities/$resource', await _withClientId({'row': row}));
+      _post('domain-entities/$resource',
+          await _withClientId({'row': _entityRow(resource, row)}));
 
-  Future<void> updateEntity(String resource, String id, Map<String, dynamic> row) async =>
-      _put('domain-entities/$resource/$id', await _withClientId({'row': row}));
+  Future<void> updateEntity(
+          String resource, String id, Map<String, dynamic> row) async =>
+      _put('domain-entities/$resource/$id',
+          await _withClientId({'row': _entityRow(resource, row)}));
 
   Future<void> deleteEntity(String resource, String id) =>
       _delete('domain-entities/$resource/$id');
 
-  Future<List<T>> deletedEntities<T>(String resource,
-          T Function(Map<String, dynamic>) parser) async =>
+  Future<List<T>> deletedEntities<T>(
+          String resource, T Function(Map<String, dynamic>) parser) async =>
       _parseList(await _get('domain-entities/$resource/deleted'), parser);
 
   Future<void> restoreEntity(String resource, String id) async =>

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../../l10n/app_strings.dart';
 import '../../models/data_models.dart';
 import '../../utils/server_config.dart';
+import '../sync/incremental/sync_identity.dart';
 import 'cloud_auth_service.dart';
 import 'cloud_stats_dto.dart';
 
@@ -141,8 +142,12 @@ class CloudExploreService {
   }
 
   /// 保存图库图片自定义名。[logicalPath] 为 images/ 下相对路径；title 传空串表示清除恢复默认
-  Future<void> saveImageAsset(String logicalPath, String title) =>
-      _post('/image-asset', {'path': logicalPath, 'title': title});
+  Future<void> saveImageAsset(String logicalPath, String title) async =>
+      _post('/image-asset', {
+        'path': logicalPath,
+        'title': title,
+        'c': await SyncIdentity.clientId(),
+      });
 
   /// OSS lite URL 反解为 images/ 下逻辑路径（与服务端 urlToLogicalPath 对齐）：
   /// 截取 /images/ 之后部分，并去掉扩展名前的 -lite 后缀

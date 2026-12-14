@@ -7,6 +7,7 @@ import '../../providers/app_provider.dart';
 import '../../services/cloud/cloud_auth_service.dart';
 import '../../services/cloud/cloud_custom_module_sync_service.dart';
 import '../../services/cloud/cloud_domain_sync_service.dart';
+import '../../services/cloud/cloud_image_asset_sync_service.dart';
 import '../../services/cloud/cloud_movie_sync_service.dart';
 import '../../services/cloud/cloud_playlist_sync_service.dart';
 import '../../utils/toast_util.dart';
@@ -37,6 +38,7 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
   /// true=注册 false=登录
   bool _isRegister = false;
   bool _loading = false;
+
   /// 正在处理的卡片 key（影视='movie'，其余为 domain）；null=空闲。
   /// 任一卡片处理期间禁用全部入口，但只有该卡片显示转圈。
   String? _syncingKey;
@@ -117,7 +119,8 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
         _toast('请输入正确的手机号'.tr);
         return;
       }
-      if (!RegExp(r'^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$').hasMatch(email)) {
+      if (!RegExp(r'^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$')
+          .hasMatch(email)) {
         _toast('请输入正确的邮箱'.tr);
         return;
       }
@@ -190,22 +193,45 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
     );
   }
 
-  /// 片单/自定义模块跨域、不在任何单域迁移表清单内，每次迁移成功后尽力补推一次
-  /// （幂等，失败不阻断主流程）
-  Future<void> _ensureCloudCrossDomainData() async {
+  /// 补推不属于单一媒体域的数据。任何一步失败都记录当前迁移域，
+  /// 不切入云端模式，避免用户看到只有主数据、缺少片单或方案的半成品状态。
+  Future<bool> _ensureCloudCrossDomainData(String scope) async {
+    final failures = <String>[];
+
     try {
-      final r = await CloudPlaylistSyncService.instance.uploadLocalToCloud();
-      if (r.success && r.count > 0 && mounted) {
-        await context.read<AppProvider>().loadPlaylists();
+      final result =
+          await CloudPlaylistSyncService.instance.uploadLocalToCloud();
+      if (!result.success) failures.add(result.message);
+    } catch (e) {
+      failures.add('片单上传失败，请稍后重试'.tr);
+    }
+
+    try {
+      final result =
+          await CloudCustomModuleSyncService.instance.uploadLocalToCloud();
+      if (!result.success) failures.add(result.message);
+    } catch (e) {
+      failures.add('自定义数据上传失败，请稍后重试'.tr);
+    }
+
+    try {
+      final result =
+          await CloudImageAssetSyncService.instance.uploadLocalToCloud();
+      if (!result.success) failures.add(result.message);
+    } catch (e) {
+      failures.add('图库名称上传失败，请稍后重试'.tr);
+    }
+
+    if (failures.isNotEmpty) {
+      await UserPrefs().markCloudMigrationIncomplete(scope);
+      if (mounted) {
+        _toast('主数据已上传，但附属数据上传不完整，请重新上传'.tr);
       }
-    } catch (_) {
-      // 片单补推失败不影响已成功的主迁移，用户下次迁移会再次尝试
+      return false;
     }
-    try {
-      await CloudCustomModuleSyncService.instance.uploadLocalToCloud();
-    } catch (_) {
-      // 自定义模块补推失败同理，不阻断主迁移
-    }
+
+    await UserPrefs().clearCloudMigrationIncomplete(scope);
+    return true;
   }
 
   /// 上次整库迁移中断过（云端可能是残库）：先提示重新上传，用户也可暂不处理继续浏览
@@ -251,16 +277,18 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
     if (mounted) Navigator.of(context).pop();
     notifier.dispose();
     if (!mounted) return;
-    setState(() => _syncingKey = null);
     if (!result.success) {
+      setState(() => _syncingKey = null);
       _toast(result.message);
+      return;
+    }
+    if (!await _ensureCloudCrossDomainData('movie')) {
+      if (mounted) setState(() => _syncingKey = null);
       return;
     }
     await UserPrefs().setCloudMovieMode(true);
     if (!mounted) return;
-    await _ensureCloudCrossDomainData();
-    if (!mounted) return;
-    setState(() {});
+    setState(() => _syncingKey = null);
     _toast('已上传 {n} 条记录，当前为云端模式'.trf({'n': result.count}));
   }
 
@@ -295,7 +323,8 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
       return;
     }
     setState(() => _syncingKey = d.domain);
-    final status = await CloudDomainSyncService.instance.fetchCloudStatus(d.domain);
+    final status =
+        await CloudDomainSyncService.instance.fetchCloudStatus(d.domain);
     if (!mounted) return;
     setState(() => _syncingKey = null);
     if (status == null) {
@@ -340,18 +369,20 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
     if (mounted) Navigator.of(context).pop();
     notifier.dispose();
     if (!mounted) return;
-    setState(() => _syncingKey = null);
     if (!result.success) {
+      setState(() => _syncingKey = null);
       _toast(result.message);
+      return;
+    }
+    if (!await _ensureCloudCrossDomainData(d.domain)) {
+      if (mounted) setState(() => _syncingKey = null);
       return;
     }
     await d.setCloudMode(true);
     if (!mounted) return;
     await d.reload(context.read<AppProvider>());
     if (!mounted) return;
-    await _ensureCloudCrossDomainData();
-    if (!mounted) return;
-    setState(() {});
+    setState(() => _syncingKey = null);
     _toast('已上传 {n} 条记录，当前为云端模式'.trf({'n': result.count}));
   }
 
@@ -420,7 +451,8 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title, style: const TextStyle(fontSize: 17)),
-        content: Text(content, style: const TextStyle(fontSize: 14, height: 1.5)),
+        content:
+            Text(content, style: const TextStyle(fontSize: 14, height: 1.5)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -454,7 +486,8 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
               onPressed: () async {
                 await Navigator.push<bool>(
                   context,
-                  MaterialPageRoute(builder: (_) => const CloudProfileEditPage()),
+                  MaterialPageRoute(
+                      builder: (_) => const CloudProfileEditPage()),
                 );
                 if (mounted) setState(() {});
               },
@@ -477,7 +510,8 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
 
   Widget _buildLoggedIn(ColorScheme colors) {
     final prefs = UserPrefs();
-    final nickname = prefs.cloudNickname.isEmpty ? prefs.cloudUsername : prefs.cloudNickname;
+    final nickname =
+        prefs.cloudNickname.isEmpty ? prefs.cloudUsername : prefs.cloudNickname;
     return RefreshIndicator(
       onRefresh: () async {
         // 拉取最新用户信息并回写本地；失效时 service 内部已清登录态并弹提示
@@ -485,90 +519,110 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
         if (mounted) setState(() {});
       },
       child: ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(20),
-      children: [
-        // 顶部头像 + 昵称 + 登录状态
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(children: [
-            Container(
-              width: 84,
-              height: 84,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: colors.outlineVariant),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        children: [
+          // 顶部头像 + 昵称 + 登录状态
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(children: [
+              Container(
+                width: 84,
+                height: 84,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: prefs.cloudAvatar.isEmpty
+                    ? Container(
+                        color: colors.primaryContainer,
+                        child: Icon(Icons.person,
+                            size: 40, color: colors.onPrimaryContainer))
+                    : Image.network(prefs.cloudAvatar,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => Container(
+                            color: colors.primaryContainer,
+                            child: Icon(Icons.person,
+                                size: 40, color: colors.onPrimaryContainer))),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: prefs.cloudAvatar.isEmpty
-                  ? Container(
-                      color: colors.primaryContainer,
-                      child: Icon(Icons.person, size: 40, color: colors.onPrimaryContainer))
-                  : Image.network(prefs.cloudAvatar, fit: BoxFit.cover, gaplessPlayback: true,
-                      errorBuilder: (_, __, ___) => Container(
-                          color: colors.primaryContainer,
-                          child: Icon(Icons.person, size: 40, color: colors.onPrimaryContainer))),
-            ),
-            const SizedBox(height: 14),
-            Text(nickname,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-            if (prefs.cloudMotto.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(prefs.cloudMotto,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.55))),
-            ],
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.check_circle, size: 14, color: colors.primary),
-                const SizedBox(width: 4),
-                Text('已登录至云服务器'.tr,
-                    style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.5))),
+              const SizedBox(height: 14),
+              Text(nickname,
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface)),
+              if (prefs.cloudMotto.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(prefs.cloudMotto,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: colors.onSurface.withValues(alpha: 0.55))),
               ],
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.check_circle, size: 14, color: colors.primary),
+                  const SizedBox(width: 4),
+                  Text('已登录至云服务器'.tr,
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: colors.onSurface.withValues(alpha: 0.5))),
+                ],
+              ),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          // 账号信息
+          Container(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(16),
             ),
-          ]),
-        ),
-        const SizedBox(height: 16),
-        // 账号信息
-        Container(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(16),
+            child: Column(children: [
+              _infoRow(
+                  colors, Icons.alternate_email, '用户名'.tr, prefs.cloudUsername),
+              Divider(
+                  height: 1,
+                  indent: 52,
+                  color: colors.outlineVariant.withValues(alpha: 0.5)),
+              _infoRow(colors, Icons.smartphone_outlined, '手机号'.tr,
+                  prefs.cloudMobile),
+              Divider(
+                  height: 1,
+                  indent: 52,
+                  color: colors.outlineVariant.withValues(alpha: 0.5)),
+              _infoRow(colors, Icons.email_outlined, '邮箱'.tr, prefs.cloudEmail),
+            ]),
           ),
-          child: Column(children: [
-            _infoRow(colors, Icons.alternate_email, '用户名'.tr, prefs.cloudUsername),
-            Divider(height: 1, indent: 52, color: colors.outlineVariant.withValues(alpha: 0.5)),
-            _infoRow(colors, Icons.smartphone_outlined, '手机号'.tr, prefs.cloudMobile),
-            Divider(height: 1, indent: 52, color: colors.outlineVariant.withValues(alpha: 0.5)),
-            _infoRow(colors, Icons.email_outlined, '邮箱'.tr, prefs.cloudEmail),
-          ]),
-        ),
-        const SizedBox(height: 20),
-        _buildCloudDataSection(colors),
-        const SizedBox(height: 28),
-        FilledButton(
-          onPressed: _loading
-              ? null
-              : () async {
-                  setState(() => _loading = true);
-                  await CloudAuthService.instance.logout();
-                  if (mounted) setState(() => _loading = false);
-                },
-          style: FilledButton.styleFrom(
-            backgroundColor: colors.errorContainer,
-            foregroundColor: colors.onErrorContainer,
-            minimumSize: const Size.fromHeight(46),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          const SizedBox(height: 20),
+          _buildCloudDataSection(colors),
+          const SizedBox(height: 28),
+          FilledButton(
+            onPressed: _loading
+                ? null
+                : () async {
+                    setState(() => _loading = true);
+                    await CloudAuthService.instance.logout();
+                    if (mounted) setState(() => _loading = false);
+                  },
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.errorContainer,
+              foregroundColor: colors.onErrorContainer,
+              minimumSize: const Size.fromHeight(46),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+            child: Text('退出登录'.tr),
           ),
-          child: Text('退出登录'.tr),
-        ),
-      ],
+        ],
       ),
     );
   }
@@ -577,10 +631,12 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
   Widget _buildCloudDataSection(ColorScheme colors) {
     final movieCloud = CloudMovieSyncService.instance.isCloudMode;
     final items = <_CloudCategory>[
-      _CloudCategory('movie', '影视'.tr, Icons.movie_outlined, true, _openMovieCloudSheet,
+      _CloudCategory(
+          'movie', '影视'.tr, Icons.movie_outlined, true, _openMovieCloudSheet,
           badge: movieCloud ? '云端模式'.tr : null),
       for (final d in _DomainCloud.all)
-        _CloudCategory(d.domain, d.name.tr, d.icon, true, () => _openDomainCloudSheet(d),
+        _CloudCategory(
+            d.domain, d.name.tr, d.icon, true, () => _openDomainCloudSheet(d),
             badge: d.isCloudMode() ? '云端模式'.tr : null),
     ];
     return Column(
@@ -589,7 +645,9 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 10),
           child: Text('云数据'.tr,
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
                   color: colors.onSurface.withValues(alpha: 0.6))),
         ),
         GridView.count(
@@ -624,8 +682,11 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(children: [
-              Icon(item.icon, size: 26,
-                  color: item.enabled ? colors.primary : colors.onSurface.withValues(alpha: 0.5)),
+              Icon(item.icon,
+                  size: 26,
+                  color: item.enabled
+                      ? colors.primary
+                      : colors.onSurface.withValues(alpha: 0.5)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -634,7 +695,9 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
                   children: [
                     Text(item.name,
                         style: TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface)),
                     const SizedBox(height: 2),
                     Text(subtitle,
                         maxLines: 1,
@@ -661,13 +724,16 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
     );
   }
 
-  Widget _infoRow(ColorScheme colors, IconData icon, String label, String value) {
+  Widget _infoRow(
+      ColorScheme colors, IconData icon, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(children: [
         Icon(icon, size: 20, color: colors.onSurface.withValues(alpha: 0.55)),
         const SizedBox(width: 16),
-        Text(label, style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.5))),
+        Text(label,
+            style: TextStyle(
+                fontSize: 13, color: colors.onSurface.withValues(alpha: 0.5))),
         const Spacer(),
         Flexible(
           child: Text(value.isEmpty ? '-' : value,
@@ -724,7 +790,11 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
           icon: Icons.lock_outline,
           obscure: _obscure,
           suffix: IconButton(
-            icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
+            icon: Icon(
+                _obscure
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 20),
             onPressed: () => setState(() => _obscure = !_obscure),
           ),
         ),
@@ -776,11 +846,14 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
           onPressed: _loading ? null : _submit,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           child: _loading
               ? const SizedBox(
-                  width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2))
               : Text(_isRegister ? '注册并登录'.tr : '登录'.tr),
         ),
       ],
@@ -793,10 +866,13 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
       child: Text.rich(
         TextSpan(children: [
           if (required)
-            TextSpan(text: '* ', style: TextStyle(fontSize: 13, color: colors.error)),
+            TextSpan(
+                text: '* ',
+                style: TextStyle(fontSize: 13, color: colors.error)),
           TextSpan(text: text),
         ]),
-        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface),
+        style: TextStyle(
+            fontSize: 13, fontWeight: FontWeight.w500, color: colors.onSurface),
       ),
     );
   }
@@ -819,12 +895,14 @@ class _CloudAccountPageState extends State<CloudAccountPage> {
       style: TextStyle(fontSize: 14, color: colors.onSurface),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35)),
+        hintStyle: TextStyle(
+            fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35)),
         prefixIcon: Icon(icon, size: 20),
         suffixIcon: suffix,
         filled: true,
         fillColor: colors.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: colors.outlineVariant),
@@ -860,7 +938,8 @@ class _CloudCategory {
   final Future<void> Function()? onTap;
   final String? badge;
 
-  const _CloudCategory(this.key, this.name, this.icon, this.enabled, this.onTap, {this.badge});
+  const _CloudCategory(this.key, this.name, this.icon, this.enabled, this.onTap,
+      {this.badge});
 }
 
 /// 书籍/游戏/笔记三个云端域的静态描述（影视由独立的 CloudMovieSyncService 处理）
@@ -982,22 +1061,26 @@ class _DomainCloudSheet extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(d.sheetTitle.tr,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
             const SizedBox(height: 6),
             Text(
               cloudEmpty
                   ? d.cloudEmptyText.tr
                   : d.cloudCountText.trf({'n': cloudCount}),
-              style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.55)),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.55)),
             ),
             const SizedBox(height: 18),
             _sheetAction(
               colors,
               icon: Icons.cloud_upload_outlined,
               title: '本机数据上传至云端'.tr,
-              subtitle: cloudEmpty
-                  ? '云端为空，直接上传并进入云端模式'.tr
-                  : '清空云端现有数据，以本机数据整库覆盖'.tr,
+              subtitle:
+                  cloudEmpty ? '云端为空，直接上传并进入云端模式'.tr : '清空云端现有数据，以本机数据整库覆盖'.tr,
               danger: !cloudEmpty,
               onTap: () {
                 Navigator.pop(context);
@@ -1055,7 +1138,8 @@ class _DomainCloudSheet extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(children: [
-              Icon(icon, size: 24, color: danger ? colors.error : colors.primary),
+              Icon(icon,
+                  size: 24, color: danger ? colors.error : colors.primary),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -1122,22 +1206,26 @@ class _MovieCloudSheet extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text('影视云端数据'.tr,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface)),
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
             const SizedBox(height: 6),
             Text(
               cloudEmpty
                   ? '云端暂无影视数据'.tr
                   : '云端已有 {n} 部影视'.trf({'n': cloudMovieCount}),
-              style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.55)),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.55)),
             ),
             const SizedBox(height: 18),
             _sheetAction(
               colors,
               icon: Icons.cloud_upload_outlined,
               title: '本机数据上传至云端'.tr,
-              subtitle: cloudEmpty
-                  ? '云端为空，直接上传并进入云端模式'.tr
-                  : '清空云端现有数据，以本机数据整库覆盖'.tr,
+              subtitle:
+                  cloudEmpty ? '云端为空，直接上传并进入云端模式'.tr : '清空云端现有数据，以本机数据整库覆盖'.tr,
               danger: !cloudEmpty,
               onTap: () {
                 Navigator.pop(context);
@@ -1195,7 +1283,8 @@ class _MovieCloudSheet extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(children: [
-              Icon(icon, size: 24, color: danger ? colors.error : colors.primary),
+              Icon(icon,
+                  size: 24, color: danger ? colors.error : colors.primary),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

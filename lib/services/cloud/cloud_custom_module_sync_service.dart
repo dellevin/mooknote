@@ -12,10 +12,9 @@ import '../../utils/server_config.dart';
 import '../sync/incremental/sync_identity.dart';
 import 'cloud_auth_service.dart';
 
-/// 自定义模块（custom_modules / custom_module_designs / custom_module_items）
-/// 整库推送到服务器云端。
+/// 自定义模块及详情页方案整库推送到服务器云端。
 ///
-/// 三表不属于任何单域迁移，故独立成服务（与 CloudPlaylistSyncService 同构）：
+/// 这些表不属于任何单域迁移，故独立成服务（与 CloudPlaylistSyncService 同构）：
 /// - 条目封面先传 MinIO，行内 cover_path 替换为网络 URL
 /// - 含已软删行，靠 is_deleted=1 的 upsert 传播删除
 /// - 走 sync/push 但【不带 replace】，仅 LWW 幂等 upsert，不清空其它表
@@ -29,16 +28,44 @@ class CloudCustomModuleSyncService {
   /// 业务列白名单（与 database_helper DDL 对齐，不含 id/user_id/client_id）
   static const _columns = {
     'custom_modules': [
-      'name', 'icon', 'sort_order', 'active_design_id', 'is_enabled',
-      'created_at', 'updated_at', 'is_deleted',
+      'name',
+      'icon',
+      'sort_order',
+      'active_design_id',
+      'is_enabled',
+      'created_at',
+      'updated_at',
+      'is_deleted',
     ],
     'custom_module_designs': [
-      'module_id', 'name', 'fields_json', 'is_active',
-      'created_at', 'updated_at', 'is_deleted',
+      'module_id',
+      'name',
+      'fields_json',
+      'is_active',
+      'created_at',
+      'updated_at',
+      'is_deleted',
     ],
     'custom_module_items': [
-      'module_id', 'title', 'cover_path', 'rating', 'status', 'data_json',
-      'created_at', 'updated_at', 'is_deleted',
+      'module_id',
+      'title',
+      'cover_path',
+      'rating',
+      'status',
+      'data_json',
+      'created_at',
+      'updated_at',
+      'is_deleted',
+    ],
+    'detail_page_designs': [
+      'media_type',
+      'name',
+      'modules_json',
+      'content_layout',
+      'is_active',
+      'created_at',
+      'updated_at',
+      'is_deleted',
     ],
   };
 
@@ -48,13 +75,14 @@ class CloudCustomModuleSyncService {
   /// 逻辑路径 -> 已上传云端 URL 的去重缓存
   final Map<String, String> _uploaded = {};
 
-  /// 推送本地全部自定义模块三表（含已软删行）到云端。成功返回推送行数。
+  /// 推送本地全部自定义模块和详情页方案（含已软删行）到云端。
   Future<CloudCustomModuleResult> uploadLocalToCloud() async {
     if (!CloudAuthService.instance.isLoggedIn) {
       return CloudCustomModuleResult(
           success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
     }
     try {
+      _uploaded.clear();
       final db = await DatabaseHelper.instance.database;
       final clientId = await SyncIdentity.clientId();
 
@@ -69,6 +97,11 @@ class CloudCustomModuleSyncService {
           imagePaths.add(logical);
           absByLogical[logical] = cover;
         }
+        _collectDataJsonImages(
+          r['data_json'] as String?,
+          imagePaths,
+          absByLogical,
+        );
       }
       final existingMap = await _checkImagesExistBatch(imagePaths.toList());
       final pending = <String>[];
@@ -83,7 +116,8 @@ class CloudCustomModuleSyncService {
       }
       const concurrency = 4;
       for (var i = 0; i < pending.length; i += concurrency) {
-        final slice = pending.sublist(i, (i + concurrency).clamp(0, pending.length));
+        final slice =
+            pending.sublist(i, (i + concurrency).clamp(0, pending.length));
         await Future.wait(slice.map((logical) async {
           final url = await _uploadOne(logical, absByLogical[logical]!);
           _uploaded[logical] = url;
@@ -92,9 +126,8 @@ class CloudCustomModuleSyncService {
 
       final ops = <Map<String, dynamic>>[];
       for (final table in _columns.keys) {
-        final rows = table == 'custom_module_items'
-            ? itemRows
-            : await db.query(table);
+        final rows =
+            table == 'custom_module_items' ? itemRows : await db.query(table);
         for (final r in rows) {
           ops.add({
             't': table,
@@ -123,7 +156,8 @@ class CloudCustomModuleSyncService {
               }),
             )
             .timeout(const Duration(seconds: 120));
-        final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+        final data =
+            jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
         if (data['code'] == 401) {
           await CloudAuthService.instance.handleSessionExpired();
           return CloudCustomModuleResult(
@@ -141,19 +175,89 @@ class CloudCustomModuleSyncService {
     }
   }
 
-  Future<Map<String, dynamic>> _project(String table, Map<String, dynamic> local) async {
+  Future<Map<String, dynamic>> _project(
+      String table, Map<String, dynamic> local) async {
     final out = <String, dynamic>{};
     for (final col in _columns[table]!) {
       out[col] = local[col];
     }
     if (table == 'custom_module_items') {
       out['cover_path'] = await _uploadIfLocal(local['cover_path'] as String?);
+      out['data_json'] =
+          await _uploadDataJsonImages(local['data_json'] as String?);
     }
     return out;
   }
 
+  void _collectDataJsonImages(
+    String? value,
+    Set<String> logicalPaths,
+    Map<String, String> absByLogical,
+  ) {
+    if (value == null || value.isEmpty) return;
+    try {
+      final data = jsonDecode(value) as Map<String, dynamic>;
+      void collect(dynamic candidate) {
+        if (candidate is String &&
+            candidate.isNotEmpty &&
+            !candidate.startsWith('http') &&
+            candidate.replaceAll('\\', '/').contains('/images/')) {
+          final logical = _toLogical(candidate);
+          logicalPaths.add(logical);
+          absByLogical[logical] = candidate;
+        } else if (candidate is List) {
+          for (final item in candidate) {
+            collect(item);
+          }
+        }
+      }
+
+      for (final candidate in data.values) {
+        collect(candidate);
+      }
+    } catch (_) {}
+  }
+
+  Future<String?> _uploadDataJsonImages(String? value) =>
+      rewriteDataJsonImages(value, _uploadIfLocal);
+
+  @visibleForTesting
+  static Future<String?> rewriteDataJsonImages(
+    String? value,
+    Future<String?> Function(String path) upload,
+  ) async {
+    if (value == null || value.isEmpty) return value;
+    try {
+      final data = jsonDecode(value) as Map<String, dynamic>;
+      Future<dynamic> rewrite(dynamic candidate) async {
+        if (candidate is String && _isLocalImage(candidate)) {
+          return (await upload(candidate)) ?? candidate;
+        }
+        if (candidate is List) {
+          return Future.wait(candidate.map(rewrite));
+        }
+        return candidate;
+      }
+
+      final updated = <String, dynamic>{};
+      for (final entry in data.entries) {
+        updated[entry.key] = await rewrite(entry.value);
+      }
+      return jsonEncode(updated);
+    } catch (_) {
+      return value;
+    }
+  }
+
+  static bool _isLocalImage(String value) =>
+      value.isNotEmpty &&
+      !value.startsWith('http') &&
+      value.replaceAll('\\', '/').contains('/images/');
+
   Future<String?> _uploadIfLocal(String? value) async {
-    if (value == null || value.isEmpty || value.startsWith('http')) return value;
+    if (value == null || value.isEmpty || value.startsWith('http')) {
+      return value;
+    }
     final logical = _toLogical(value);
     final cached = _uploaded[logical];
     if (cached != null) return cached;
@@ -166,7 +270,8 @@ class CloudCustomModuleSyncService {
     return value;
   }
 
-  Future<Map<String, String>> _checkImagesExistBatch(List<String> logicalPaths) async {
+  Future<Map<String, String>> _checkImagesExistBatch(
+      List<String> logicalPaths) async {
     if (logicalPaths.isEmpty) return {};
     try {
       final resp = await http
@@ -177,7 +282,8 @@ class CloudCustomModuleSyncService {
           )
           .timeout(const Duration(seconds: 60));
       if (resp.statusCode != 200) return {};
-      final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final data =
+          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       if (data['code'] != 0) return {};
       return ((data['data'] as Map?) ?? {})
           .map((k, v) => MapEntry(k as String, v?.toString() ?? ''));
@@ -192,8 +298,8 @@ class CloudCustomModuleSyncService {
       ..fields['path'] = logical
       ..files.add(await http.MultipartFile.fromPath('file', absPath));
     final streamed = await request.send().timeout(const Duration(seconds: 60));
-    final data =
-        jsonDecode(utf8.decode(await streamed.stream.toBytes())) as Map<String, dynamic>;
+    final data = jsonDecode(utf8.decode(await streamed.stream.toBytes()))
+        as Map<String, dynamic>;
     if (data['code'] != 0) {
       throw Exception(data['msg']?.toString() ?? '图片上传失败'.tr);
     }
@@ -214,5 +320,6 @@ class CloudCustomModuleResult {
   final String message;
   final int count;
 
-  const CloudCustomModuleResult({required this.success, this.message = '', this.count = 0});
+  const CloudCustomModuleResult(
+      {required this.success, this.message = '', this.count = 0});
 }

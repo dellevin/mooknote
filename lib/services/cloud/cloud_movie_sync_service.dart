@@ -146,7 +146,8 @@ class CloudMovieSyncService {
       'is_hidden',
       'parent_id',
       'sort_order',
-      'created_at'
+      'created_at',
+      'updated_at',
     ],
   };
 
@@ -168,7 +169,7 @@ class CloudMovieSyncService {
     'movie_reviews': 'updated_at',
     'movie_characters': 'updated_at',
     'people': 'updated_at',
-    'tags': 'created_at',
+    'tags': 'updated_at',
   };
 
   /// 本地 8 表（整库覆盖本地时的删除顺序，无外键约束但保持父后子先）
@@ -347,7 +348,8 @@ class CloudMovieSyncService {
               }),
             )
             .timeout(const Duration(seconds: 180));
-        final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+        final data =
+            jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
         if (data['code'] == 401) {
           await CloudAuthService.instance.handleSessionExpired();
           return CloudMovieResult(

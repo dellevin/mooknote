@@ -660,5 +660,10 @@ const Map<String, String> enSearchSync = {
       'This device will overwrite {device}. Its current data will be replaced.',
   '将使用 {device} 的数据覆盖本机，本机当前数据将被替换。':
       'Data from {device} will overwrite this device. Current local data will be replaced.',
+  '片单上传失败，请稍后重试': 'Playlist upload failed. Please try again later.',
+  '自定义数据上传失败，请稍后重试': 'Custom data upload failed. Please try again later.',
+  '图库名称上传失败，请稍后重试': 'Gallery name upload failed. Please try again later.',
+  '主数据已上传，但附属数据上传不完整，请重新上传':
+      'Main data was uploaded, but auxiliary data is incomplete. Please upload again.',
   '确认覆盖': 'Confirm overwrite',
 };

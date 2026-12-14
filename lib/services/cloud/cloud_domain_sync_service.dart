@@ -27,7 +27,8 @@ class CloudDomainResult {
 }
 
 /// 进度回调：stage 为已本地化的阶段文案，done/total 为 null 时表示不确定进度
-typedef CloudDomainProgressCallback = void Function(String stage, int? done, int? total);
+typedef CloudDomainProgressCallback = void Function(
+    String stage, int? done, int? total);
 
 /// 服务器云模式 - 第二期：书籍 / 游戏 / 笔记整库迁移。
 ///
@@ -41,12 +42,28 @@ class CloudDomainSyncService {
   /// 域配置：本地表名集合与列白名单（与服务端 SyncTableRegistry 对齐）
   static const Map<String, List<String>> _sharedColumns = {
     'people': [
-      'name', 'gender', 'birth_date', 'birth_place', 'alternate_names',
-      'occupation', 'summary', 'photo_path', 'photo_paths', 'cover_offset',
-      'is_deleted', 'created_at', 'updated_at',
+      'name',
+      'gender',
+      'birth_date',
+      'birth_place',
+      'alternate_names',
+      'occupation',
+      'summary',
+      'photo_path',
+      'photo_paths',
+      'cover_offset',
+      'is_deleted',
+      'created_at',
+      'updated_at',
     ],
     'tags': [
-      'name', 'type', 'is_hidden', 'parent_id', 'sort_order', 'created_at',
+      'name',
+      'type',
+      'is_hidden',
+      'parent_id',
+      'sort_order',
+      'created_at',
+      'updated_at',
     ],
   };
 
@@ -70,34 +87,88 @@ class CloudDomainSyncService {
       },
       columns: {
         'books': [
-          'title', 'cover_path', 'authors', 'translators', 'alternate_titles', 'publisher',
-          'genres', 'summary', 'rating', 'status', 'category', 'isbn', 'publish_date',
-          'start_date', 'finish_date', 'read_count', 'read_duration', 'cover_offset',
-          'is_deleted', 'created_at', 'updated_at',
+          'title',
+          'cover_path',
+          'authors',
+          'translators',
+          'alternate_titles',
+          'publisher',
+          'genres',
+          'summary',
+          'rating',
+          'status',
+          'category',
+          'isbn',
+          'publish_date',
+          'start_date',
+          'finish_date',
+          'read_count',
+          'read_duration',
+          'cover_offset',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
         'book_reviews': [
-          'book_id', 'content', 'reviewer', 'source', 'review_type', 'review_date',
-          'images', 'is_deleted', 'created_at', 'updated_at',
+          'book_id',
+          'content',
+          'reviewer',
+          'source',
+          'review_type',
+          'review_date',
+          'images',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
         'book_excerpts': [
-          'book_id', 'chapter', 'content', 'comment',
-          'is_deleted', 'created_at', 'updated_at',
+          'book_id',
+          'chapter',
+          'content',
+          'comment',
+          'excerpt_at',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
         'book_chapters': [
-          'book_id', 'chapter_no', 'title', 'read', 'read_date', 'rating', 'review',
-          'images', 'is_deleted', 'created_at', 'updated_at',
+          'book_id',
+          'chapter_no',
+          'title',
+          'read',
+          'read_date',
+          'rating',
+          'review',
+          'images',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
         'book_people': ['book_id', 'person_id', 'role_type', 'sort_order'],
         'book_characters': [
-          'book_id', 'name', 'role', 'aliases', 'tags', 'description',
-          'image_path', 'sort_order', 'is_deleted', 'created_at', 'updated_at',
+          'book_id',
+          'name',
+          'role',
+          'aliases',
+          'tags',
+          'description',
+          'image_path',
+          'sort_order',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
       },
     ),
     'games': _DomainConfig(
       mainTable: 'games',
       parentColumn: 'game_id',
-      rowTables: ['games', 'game_reviews', 'game_completions', 'game_characters'],
+      rowTables: [
+        'games',
+        'game_reviews',
+        'game_completions',
+        'game_characters'
+      ],
       groupTables: ['game_people', 'game_screenshots', 'game_levels'],
       tsColumn: {
         'games': 'updated_at',
@@ -107,30 +178,81 @@ class CloudDomainSyncService {
       },
       columns: {
         'games': [
-          'title', 'cover_path', 'rating', 'status', 'category', 'platforms', 'versions',
-          'genres', 'play_time_hours', 'play_time_minutes', 'play_count', 'developer',
-          'release_date', 'purchase_platforms', 'purchase_date', 'purchase_price',
-          'summary', 'cover_offset', 'is_deleted', 'created_at', 'updated_at',
+          'title',
+          'cover_path',
+          'rating',
+          'status',
+          'category',
+          'platforms',
+          'versions',
+          'genres',
+          'play_time_hours',
+          'play_time_minutes',
+          'play_count',
+          'developer',
+          'release_date',
+          'purchase_platforms',
+          'purchase_date',
+          'purchase_price',
+          'summary',
+          'cover_offset',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
         'game_reviews': [
-          'game_id', 'content', 'reviewer', 'source', 'review_type', 'review_date',
-          'images', 'is_deleted', 'created_at', 'updated_at',
+          'game_id',
+          'content',
+          'reviewer',
+          'source',
+          'review_type',
+          'review_date',
+          'images',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
         'game_screenshots': [
-          'game_id', 'screenshot_path', 'sort_order', 'is_deleted', 'created_at',
+          'game_id',
+          'screenshot_path',
+          'sort_order',
+          'is_deleted',
+          'created_at',
         ],
         'game_completions': [
-          'game_id', 'completion_date', 'note',
-          'is_deleted', 'created_at', 'updated_at',
+          'game_id',
+          'completion_date',
+          'note',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
         'game_levels': [
-          'game_id', 'level_no', 'title', 'cleared', 'clear_date', 'rating', 'review',
-          'images', 'is_deleted', 'created_at', 'updated_at',
+          'game_id',
+          'level_no',
+          'title',
+          'cleared',
+          'clear_date',
+          'rating',
+          'review',
+          'images',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
         'game_people': ['game_id', 'person_id', 'role_type', 'sort_order'],
         'game_characters': [
-          'game_id', 'name', 'role', 'aliases', 'tags', 'description',
-          'image_path', 'sort_order', 'is_deleted', 'created_at', 'updated_at',
+          'game_id',
+          'name',
+          'role',
+          'aliases',
+          'tags',
+          'description',
+          'image_path',
+          'sort_order',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
       },
     ),
@@ -142,8 +264,15 @@ class CloudDomainSyncService {
       tsColumn: {'notes': 'updated_at'},
       columns: {
         'notes': [
-          'title', 'content', 'content_type', 'tags', 'images', 'is_pinned',
-          'is_deleted', 'created_at', 'updated_at',
+          'title',
+          'content',
+          'content_type',
+          'tags',
+          'images',
+          'is_pinned',
+          'is_deleted',
+          'created_at',
+          'updated_at',
         ],
       },
     ),
@@ -163,14 +292,15 @@ class CloudDomainSyncService {
               headers: {'Content-Type': 'application/json', 'token': _token},
               body: jsonEncode({'domain': domain}))
           .timeout(const Duration(seconds: 15));
-      final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final data =
+          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       if (data['code'] == 401) {
         await CloudAuthService.instance.handleSessionExpired();
         return null;
       }
       if (data['code'] != 0) return null;
-      return ((data['data'] as Map).map(
-          (k, v) => MapEntry(k as String, (v as num?)?.toInt() ?? 0)));
+      return ((data['data'] as Map)
+          .map((k, v) => MapEntry(k as String, (v as num?)?.toInt() ?? 0)));
     } catch (_) {
       return null;
     }
@@ -186,7 +316,8 @@ class CloudDomainSyncService {
       return CloudDomainResult(success: false, message: '上传失败'.tr);
     }
     if (!CloudAuthService.instance.isLoggedIn) {
-      return CloudDomainResult(success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
+      return CloudDomainResult(
+          success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
     }
     try {
       _uploaded.clear();
@@ -223,7 +354,8 @@ class CloudDomainSyncService {
       var doneImages = 0;
       void reportImageProgress() {
         onProgress?.call(
-          '正在处理图片（{done}/{total}）'.trf({'done': doneImages, 'total': imagePaths.length}),
+          '正在处理图片（{done}/{total}）'
+              .trf({'done': doneImages, 'total': imagePaths.length}),
           doneImages,
           imagePaths.length,
         );
@@ -256,7 +388,8 @@ class CloudDomainSyncService {
 
       const concurrency = 4;
       for (var i = 0; i < pending.length; i += concurrency) {
-        final slice = pending.sublist(i, (i + concurrency).clamp(0, pending.length));
+        final slice =
+            pending.sublist(i, (i + concurrency).clamp(0, pending.length));
         await Future.wait(slice.map((logical) async {
           final url = await _uploadOne(logical, absByLogical[logical]!);
           _uploaded[logical] = url;
@@ -300,7 +433,7 @@ class CloudDomainSyncService {
           ops.add({
             't': table,
             'id': row['id'] as String,
-            'ts': row[table == 'people' ? 'updated_at' : 'created_at'] as String,
+            'ts': row['updated_at'] as String,
             'row': await _toSharedCloudRow(table, row),
           });
         }
@@ -327,12 +460,12 @@ class CloudDomainSyncService {
               }),
             )
             .timeout(const Duration(seconds: 180));
-        final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+        final data =
+            jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
         if (data['code'] == 401) {
           await CloudAuthService.instance.handleSessionExpired();
           return CloudDomainResult(
-              success: false,
-              message: '登录失效，已切换成本地数据，请重新登录'.tr);
+              success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
         }
         if (data['code'] != 0) {
           await UserPrefs().markCloudMigrationIncomplete(domain);
@@ -384,7 +517,8 @@ class CloudDomainSyncService {
     return out;
   }
 
-  Future<void> _rewriteImageColumns(String table, Map<String, dynamic> row) async {
+  Future<void> _rewriteImageColumns(
+      String table, Map<String, dynamic> row) async {
     if (table == 'books' || table == 'games') {
       row['cover_path'] = await _uploadIfLocal(row['cover_path'] as String?);
     } else if (table == 'book_reviews' ||
@@ -394,7 +528,8 @@ class CloudDomainSyncService {
         table == 'notes') {
       row['images'] = await _uploadJsonList(row['images'] as String?);
     } else if (table == 'game_screenshots') {
-      row['screenshot_path'] = await _uploadIfLocal(row['screenshot_path'] as String?);
+      row['screenshot_path'] =
+          await _uploadIfLocal(row['screenshot_path'] as String?);
     } else if (table == 'book_characters' || table == 'game_characters') {
       row['image_path'] = await _uploadIfLocal(row['image_path'] as String?);
     } else if (table == 'people') {
@@ -404,7 +539,9 @@ class CloudDomainSyncService {
   }
 
   Future<String?> _uploadIfLocal(String? value) async {
-    if (value == null || value.isEmpty || value.startsWith('http')) return value;
+    if (value == null || value.isEmpty || value.startsWith('http')) {
+      return value;
+    }
     final logical = _toLogical(value);
     final cached = _uploaded[logical];
     if (cached != null) return cached;
@@ -418,7 +555,8 @@ class CloudDomainSyncService {
     return value;
   }
 
-  Future<Map<String, String>> _checkImagesExistBatch(List<String> logicalPaths) async {
+  Future<Map<String, String>> _checkImagesExistBatch(
+      List<String> logicalPaths) async {
     if (logicalPaths.isEmpty) return {};
     try {
       final resp = await http
@@ -429,7 +567,8 @@ class CloudDomainSyncService {
           )
           .timeout(const Duration(seconds: 60));
       if (resp.statusCode != 200) return {};
-      final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final data =
+          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       if (data['code'] != 0) return {};
       return ((data['data'] as Map?) ?? {})
           .map((k, v) => MapEntry(k as String, v?.toString() ?? ''));
@@ -444,8 +583,8 @@ class CloudDomainSyncService {
       ..fields['path'] = logical
       ..files.add(await http.MultipartFile.fromPath('file', absPath));
     final streamed = await request.send().timeout(const Duration(seconds: 60));
-    final data =
-        jsonDecode(utf8.decode(await streamed.stream.toBytes())) as Map<String, dynamic>;
+    final data = jsonDecode(utf8.decode(await streamed.stream.toBytes()))
+        as Map<String, dynamic>;
     if (data['code'] != 0) {
       throw Exception(data['msg']?.toString() ?? '图片上传失败'.tr);
     }
