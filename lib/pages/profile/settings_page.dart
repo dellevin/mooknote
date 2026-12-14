@@ -164,7 +164,7 @@ class _SettingsPageState extends State<SettingsPage> {
             _buildRow(
               icon: Icons.cleaning_services_outlined,
               title: '清除缓存数据'.tr,
-              subtitle: '清理未在数据库中引用的文件'.tr,
+              subtitle: '分析并清理临时文件、可再生成缓存和未引用图片'.tr,
               onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const CacheCleanerPage())),
             ),

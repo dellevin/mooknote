@@ -747,8 +747,10 @@ class _MovieFormPageState extends State<MovieFormPage> {
 
   /// 编辑影视总时长
   Future<void> _editDuration() async {
-    final result =
-        await DurationPicker.show(context: context, initialMinutes: _duration);
+    final result = await DurationPicker.showManual(
+      context: context,
+      initialMinutes: _duration,
+    );
     if (result != null) {
       setState(() => _duration = result);
     }

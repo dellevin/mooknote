@@ -421,7 +421,7 @@ class ExcelExporter {
     if (excel.sheets.containsKey('Sheet1')) {
       excel.delete('Sheet1');
     }
-    final fileName = '${name}_${'导出'.tr}_${_timestamp()}.xlsx';
+    final fileName = 'mooknote_export_${name}_${_timestamp()}.xlsx';
     final dir = await exportDirectory();
     final file = File(p.join(dir.path, fileName));
     await file.writeAsBytes(excel.encode()!);

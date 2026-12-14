@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as path;
 import '../../data/database_helper.dart';
@@ -9,219 +8,440 @@ import '../../l10n/app_strings.dart';
 import '../../utils/image_path_helper.dart';
 import '../../utils/user_prefs.dart';
 
+enum CacheCategory { images, temp, systemCache, emptyDirs }
+
+enum CacheScanPhase { databaseReferences, images, temp, systemCache, summary }
+
+class CacheScanProgress {
+  final CacheScanPhase phase;
+  final int scannedFiles;
+
+  const CacheScanProgress({required this.phase, required this.scannedFiles});
+}
+
+typedef CacheScanProgressCallback = void Function(CacheScanProgress progress);
+
+class CacheImagePathScanException implements Exception {
+  const CacheImagePathScanException(this.field);
+
+  final String field;
+
+  @override
+  String toString() => 'Invalid image-path JSON in $field';
+}
+
 /// 缓存清理服务
 class CacheCleaner {
-  CacheCleaner._();
-  static final CacheCleaner instance = CacheCleaner._();
+  CacheCleaner({DateTime Function()? now}) : _now = now ?? DateTime.now;
+  static final CacheCleaner instance = CacheCleaner();
 
-  /// 执行完整缓存清理，返回各分类删除数量
-  Future<CacheCleanResult> clean() async {
-    final dbImagePaths = await getAllDbImagePaths();
-    final deletedImages = await _cleanImageDirectory(dbImagePaths);
-    final deletedTemp = await _cleanTempDirectory();
-    final deletedSystem = await _cleanSystemCache();
-    final deletedEmptyDirs = await _cleanEmptyDirectories();
-    // 顺带清理图片改名孤儿记录（图片已不存在时的残留）
-    final validLogical = dbImagePaths.map(ImageAssetDao.toLogicalPath).toSet();
-    await ImageAssetDao().deleteOrphans(validLogical);
+  final DateTime Function() _now;
+
+  /// 只清理用户选中的类别。图片保护集合在清理前重新从数据库收集。
+  Future<CacheCleanResult> clean(Set<CacheCategory> categories) async {
+    var images = const _DeleteStats();
+    var temp = const _DeleteStats();
+    var systemCache = const _DeleteStats();
+    var emptyDirs = const _DeleteStats();
+    var metadataRemoved = 0;
+    var metadataFailed = 0;
+
+    if (categories.contains(CacheCategory.images)) {
+      try {
+        final dbImagePaths = await getAllDbImagePaths();
+        images = await _cleanImageDirectory(dbImagePaths);
+        if (images.deletedPaths.isNotEmpty) {
+          final appDirPath = await ImagePathHelper.getAppDir();
+          try {
+            metadataRemoved =
+                await cleanImageMetadata(images.deletedPaths, appDirPath);
+          } catch (_) {
+            metadataFailed = 1;
+          }
+        }
+      } on CacheImagePathScanException {
+        images = const _DeleteStats(failed: 1);
+      }
+    }
+    if (categories.contains(CacheCategory.temp)) {
+      temp = await _cleanTempDirectory();
+    }
+    if (categories.contains(CacheCategory.systemCache)) {
+      systemCache = await _cleanSystemCache();
+    }
+    if (categories.contains(CacheCategory.emptyDirs)) {
+      emptyDirs = await _cleanEmptyDirectories();
+    }
+
     return CacheCleanResult(
-      images: deletedImages,
-      temp: deletedTemp,
-      systemCache: deletedSystem,
-      emptyDirs: deletedEmptyDirs,
+      images: images.deleted,
+      temp: temp.deleted,
+      systemCache: systemCache.deleted,
+      emptyDirs: emptyDirs.deleted,
+      failed: images.failed +
+          temp.failed +
+          systemCache.failed +
+          emptyDirs.failed +
+          metadataFailed,
+      protected: images.protected,
+      metadataRemoved: metadataRemoved,
     );
   }
 
-  /// 扫描分析（只统计不删除），供清理页展示
-  Future<CacheScanResult> analyze() async {
-    final dbImagePaths = await getAllDbImagePaths();
-    final normalizedDbPaths = dbImagePaths.map(_normalize).toSet();
+  /// 扫描分析（只统计不删除），供清理页展示。
+  Future<CacheScanResult> analyze({
+    CacheScanProgressCallback? onProgress,
+  }) async {
+    var failures = 0;
+    var scannedFiles = 0;
+    var phase = CacheScanPhase.databaseReferences;
 
-    // 孤立图片
-    int imageCount = 0, imageSize = 0;
-    try {
-      final appDirPath = await ImagePathHelper.getAppDir();
-      final imagesDir = Directory(path.join(appDirPath, 'images'));
-      if (await imagesDir.exists()) {
-        await for (final entity
-            in imagesDir.list(recursive: true, followLinks: false)) {
-          if (entity is File &&
-              !normalizedDbPaths.contains(_normalize(entity.path)) &&
-              !path.basename(entity.path).startsWith('avatar')) {
-            try {
-              imageSize += await entity.length();
-              imageCount++;
-            } catch (_) {}
-          }
-        }
-      }
-    } catch (_) {}
+    void emitProgress() {
+      onProgress?.call(CacheScanProgress(
+        phase: phase,
+        scannedFiles: scannedFiles,
+      ));
+    }
 
-    // 临时文件（与清理口径一致：仅 mooknote 前缀、tempDir 需超 1 小时）
-    int tempCount = 0, tempSize = 0;
-    final now = DateTime.now();
+    void startPhase(CacheScanPhase nextPhase) {
+      phase = nextPhase;
+      emitProgress();
+    }
+
+    void fileScanned() {
+      scannedFiles++;
+      if (scannedFiles % 50 == 0) emitProgress();
+    }
+
+    emitProgress();
+    Set<String>? dbImagePaths;
     try {
-      final tempDir = await getTemporaryDirectory();
-      if (await tempDir.exists()) {
+      dbImagePaths = await getAllDbImagePaths();
+    } on CacheImagePathScanException {
+      failures++;
+    }
+    final appDirPath = await ImagePathHelper.getAppDir();
+    final normalizedDbPaths =
+        dbImagePaths?.map((value) => _normalize(value, appDirPath)).toSet();
+
+    startPhase(CacheScanPhase.images);
+    final imagesDir = Directory(path.join(appDirPath, 'images'));
+    final imageAnalysis = normalizedDbPaths == null
+        ? const _TreeAnalysis()
+        : await _analyzeTree(
+            imagesDir,
+            onFile: fileScanned,
+            includeFile: (file) =>
+                !normalizedDbPaths
+                    .contains(_normalize(file.path, appDirPath)) &&
+                !path.basename(file.path).startsWith('avatar'),
+          );
+    failures += imageAnalysis.scan.failed;
+
+    startPhase(CacheScanPhase.temp);
+    var tempCount = 0;
+    var tempSize = 0;
+    final now = _now();
+    final tempDir = await getTemporaryDirectory();
+    final cacheDir = await getApplicationCacheDirectory();
+    final aliasedTempAndCache = _samePath(tempDir.path, cacheDir.path);
+    try {
+      if (!aliasedTempAndCache && await tempDir.exists()) {
         await for (final entity in tempDir.list(followLinks: false)) {
+          if (entity is File) fileScanned();
           if (entity is File &&
               isMooknoteTempFile(path.basename(entity.path))) {
             try {
               final stat = await entity.stat();
-              if (now.difference(stat.modified).inHours >= 1) {
-                tempSize += await entity.length();
+              if (_isAtLeastOneHourOld(stat.modified, now)) {
                 tempCount++;
+                tempSize += stat.size;
               }
-            } catch (_) {}
+            } catch (_) {
+              failures++;
+            }
           } else if (entity is Directory &&
               path.basename(entity.path).startsWith(_restoreStagingPrefix)) {
             try {
               final stat = await entity.stat();
-              if (now.difference(stat.modified).inHours >= 1) {
-                tempCount++;
+              if (_isAtLeastOneHourOld(stat.modified, now)) {
+                final scan = await _scanTree(entity, onFile: fileScanned);
+                tempCount += scan.files == 0 ? 1 : scan.files;
+                tempSize += scan.bytes;
+                failures += scan.failed;
               }
-            } catch (_) {}
+            } catch (_) {
+              failures++;
+            }
           }
         }
       }
-    } catch (_) {}
-    try {
-      final cacheDir = await getApplicationCacheDirectory();
-      if (await cacheDir.exists()) {
-        await for (final entity
-            in cacheDir.list(recursive: true, followLinks: false)) {
-          if (entity is File &&
-              isMooknoteTempFile(path.basename(entity.path))) {
-            try {
-              tempSize += await entity.length();
-              tempCount++;
-            } catch (_) {}
-          }
-        }
-      }
-    } catch (_) {}
+    } catch (_) {
+      failures++;
+    }
 
-    // 空文件夹
-    int emptyDirCount = 0;
-    try {
-      final appDirPath = await ImagePathHelper.getAppDir();
-      final cacheDir = await getApplicationCacheDirectory();
-      for (final dir in [
-        Directory(path.join(appDirPath, 'images')),
-        cacheDir
-      ]) {
-        if (!await dir.exists()) continue;
-        emptyDirCount += await _countEmptyDirsRecursive(dir);
-      }
-    } catch (_) {}
+    final cacheAnalysis = await _analyzeApplicationCache(
+      cacheDir,
+      now,
+      onFile: fileScanned,
+    );
+    tempCount += cacheAnalysis.temp.files;
+    tempSize += cacheAnalysis.temp.bytes;
+    failures += cacheAnalysis.failed;
 
-    // 系统缓存（WebView / code_cache / cache 目录其余内容）
-    final system = await _scanSystemCache();
+    startPhase(CacheScanPhase.systemCache);
+    final system =
+        cacheAnalysis.system + await _scanSystemCache(onFile: fileScanned);
+    failures += system.failed;
 
+    startPhase(CacheScanPhase.summary);
     return CacheScanResult(
-      images: imageCount,
-      imagesSize: imageSize,
+      images: imageAnalysis.scan.files,
+      imagesSize: imageAnalysis.scan.bytes,
       temp: tempCount,
       tempSize: tempSize,
-      systemCache: system.$1,
-      systemCacheSize: system.$2,
-      emptyDirs: emptyDirCount,
+      systemCache: system.files,
+      systemCacheSize: system.bytes,
+      emptyDirs: imageAnalysis.emptyDirs + cacheAnalysis.emptyDirs,
+      emptyDirsByRequiredMask: _mergeCounts(
+        imageAnalysis.emptyDirsByRequiredMask,
+        cacheAnalysis.emptyDirsByRequiredMask,
+      ),
+      scanFailures: failures,
     );
   }
 
-  /// 系统缓存目录：app_webview、code_cache、cache（cache 中排除 mooknote
-  /// 前缀临时文件——那些归「临时文件」类，避免重复计数）
-  Future<List<Directory>> _systemCacheDirs() async {
+  int _categoryMask(CacheCategory category) => 1 << category.index;
+
+  Map<int, int> _mergeCounts(Map<int, int> first, Map<int, int> second) {
+    final result = Map<int, int>.of(first);
+    for (final entry in second.entries) {
+      result.update(entry.key, (value) => value + entry.value,
+          ifAbsent: () => entry.value);
+    }
+    return result;
+  }
+
+  /// 只返回明确可再生成的缓存目录。app_webview 中的 Cookies、
+  /// Local Storage、IndexedDB 等持久站点数据不会进入清理范围。
+  Future<(List<Directory>, int)> _systemCacheDirs({
+    bool includeApplicationCache = true,
+  }) async {
     final cacheDir = await getApplicationCacheDirectory();
     final appDataDir = cacheDir.parent;
-    return [
-      Directory(path.join(appDataDir.path, 'app_webview')),
+    final dirs = <Directory>[
       Directory(path.join(appDataDir.path, 'code_cache')),
-      cacheDir,
+      if (includeApplicationCache) cacheDir,
     ];
+    final webView = await _findWebViewCacheDirs(
+      Directory(path.join(appDataDir.path, 'app_webview')),
+    );
+    dirs.addAll(webView.$1);
+    return (dirs, webView.$2);
   }
 
-  /// 返回 (文件数, 总字节数)
-  Future<(int, int)> _scanSystemCache() async {
-    int count = 0, size = 0;
-    try {
-      for (final dir in await _systemCacheDirs()) {
-        if (!await dir.exists()) continue;
-        final isCacheRoot = path.basename(dir.path) == 'cache';
-        await for (final entity
-            in dir.list(recursive: true, followLinks: false)) {
-          if (entity is! File) continue;
-          if (isCacheRoot && isMooknoteTempFile(path.basename(entity.path))) {
-            continue; // 归「临时文件」类
-          }
-          try {
-            size += await entity.length();
-            count++;
-          } catch (_) {}
-        }
-      }
-    } catch (_) {}
-    return (count, size);
-  }
+  Future<(List<Directory>, int)> _findWebViewCacheDirs(
+    Directory root,
+  ) async {
+    final result = <Directory>[];
+    var failures = 0;
+    if (!await root.exists()) return (result, failures);
 
-  /// 清空系统缓存目录内容（保留目录本身），返回删除的文件数
-  Future<int> _cleanSystemCache() async {
-    int deleted = 0;
-    for (final dir in await _systemCacheDirs()) {
-      if (!await dir.exists()) continue;
-      final isCacheRoot = path.basename(dir.path) == 'cache';
+    Future<void> visit(Directory dir) async {
       try {
         await for (final entity in dir.list(followLinks: false)) {
-          if (isCacheRoot &&
-              entity is File &&
-              isMooknoteTempFile(path.basename(entity.path))) {
-            continue; // 由临时文件清理负责
+          if (entity is! Directory) continue;
+          final name = path.basename(entity.path).toLowerCase();
+          if (name == 'cache' || name == 'code cache' || name == 'code_cache') {
+            result.add(entity);
+          } else {
+            await visit(entity);
           }
-          try {
-            if (entity is File) {
-              await entity.delete();
-              deleted++;
-            } else if (entity is Directory) {
-              deleted += await _countFilesRecursive(entity);
-              await entity.delete(recursive: true);
-            }
-          } catch (_) {}
         }
-      } catch (e) {
-        debugPrint('清理系统缓存失败: $e');
+      } catch (_) {
+        failures++;
       }
     }
-    return deleted;
+
+    await visit(root);
+    return (result, failures);
   }
 
-  Future<int> _countFilesRecursive(Directory dir) async {
-    int count = 0;
+  Future<_TreeScan> _scanSystemCache({void Function()? onFile}) async {
+    final discovered = await _systemCacheDirs(includeApplicationCache: false);
+    var total = _TreeScan(failed: discovered.$2);
+    for (final dir in discovered.$1) {
+      total += await _scanTree(dir, onFile: onFile);
+    }
+    return total;
+  }
+
+  Future<_DeleteStats> _cleanSystemCache() async {
+    final discovered = await _systemCacheDirs();
+    var total = _DeleteStats(failed: discovered.$2);
+    final applicationCache = await getApplicationCacheDirectory();
+    for (final dir in discovered.$1) {
+      final isApplicationCache = path.equals(dir.path, applicationCache.path);
+      total += await _deleteMatchingFiles(
+        dir,
+        includeFile: isApplicationCache
+            ? (file) => !isMooknoteTempFile(path.basename(file.path))
+            : null,
+        includeDirectory: isApplicationCache
+            ? (directory) =>
+                !path.basename(directory.path).startsWith(_restoreStagingPrefix)
+            : null,
+      );
+    }
+    return total;
+  }
+
+  Future<_TreeScan> _scanTree(
+    Directory dir, {
+    bool Function(File file)? includeFile,
+    void Function()? onFile,
+  }) async {
+    if (!await dir.exists()) return const _TreeScan();
+    var result = const _TreeScan();
     try {
-      await for (final entity
-          in dir.list(recursive: true, followLinks: false)) {
+      await for (final entity in dir.list(followLinks: false)) {
         if (entity is File) {
-          count++;
+          onFile?.call();
+          if (includeFile != null && !includeFile(entity)) continue;
+          try {
+            final stat = await entity.stat();
+            result += _TreeScan(files: 1, bytes: stat.size);
+          } catch (_) {
+            result += const _TreeScan(failed: 1);
+          }
         } else if (entity is Directory) {
-          count += await _countFilesRecursive(entity);
+          result += await _scanTree(
+            entity,
+            includeFile: includeFile,
+            onFile: onFile,
+          );
         }
       }
-    } catch (_) {}
-    return count;
+    } catch (_) {
+      result += const _TreeScan(failed: 1);
+    }
+    return result;
   }
 
-  Future<int> _countEmptyDirsRecursive(Directory dir) async {
-    int count = 0;
-    try {
-      final children = await dir.list(followLinks: false).toList();
-      for (final child in children) {
-        if (child is Directory) {
-          count += await _countEmptyDirsRecursive(child);
-          final remaining = await child.list(followLinks: false).toList();
-          if (remaining.isEmpty) count++;
+  Future<_TreeAnalysis> _analyzeTree(
+    Directory root, {
+    bool Function(File file)? includeFile,
+    void Function()? onFile,
+  }) async {
+    if (!await root.exists()) return const _TreeAnalysis();
+
+    Future<_TreeAnalysis> visit(Directory dir,
+        {required bool countSelf}) async {
+      var result = const _TreeAnalysis();
+      try {
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is Directory) {
+            result += await visit(entity, countSelf: true);
+          } else if (entity is File) {
+            onFile?.call();
+            if (includeFile != null && !includeFile(entity)) {
+              result = result.withBlocker();
+              continue;
+            }
+            try {
+              final stat = await entity.stat();
+              result = result.withRemovableFile(
+                _categoryMask(CacheCategory.images),
+                stat.size,
+              );
+            } catch (_) {
+              result = result.withFailure();
+            }
+          } else {
+            result = result.withBlocker();
+          }
         }
+      } catch (_) {
+        return result.withFailure();
       }
-    } catch (_) {}
-    return count;
+      if (countSelf && result.requiredMask != null) {
+        result = result.withEmptyDirectory(result.requiredMask!);
+      }
+      return result;
+    }
+
+    return visit(root, countSelf: false);
+  }
+
+  Future<_CacheTreeAnalysis> _analyzeApplicationCache(
+    Directory root,
+    DateTime now, {
+    void Function()? onFile,
+  }) async {
+    if (!await root.exists()) return const _CacheTreeAnalysis();
+
+    Future<_CacheTreeAnalysis> visit(
+      Directory dir, {
+      required bool countSelf,
+    }) async {
+      var result = const _CacheTreeAnalysis();
+      try {
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is Directory) {
+            if (path.basename(entity.path).startsWith(_restoreStagingPrefix)) {
+              try {
+                final stat = await entity.stat();
+                if (_isAtLeastOneHourOld(stat.modified, now)) {
+                  final scan = await _scanTree(entity, onFile: onFile);
+                  result = result.withRemovableEntity(
+                    CacheCategory.temp,
+                    _TreeScan(
+                      files: scan.files == 0 ? 1 : scan.files,
+                      bytes: scan.bytes,
+                      failed: scan.failed,
+                    ),
+                  );
+                } else {
+                  result = result.withBlocker();
+                }
+              } catch (_) {
+                result = result.withFailure();
+              }
+            } else {
+              result += await visit(entity, countSelf: true);
+            }
+          } else if (entity is File) {
+            onFile?.call();
+            try {
+              final stat = await entity.stat();
+              final scan = _TreeScan(files: 1, bytes: stat.size);
+              if (isMooknoteTempFile(path.basename(entity.path))) {
+                result = _isAtLeastOneHourOld(stat.modified, now)
+                    ? result.withRemovableEntity(CacheCategory.temp, scan)
+                    : result.withBlocker();
+              } else {
+                result = result.withRemovableEntity(
+                  CacheCategory.systemCache,
+                  scan,
+                );
+              }
+            } catch (_) {
+              result = result.withFailure();
+            }
+          } else {
+            result = result.withBlocker();
+          }
+        }
+      } catch (_) {
+        return result.withFailure();
+      }
+      if (countSelf && result.requiredMask != null) {
+        result = result.withEmptyDirectory(result.requiredMask!);
+      }
+      return result;
+    }
+
+    return visit(root, countSelf: false);
   }
 
   /// 直接查 DB 收集所有图片路径（含软删除记录，与 BackupService 保持一致）
@@ -248,13 +468,7 @@ class CacheCleaner {
     final notes = await db.query('notes', columns: ['images']);
     for (final n in notes) {
       final imagesJson = n['images'] as String?;
-      if (imagesJson != null && imagesJson.isNotEmpty) {
-        try {
-          for (final ip in jsonDecode(imagesJson) as List<dynamic>) {
-            if (ip is String && ip.isNotEmpty) paths.add(ip);
-          }
-        } catch (_) {}
-      }
+      _collectImagePathList(imagesJson, paths, 'notes.images');
     }
 
     // 评价图片（影评/书评/游戏评价）
@@ -266,13 +480,7 @@ class CacheCleaner {
       final rows = await db.query(table, columns: ['images']);
       for (final r in rows) {
         final imagesJson = r['images'] as String?;
-        if (imagesJson != null && imagesJson.isNotEmpty) {
-          try {
-            for (final ip in jsonDecode(imagesJson) as List<dynamic>) {
-              if (ip is String && ip.isNotEmpty) paths.add(ip);
-            }
-          } catch (_) {}
-        }
+        _collectImagePathList(imagesJson, paths, '$table.images');
       }
     }
 
@@ -282,17 +490,10 @@ class CacheCleaner {
       'book_chapters',
       'game_levels'
     ]) {
-      final rows =
-          await db.query(table, columns: ['images'], where: 'is_deleted = 0');
+      final rows = await db.query(table, columns: ['images']);
       for (final r in rows) {
         final imagesJson = r['images'] as String?;
-        if (imagesJson != null && imagesJson.isNotEmpty) {
-          try {
-            for (final ip in jsonDecode(imagesJson) as List<dynamic>) {
-              if (ip is String && ip.isNotEmpty) paths.add(ip);
-            }
-          } catch (_) {}
-        }
+        _collectImagePathList(imagesJson, paths, '$table.images');
       }
     }
 
@@ -326,13 +527,7 @@ class CacheCleaner {
       final pp = p['photo_path'] as String?;
       if (pp != null && pp.isNotEmpty) paths.add(pp);
       final photosJson = p['photo_paths'] as String?;
-      if (photosJson != null && photosJson.isNotEmpty) {
-        try {
-          for (final photo in jsonDecode(photosJson) as List<dynamic>) {
-            if (photo is String && photo.isNotEmpty) paths.add(photo);
-          }
-        } catch (_) {}
-      }
+      _collectImagePathList(photosJson, paths, 'people.photo_paths');
     }
 
     // 角色图片（影视/书籍/游戏）
@@ -365,61 +560,135 @@ class CacheCleaner {
     for (final c in customItems) {
       final p = c['cover_path'] as String?;
       if (p != null && p.isNotEmpty) paths.add(p);
-      collectCustomModuleDataImagePaths(c['data_json'] as String?, paths);
+      try {
+        collectCustomModuleDataImagePaths(
+          c['data_json'] as String?,
+          paths,
+          throwOnInvalid: true,
+        );
+      } catch (_) {
+        throw const CacheImagePathScanException(
+          'custom_module_items.data_json',
+        );
+      }
     }
 
     return paths;
   }
 
-  /// 规范化路径用于跨平台比较（统一分隔符、去掉末尾分隔符）
-  /// Windows 上 DB 存的路径和文件系统遍历得到的路径分隔符可能不一致，
-  /// 直接字符串比较会漏匹配导致图片被误删。
-  String _normalize(String p) {
-    // 统一为正斜杠后再用 path.normalize 处理 .. 和 . 等
-    final unified = p.replaceAll('\\', '/');
-    return path.normalize(unified);
-  }
-
-  Future<int> _cleanImageDirectory(Set<String> dbImagePaths) async {
-    int deletedCount = 0;
+  void _collectImagePathList(
+    String? encoded,
+    Set<String> paths,
+    String field,
+  ) {
+    if (encoded == null || encoded.isEmpty) return;
     try {
-      final appDirPath = await ImagePathHelper.getAppDir();
-      final imagesDir = Directory(path.join(appDirPath, 'images'));
-      if (!await imagesDir.exists()) return 0;
-      // 预先规范化 DB 路径，避免每个文件都做转换
-      final normalizedDbPaths = dbImagePaths.map(_normalize).toSet();
-      await for (final entity
-          in imagesDir.list(recursive: true, followLinks: false)) {
-        if (entity is File &&
-            !normalizedDbPaths.contains(_normalize(entity.path)) &&
-            !path.basename(entity.path).startsWith('avatar')) {
-          try {
-            await entity.delete();
-            deletedCount++;
-          } catch (_) {}
-        }
+      final decoded = jsonDecode(encoded);
+      if (decoded is! List) throw const FormatException();
+      for (final value in decoded) {
+        if (value is String && value.isNotEmpty) paths.add(value);
       }
-    } catch (e) {
-      debugPrint('清理图片目录失败: $e');
+    } catch (_) {
+      throw CacheImagePathScanException(field);
     }
-    return deletedCount;
   }
 
-  /// mooknote 自己产生的临时文件名前缀
+  /// 将相对路径归到应用目录，并在 Windows 上忽略大小写。
+  String _normalize(String value, String appDirPath) {
+    final unified = value.replaceAll('\\', '/');
+    final absolute =
+        path.isAbsolute(unified) ? unified : path.join(appDirPath, unified);
+    final normalized = path.normalize(absolute).replaceAll('\\', '/');
+    return Platform.isWindows ? normalized.toLowerCase() : normalized;
+  }
+
+  bool _samePath(String first, String second) {
+    final normalizedFirst = path.normalize(path.absolute(first));
+    final normalizedSecond = path.normalize(path.absolute(second));
+    return Platform.isWindows
+        ? normalizedFirst.toLowerCase() == normalizedSecond.toLowerCase()
+        : normalizedFirst == normalizedSecond;
+  }
+
+  bool _isAtLeastOneHourOld(DateTime modified, DateTime now) =>
+      !modified.isAfter(now.subtract(const Duration(hours: 1)));
+
+  Future<int> cleanImageMetadata(
+    Set<String> deletedImagePaths,
+    String appDirPath,
+  ) {
+    final normalizedDeletedPaths =
+        deletedImagePaths.map((value) => _normalize(value, appDirPath)).toSet();
+    return ImageAssetDao().deletePaths(
+      normalizedDeletedPaths,
+      normalizePath: (logicalPath) => _normalize(
+        path.join('images', ImageAssetDao.toLogicalPath(logicalPath)),
+        appDirPath,
+      ),
+    );
+  }
+
+  Future<void> deleteImageFile(File file) => file.delete();
+
+  Future<_DeleteStats> _cleanImageDirectory(Set<String> dbImagePaths) async {
+    final appDirPath = await ImagePathHelper.getAppDir();
+    final imagesDir = Directory(path.join(appDirPath, 'images'));
+    if (!await imagesDir.exists()) return const _DeleteStats();
+    final normalizedDbPaths =
+        dbImagePaths.map((value) => _normalize(value, appDirPath)).toSet();
+    var result = const _DeleteStats();
+
+    Future<void> visit(Directory dir) async {
+      try {
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is Directory) {
+            await visit(entity);
+          } else if (entity is File) {
+            final isProtected = normalizedDbPaths
+                    .contains(_normalize(entity.path, appDirPath)) ||
+                path.basename(entity.path).startsWith('avatar');
+            if (isProtected) {
+              result += const _DeleteStats(protected: 1);
+              continue;
+            }
+            try {
+              await deleteImageFile(entity);
+              result += _DeleteStats(
+                deleted: 1,
+                deletedPaths: {entity.path},
+              );
+            } catch (_) {
+              result += const _DeleteStats(failed: 1);
+            }
+          }
+        }
+      } catch (_) {
+        result += const _DeleteStats(failed: 1);
+      }
+    }
+
+    await visit(imagesDir);
+    return result;
+  }
+
+  /// mooknote 自己产生的临时文件名前缀。
   static const _tempPrefixes = [
     'book_poster_',
     'movie_poster_',
+    'game_poster_',
+    'playlist_poster_',
+    'journal_poster_',
+    'excerpt_share_',
     'note_share_',
     'mooknote_download',
     'mooknote_bidir',
     'mooknote_backup_temp_',
     'mooknote_data_',
+    'mooknote_export_',
   ];
 
-  /// 恢复备份的图片暂存目录前缀（崩溃残留，正常流程 finally 会删）
   static const _restoreStagingPrefix = 'mooknote_restore_';
 
-  /// 判断是否为 mooknote 自己产生的临时文件（设置页扫描也调用，避免口径漂移）
   static bool isMooknoteTempFile(String name) {
     for (final prefix in _tempPrefixes) {
       if (name.startsWith(prefix)) return true;
@@ -427,104 +696,213 @@ class CacheCleaner {
     return false;
   }
 
-  Future<int> _cleanTempDirectory() async {
-    int deletedCount = 0;
-    final now = DateTime.now();
+  Future<_DeleteStats> _cleanTempDirectory() async {
+    var result = const _DeleteStats();
+    final now = _now();
+    final tempDir = await getTemporaryDirectory();
+    final cacheDir = await getApplicationCacheDirectory();
+    if (!_samePath(tempDir.path, cacheDir.path)) {
+      result += await _deleteTopLevelTempEntries(tempDir, now);
+    }
+    result += await _deleteCacheTempEntries(cacheDir, now);
+    return result;
+  }
 
+  Future<_DeleteStats> _deleteTopLevelTempEntries(
+    Directory tempDir,
+    DateTime now,
+  ) async {
+    var result = const _DeleteStats();
     try {
-      final tempDir = await getTemporaryDirectory();
-      if (await tempDir.exists()) {
-        await for (final entity in tempDir.list(followLinks: false)) {
-          if (entity is File) {
-            final name = path.basename(entity.path);
-            if (isMooknoteTempFile(name)) {
-              try {
-                final stat = await entity.stat();
-                if (now.difference(stat.modified).inHours >= 1) {
-                  await entity.delete();
-                  deletedCount++;
-                }
-              } catch (_) {}
+      if (!await tempDir.exists()) return result;
+      await for (final entity in tempDir.list(followLinks: false)) {
+        if (entity is File && isMooknoteTempFile(path.basename(entity.path))) {
+          try {
+            final stat = await entity.stat();
+            if (_isAtLeastOneHourOld(stat.modified, now)) {
+              await entity.delete();
+              result += const _DeleteStats(deleted: 1);
             }
-          } else if (entity is Directory &&
-              path.basename(entity.path).startsWith(_restoreStagingPrefix)) {
-            // 恢复暂存目录崩溃残留，超过 1 小时未动则整体删除
+          } catch (_) {
+            result += const _DeleteStats(failed: 1);
+          }
+        } else if (entity is Directory &&
+            path.basename(entity.path).startsWith(_restoreStagingPrefix)) {
+          try {
+            final stat = await entity.stat();
+            if (_isAtLeastOneHourOld(stat.modified, now)) {
+              result += await _deleteTree(entity, deleteRoot: true);
+            }
+          } catch (_) {
+            result += const _DeleteStats(failed: 1);
+          }
+        }
+      }
+    } catch (_) {
+      result += const _DeleteStats(failed: 1);
+    }
+    return result;
+  }
+
+  Future<_DeleteStats> _deleteCacheTempEntries(
+    Directory dir,
+    DateTime now,
+  ) async {
+    if (!await dir.exists()) return const _DeleteStats();
+    var result = const _DeleteStats();
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is Directory) {
+          if (path.basename(entity.path).startsWith(_restoreStagingPrefix)) {
             try {
               final stat = await entity.stat();
-              if (now.difference(stat.modified).inHours >= 1) {
-                await entity.delete(recursive: true);
-                deletedCount++;
+              if (_isAtLeastOneHourOld(stat.modified, now)) {
+                result += await _deleteTree(entity, deleteRoot: true);
               }
-            } catch (_) {}
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('清理临时目录失败: $e');
-    }
-
-    // cacheDir 只删 mooknote 自己产生的临时文件，不再无差别全清
-    // （Windows/Flutter 引擎也在该目录放缓存文件，全清可能误伤）
-    try {
-      final cacheDir = await getApplicationCacheDirectory();
-      if (await cacheDir.exists()) {
-        await for (final entity
-            in cacheDir.list(recursive: true, followLinks: false)) {
-          if (entity is File) {
-            final name = path.basename(entity.path);
-            if (isMooknoteTempFile(name)) {
-              try {
-                await entity.delete();
-                deletedCount++;
-              } catch (_) {}
+            } catch (_) {
+              result += const _DeleteStats(failed: 1);
             }
+          } else {
+            result += await _deleteCacheTempEntries(entity, now);
+          }
+        } else if (entity is File &&
+            isMooknoteTempFile(path.basename(entity.path))) {
+          try {
+            final stat = await entity.stat();
+            if (_isAtLeastOneHourOld(stat.modified, now)) {
+              await entity.delete();
+              result += const _DeleteStats(deleted: 1);
+            }
+          } catch (_) {
+            result += const _DeleteStats(failed: 1);
           }
         }
       }
-    } catch (e) {
-      debugPrint('清理缓存目录失败: $e');
+    } catch (_) {
+      result += const _DeleteStats(failed: 1);
     }
-
-    return deletedCount;
+    return result;
   }
 
-  Future<int> _cleanEmptyDirectories() async {
-    int deletedCount = 0;
+  Future<_DeleteStats> _deleteMatchingFiles(
+    Directory dir, {
+    bool Function(File file)? includeFile,
+    bool Function(Directory directory)? includeDirectory,
+  }) async {
+    if (!await dir.exists()) return const _DeleteStats();
+    var result = const _DeleteStats();
     try {
-      final appDirPath = await ImagePathHelper.getAppDir();
-      final cacheDir = await getApplicationCacheDirectory();
-      final dirs = [
-        Directory(path.join(appDirPath, 'images')),
-        cacheDir,
-      ];
-      for (final dir in dirs) {
-        if (!await dir.exists()) continue;
-        deletedCount += await _removeEmptyDirsRecursive(dir);
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is Directory &&
+            (includeDirectory == null || includeDirectory(entity))) {
+          result += await _deleteMatchingFiles(
+            entity,
+            includeFile: includeFile,
+            includeDirectory: includeDirectory,
+          );
+        } else if (entity is File &&
+            (includeFile == null || includeFile(entity))) {
+          try {
+            await entity.delete();
+            result += const _DeleteStats(deleted: 1);
+          } catch (_) {
+            result += const _DeleteStats(failed: 1);
+          }
+        }
       }
-    } catch (e) {
-      debugPrint('清理空文件夹失败: $e');
+    } catch (_) {
+      result += const _DeleteStats(failed: 1);
     }
-    return deletedCount;
+    return result;
   }
 
-  Future<int> _removeEmptyDirsRecursive(Directory dir) async {
-    int count = 0;
+  Future<_DeleteStats> _deleteTree(
+    Directory dir, {
+    required bool deleteRoot,
+  }) async {
+    var result = const _DeleteStats();
+    var sawFile = false;
+    var rootDeleted = false;
+
+    Future<bool> visit(Directory current, {required bool isRoot}) async {
+      List<FileSystemEntity> children;
+      try {
+        children = await current.list(followLinks: false).toList();
+      } catch (_) {
+        result += const _DeleteStats(failed: 1);
+        return false;
+      }
+
+      var complete = true;
+      for (final child in children) {
+        if (child is Directory) {
+          if (!await visit(child, isRoot: false)) complete = false;
+        } else if (child is File) {
+          sawFile = true;
+          try {
+            await child.delete();
+            result += const _DeleteStats(deleted: 1);
+          } catch (_) {
+            result += const _DeleteStats(failed: 1);
+            complete = false;
+          }
+        } else {
+          result += const _DeleteStats(failed: 1);
+          complete = false;
+        }
+      }
+
+      if (!complete || (isRoot && !deleteRoot)) return complete;
+      try {
+        await current.delete();
+        if (isRoot) rootDeleted = true;
+        return true;
+      } catch (_) {
+        result += const _DeleteStats(failed: 1);
+        return false;
+      }
+    }
+
+    await visit(dir, isRoot: true);
+    if (!sawFile && rootDeleted) {
+      result += const _DeleteStats(deleted: 1);
+    }
+    return result;
+  }
+
+  Future<_DeleteStats> _cleanEmptyDirectories() async {
+    final appDirPath = await ImagePathHelper.getAppDir();
+    final cacheDir = await getApplicationCacheDirectory();
+    var result = const _DeleteStats();
+    for (final dir in [
+      Directory(path.join(appDirPath, 'images')),
+      cacheDir,
+    ]) {
+      if (await dir.exists()) result += await _removeEmptyDirsRecursive(dir);
+    }
+    return result;
+  }
+
+  Future<_DeleteStats> _removeEmptyDirsRecursive(Directory dir) async {
+    var result = const _DeleteStats();
     try {
       final children = await dir.list(followLinks: false).toList();
       for (final child in children) {
-        if (child is Directory) {
-          count += await _removeEmptyDirsRecursive(child);
-          final remaining = await child.list(followLinks: false).toList();
-          if (remaining.isEmpty) {
-            try {
-              await child.delete();
-              count++;
-            } catch (_) {}
+        if (child is! Directory) continue;
+        result += await _removeEmptyDirsRecursive(child);
+        try {
+          if (await child.list(followLinks: false).isEmpty) {
+            await child.delete();
+            result += const _DeleteStats(deleted: 1);
           }
+        } catch (_) {
+          result += const _DeleteStats(failed: 1);
         }
       }
-    } catch (_) {}
-    return count;
+    } catch (_) {
+      result += const _DeleteStats(failed: 1);
+    }
+    return result;
   }
 }
 
@@ -533,26 +911,37 @@ class CacheCleanResult {
   final int temp;
   final int systemCache;
   final int emptyDirs;
+  final int failed;
+  final int protected;
+  final int metadataRemoved;
 
   const CacheCleanResult({
     required this.images,
     required this.temp,
     required this.systemCache,
     required this.emptyDirs,
+    this.failed = 0,
+    this.protected = 0,
+    this.metadataRemoved = 0,
   });
 
   int get total => images + temp + systemCache + emptyDirs;
+  bool get partiallyCompleted => failed > 0;
 
-  String get description =>
-      '已清理 {images} 个孤立图片，{temp} 个临时文件，{system} 个系统缓存，{emptyDirs} 个空文件夹'.trf({
-        'images': images,
-        'temp': temp,
-        'system': systemCache,
-        'emptyDirs': emptyDirs,
-      });
+  String get description {
+    final summary = '已清理 {n} 项，跳过 {protected} 个受保护文件，清理 {metadata} 条图片元数据'.trf({
+      'n': total,
+      'protected': protected,
+      'metadata': metadataRemoved,
+    });
+    if (!partiallyCompleted) return summary;
+    return '部分完成：{summary}，{failed} 项失败'.trf({
+      'summary': summary,
+      'failed': failed,
+    });
+  }
 }
 
-/// 缓存扫描分析结果（只统计不删除）
 class CacheScanResult {
   final int images;
   final int imagesSize;
@@ -561,6 +950,8 @@ class CacheScanResult {
   final int systemCache;
   final int systemCacheSize;
   final int emptyDirs;
+  final Map<int, int> emptyDirsByRequiredMask;
+  final int scanFailures;
 
   const CacheScanResult({
     required this.images,
@@ -570,14 +961,222 @@ class CacheScanResult {
     required this.systemCache,
     required this.systemCacheSize,
     required this.emptyDirs,
+    this.emptyDirsByRequiredMask = const {},
+    this.scanFailures = 0,
   });
 
   int get total => images + temp + systemCache + emptyDirs;
   int get totalSize => imagesSize + tempSize + systemCacheSize;
+  bool get isComplete => scanFailures == 0;
+
+  int countFor(CacheCategory category) => switch (category) {
+        CacheCategory.images => images,
+        CacheCategory.temp => temp,
+        CacheCategory.systemCache => systemCache,
+        CacheCategory.emptyDirs => emptyDirs,
+      };
+
+  int sizeFor(CacheCategory category) => switch (category) {
+        CacheCategory.images => imagesSize,
+        CacheCategory.temp => tempSize,
+        CacheCategory.systemCache => systemCacheSize,
+        CacheCategory.emptyDirs => 0,
+      };
+
+  int countForCategories(Set<CacheCategory> categories) {
+    var total = categories
+        .where((category) => category != CacheCategory.emptyDirs)
+        .map(countFor)
+        .fold(0, (sum, value) => sum + value);
+    if (categories.contains(CacheCategory.emptyDirs)) {
+      var selectedMask = 0;
+      for (final category in categories) {
+        selectedMask |= 1 << category.index;
+      }
+      total += emptyDirsByRequiredMask.isEmpty
+          ? emptyDirs
+          : emptyDirsByRequiredMask.entries
+              .where((entry) => entry.key & selectedMask == entry.key)
+              .map((entry) => entry.value)
+              .fold(0, (sum, value) => sum + value);
+    }
+    return total;
+  }
+
+  int sizeForCategories(Set<CacheCategory> categories) =>
+      categories.map(sizeFor).fold(0, (total, value) => total + value);
 
   static String formatSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
+}
+
+class _TreeScan {
+  final int files;
+  final int bytes;
+  final int failed;
+
+  const _TreeScan({this.files = 0, this.bytes = 0, this.failed = 0});
+
+  _TreeScan operator +(_TreeScan other) => _TreeScan(
+        files: files + other.files,
+        bytes: bytes + other.bytes,
+        failed: failed + other.failed,
+      );
+}
+
+class _TreeAnalysis {
+  final _TreeScan scan;
+  final Map<int, int> emptyDirsByRequiredMask;
+  final int? requiredMask;
+
+  const _TreeAnalysis({
+    this.scan = const _TreeScan(),
+    this.emptyDirsByRequiredMask = const {},
+    this.requiredMask = 0,
+  });
+
+  int get emptyDirs => emptyDirsByRequiredMask[0] ?? 0;
+
+  _TreeAnalysis operator +(_TreeAnalysis other) => _TreeAnalysis(
+        scan: scan + other.scan,
+        emptyDirsByRequiredMask: _combineCounts(
+            emptyDirsByRequiredMask, other.emptyDirsByRequiredMask),
+        requiredMask: requiredMask == null || other.requiredMask == null
+            ? null
+            : requiredMask! | other.requiredMask!,
+      );
+
+  _TreeAnalysis withRemovableFile(int mask, int bytes) => _TreeAnalysis(
+        scan: scan + _TreeScan(files: 1, bytes: bytes),
+        emptyDirsByRequiredMask: emptyDirsByRequiredMask,
+        requiredMask: requiredMask == null ? null : requiredMask! | mask,
+      );
+
+  _TreeAnalysis withBlocker() => _TreeAnalysis(
+        scan: scan,
+        emptyDirsByRequiredMask: emptyDirsByRequiredMask,
+        requiredMask: null,
+      );
+
+  _TreeAnalysis withFailure() => _TreeAnalysis(
+        scan: scan + const _TreeScan(failed: 1),
+        emptyDirsByRequiredMask: emptyDirsByRequiredMask,
+        requiredMask: null,
+      );
+
+  _TreeAnalysis withEmptyDirectory(int mask) => _TreeAnalysis(
+        scan: scan,
+        emptyDirsByRequiredMask: _incrementCount(emptyDirsByRequiredMask, mask),
+        requiredMask: requiredMask,
+      );
+}
+
+class _CacheTreeAnalysis {
+  final _TreeScan temp;
+  final _TreeScan system;
+  final Map<int, int> emptyDirsByRequiredMask;
+  final int failed;
+  final int? requiredMask;
+
+  const _CacheTreeAnalysis({
+    this.temp = const _TreeScan(),
+    this.system = const _TreeScan(),
+    this.emptyDirsByRequiredMask = const {},
+    this.failed = 0,
+    this.requiredMask = 0,
+  });
+
+  int get emptyDirs => emptyDirsByRequiredMask[0] ?? 0;
+
+  _CacheTreeAnalysis operator +(_CacheTreeAnalysis other) => _CacheTreeAnalysis(
+        temp: temp + other.temp,
+        system: system + other.system,
+        emptyDirsByRequiredMask: _combineCounts(
+          emptyDirsByRequiredMask,
+          other.emptyDirsByRequiredMask,
+        ),
+        failed: failed + other.failed,
+        requiredMask: requiredMask == null || other.requiredMask == null
+            ? null
+            : requiredMask! | other.requiredMask!,
+      );
+
+  _CacheTreeAnalysis withRemovableEntity(
+    CacheCategory category,
+    _TreeScan scan,
+  ) =>
+      _CacheTreeAnalysis(
+        temp: category == CacheCategory.temp ? temp + scan : temp,
+        system: category == CacheCategory.systemCache ? system + scan : system,
+        emptyDirsByRequiredMask: emptyDirsByRequiredMask,
+        failed: failed,
+        requiredMask:
+            requiredMask == null ? null : requiredMask! | (1 << category.index),
+      );
+
+  _CacheTreeAnalysis withBlocker() => _CacheTreeAnalysis(
+        temp: temp,
+        system: system,
+        emptyDirsByRequiredMask: emptyDirsByRequiredMask,
+        failed: failed,
+        requiredMask: null,
+      );
+
+  _CacheTreeAnalysis withFailure() => _CacheTreeAnalysis(
+        temp: temp,
+        system: system,
+        emptyDirsByRequiredMask: emptyDirsByRequiredMask,
+        failed: failed + 1,
+        requiredMask: null,
+      );
+
+  _CacheTreeAnalysis withEmptyDirectory(int mask) => _CacheTreeAnalysis(
+        temp: temp,
+        system: system,
+        emptyDirsByRequiredMask: _incrementCount(emptyDirsByRequiredMask, mask),
+        failed: failed,
+        requiredMask: requiredMask,
+      );
+}
+
+Map<int, int> _combineCounts(Map<int, int> first, Map<int, int> second) {
+  final result = Map<int, int>.of(first);
+  for (final entry in second.entries) {
+    result.update(
+      entry.key,
+      (value) => value + entry.value,
+      ifAbsent: () => entry.value,
+    );
+  }
+  return result;
+}
+
+Map<int, int> _incrementCount(Map<int, int> counts, int mask) {
+  final result = Map<int, int>.of(counts);
+  result.update(mask, (value) => value + 1, ifAbsent: () => 1);
+  return result;
+}
+
+class _DeleteStats {
+  final int deleted;
+  final int failed;
+  final int protected;
+  final Set<String> deletedPaths;
+
+  const _DeleteStats({
+    this.deleted = 0,
+    this.failed = 0,
+    this.protected = 0,
+    this.deletedPaths = const {},
+  });
+
+  _DeleteStats operator +(_DeleteStats other) => _DeleteStats(
+        deleted: deleted + other.deleted,
+        failed: failed + other.failed,
+        protected: protected + other.protected,
+        deletedPaths: {...deletedPaths, ...other.deletedPaths},
+      );
 }

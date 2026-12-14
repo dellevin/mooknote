@@ -70,10 +70,7 @@ void main() async {
 
   runApp(MyApp(appProvider: appProvider));
 
-  // preInit 仅准备 SDK 配置，不进行统计采集；正式初始化仍由隐私同意门控。
-  _umengPreInitFuture = _preInitUmengSdk();
-
-  // 采集类服务（友盟统计、崩溃上报）必须在用户同意隐私政策后才初始化
+  // 采集类服务（包括友盟预初始化、统计和崩溃上报）必须在用户同意隐私政策后才初始化
   if (UserPrefs().privacyAgreed) {
     unawaited(startConsentGatedServices());
   }
@@ -342,10 +339,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       _checkUpdate();
       return;
     }
-    // 明确通知友盟用户未授权，不执行正式初始化或任何统计调用。
-    await (_umengPreInitFuture ??= _preInitUmengSdk());
-    await _submitUmengPolicyGrantResult(false);
-    // 不同意：直接退出应用；未写入同意标记，下次启动仍会弹窗
+    // 不同意：不调用友盟 SDK，直接退出应用；下次启动仍会弹窗
     await SystemNavigator.pop();
   }
 
@@ -648,7 +642,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 }
 
-/// 友盟合规预初始化：只准备配置，不启用统计采集。
+/// 友盟合规预初始化：仅在用户同意隐私政策后调用。
 Future<void> _preInitUmengSdk() async {
   if (!Platform.isAndroid) return;
   try {
@@ -785,7 +779,7 @@ class _PrivacyConsentDialogState extends State<_PrivacyConsentDialog> {
                 TextSpan(text: '，以了解我们是如何规范化地收集和使用您的个人信息。'.tr),
                 TextSpan(
                   text:
-                      '\n\n${'同意后，本应用将启用友盟 U-App 统计 SDK 及友盟组件化基础库。该 SDK 会根据设备、系统及授权状态读取 AndroidID、OAID 或 Google 广告标识符（GAID，亦称 Google Advertising ID）、设备型号、操作系统版本、网络状态、应用版本号及渠道信息，并将上述信息传输给友盟同欣（北京）科技有限公司，用于统计应用启动、活跃设备数量和页面访问情况。'.tr}',
+                      '\n\n${'同意后，本应用将启用友盟 U-App 统计 SDK 及友盟组件化基础库。该 SDK 会根据设备、系统及授权状态自动读取 AndroidID、OAID 或 Google 广告标识符（GAID，亦称 Google Advertising ID）、设备 MAC 地址、设备型号、操作系统版本、网络状态、应用版本号、渠道信息、特定类型传感器列表（不读取传感器测量数据）及软件列表，并将上述信息传输给友盟同欣（北京）科技有限公司，用于设备识别、应用启动与活跃设备统计、页面访问分析及统计反作弊。'.tr}',
                 ),
                 TextSpan(text: '\n\n${'点击同意即表示您已阅读并同意前述协议。'.tr}'),
               ],

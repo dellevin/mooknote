@@ -3,7 +3,7 @@ import '../l10n/app_strings.dart';
 import 'app_overlay.dart';
 import 'markdown_link.dart';
 
-/// 弹层外壳：键盘避让 + 80% 高度
+/// 弹层外壳：键盘避让；默认 80% 高度，compact 时按内容高度
 Widget _sheetShell(BuildContext ctx, Widget child, {bool compact = false}) {
   final keyboard = MediaQuery.of(ctx).viewInsets.bottom;
   final availableHeight = MediaQuery.of(ctx).size.height - keyboard;
@@ -18,12 +18,13 @@ Widget _sheetShell(BuildContext ctx, Widget child, {bool compact = false}) {
   );
 }
 
-/// 统一的 80% 高度底部编辑弹层：键盘避让 + 拖拽条 + 标题行 + 内容区
+/// 统一底部编辑弹层：默认 80% 高度，可按内容高度紧凑显示
 Future<T?> showEditSheet<T>({
   required BuildContext context,
   required String title,
   required Widget Function(BuildContext ctx) contentBuilder,
   Widget Function(BuildContext ctx)? actionBuilder,
+  bool compact = false,
 }) {
   return appModalBottomSheet<T>(
     context: context,
@@ -36,6 +37,7 @@ Future<T?> showEditSheet<T>({
       return _sheetShell(
         ctx,
         Column(
+          mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
           children: [
             // 拖拽条
             Center(
@@ -65,9 +67,13 @@ Future<T?> showEditSheet<T>({
                 ],
               ),
             ),
-            Expanded(child: contentBuilder(ctx)),
+            if (compact)
+              contentBuilder(ctx)
+            else
+              Expanded(child: contentBuilder(ctx)),
           ],
         ),
+        compact: compact,
       );
     },
   );

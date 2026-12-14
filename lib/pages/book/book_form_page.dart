@@ -1115,9 +1115,9 @@ class _BookFormPageState extends State<BookFormPage> {
     if (picked != null) setState(() => _finishDate = picked);
   }
 
-  /// 选择阅读时长（天/时/分三列滚轮，值存总分钟数）
+  /// 手动填写阅读时长（天/时/分，值存总分钟数）
   Future<void> _editReadDuration() async {
-    final result = await DurationPicker.show(
+    final result = await DurationPicker.showManual(
       context: context,
       initialMinutes: _readDuration,
       title: '阅读时长',

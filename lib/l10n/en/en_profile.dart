@@ -154,7 +154,8 @@ const Map<String, String> enProfile = {
   '底部导航栏滚动隐藏': 'Hide bottom nav on scroll',
   '下滑时自动隐藏底部导航栏': 'Auto-hide the bottom nav bar when scrolling down',
   '清除缓存数据': 'Clear Cache Data',
-  '清理未在数据库中引用的文件': 'Clean up files not referenced in the database',
+  '分析并清理临时文件、可再生成缓存和未引用图片':
+      'Analyze and clean temporary files, regenerable cache, and unreferenced images',
   '查看《隐私政策》': 'View the Privacy Policy',
   '查看官网': 'Official Website',
   '在浏览器中打开官方网站': 'Open the official website in the browser',
@@ -202,6 +203,13 @@ const Map<String, String> enProfile = {
   '字体': 'Font',
   '语言': 'Language',
   '缓存分析': 'Cache Analysis',
+  '重新分析': 'Reanalyze',
+  '正在收集数据库图片引用': 'Collecting database image references',
+  '正在扫描图片': 'Scanning images',
+  '正在扫描临时文件': 'Scanning temporary files',
+  '正在扫描系统缓存': 'Scanning system cache',
+  '正在汇总扫描结果': 'Summarizing scan results',
+  '已扫描 {n} 个文件': '{n} files scanned',
   '没有需要清理的缓存': 'No cache needs cleaning',
   '孤立图片': 'Orphaned Images',
   '临时文件': 'Temp Files',
@@ -212,6 +220,68 @@ const Map<String, String> enProfile = {
   '共发现 {n} 项可清理缓存': '{n} cleanable cache items found',
   '{n}项  {size}': '{n} items  {size}',
   '立即清理（{size}）': 'Clean Now ({size})',
+  '可再生成缓存': 'Regenerable Cache',
+  '确认清理': 'Confirm Cleanup',
+  '清理': 'Clean',
+  '清理已选（{count} 项，{size}）': 'Clean Selected ({count} items, {size})',
+  '请选择要清理的缓存': 'Select cache categories to clean',
+  '将清理：{categories}\n预计 {count} 项，释放 {size}\n此操作不可恢复。':
+      'Categories: {categories}\nEstimated {count} items, freeing {size}\nThis cannot be undone.',
+  '来自图片目录；可能包含仍需保留的文件，删除后不可恢复':
+      'From the image folder; files may still be needed and deletion cannot be undone',
+  '由分享、导出和恢复流程产生；超过安全时限后可清理':
+      'Created by sharing, export, and restore flows; safe to clean after the retention period',
+  '仅包含 cache、code cache 和 WebView 缓存，可自动重新生成':
+      'Only cache, code cache, and WebView cache data that can be regenerated',
+  '不包含文件；清理不会影响已保存内容':
+      'Contains no files; cleaning does not affect saved content',
+  '扫描不完整：{n} 个位置无法读取，结果可能偏小':
+      'Scan incomplete: {n} locations could not be read, so totals may be low',
+  '缓存分析失败，请重试': 'Cache analysis failed. Please try again.',
+  '扫描不完整，无法确认缓存为空':
+      'The scan is incomplete, so an empty cache cannot be confirmed.',
+  '已清理 {n} 项，跳过 {protected} 个受保护文件，清理 {metadata} 条图片元数据':
+      'Cleaned {n} items, skipped {protected} protected files, and removed {metadata} image metadata records',
+  '部分完成：{summary}，{failed} 项失败':
+      'Partially completed: {summary}; {failed} items failed',
+  '上次分析：{time}': 'Last analysis: {time}',
+  '扫描完整': 'Scan complete',
+  '扫描不完整': 'Scan incomplete',
+  '可放心清理': 'Safe to clean',
+  '临时项目、明确的缓存目录和空文件夹':
+      'Temporary items, specific cache folders, and empty folders',
+  '建议检查': 'Review recommended',
+  '删除前请确认图片不再需要': 'Confirm these images are no longer needed before deletion',
+  '查看{category}详情': 'View {category} details',
+  '数量与大小': 'Count and size',
+  '判定原因': 'Why this category',
+  '风险与影响': 'Risk and impact',
+  '应用图片目录中未被数据库引用的文件；头像等受保护文件不计入。':
+      'Files in the app image folder that are not referenced by the database; protected files such as avatars are excluded.',
+  '应用临时目录和缓存目录中由分享、导出、恢复等流程产生的 MookNote 临时项目。':
+      'MookNote temporary items created by sharing, export, restore, and similar flows in the temporary and cache folders.',
+  '应用缓存、code cache，以及 WebView 中明确识别的 cache/code cache 子目录。':
+      'App cache, code cache, and specifically identified cache/code cache subfolders in WebView.',
+  '图片目录和缓存目录中的空文件夹，以及相关文件清理后可变空的文件夹。':
+      'Empty folders in the image and cache folders, and folders that will become empty after related files are cleaned.',
+  '扫描会收集数据库中的图片路径（包括软删除记录），未匹配且不属于头像保护规则的文件归入此类。':
+      'The scan collects image paths from the database, including soft-deleted records. Files that neither match those paths nor fall under avatar protection are included here.',
+  '文件名或目录符合明确的临时文件规则；文件需至少 1 小时未修改，恢复暂存目录按整体统计。':
+      'The file or folder name matches explicit temporary-file rules. Files must be unchanged for at least one hour; restore staging folders are counted as a whole.',
+  '仅统计可重新生成的缓存目录；Cookies、Local Storage、IndexedDB 等持久站点数据不在扫描和清理范围内。':
+      'Only regenerable cache folders are counted. Persistent site data such as cookies, Local Storage, and IndexedDB is excluded from scanning and cleanup.',
+  '目录本身没有文件，或只有清理所选类别后才会变空的目录才会归入此类。':
+      'A folder is included only if it contains no files or will become empty after the selected categories are cleaned.',
+  '可能包含尚未保存到记录或仍需保留的图片，删除后不可恢复；建议先确认不再需要。':
+      'These may include images not yet saved to a record or still needed. Deletion cannot be undone; confirm they are no longer needed before cleaning.',
+  '删除后不可恢复；如果仍需分享、导出或恢复，请先完成对应操作。':
+      'Deletion cannot be undone. Finish any sharing, export, or restore operation that still needs these items first.',
+  '缓存会在使用应用时重新生成；部分页面首次重新加载可能变慢，不会清除已保存内容或登录数据。':
+      'The cache is regenerated as you use the app. Some pages may load more slowly on their first reload; saved content and sign-in data are not cleared.',
+  '只删除空文件夹，不会单独删除文件；与其他类别一起选择时，仍会按所选类别清理对应内容。':
+      'Only empty folders are removed; no files are deleted by this category alone. When selected with other categories, their contents are still cleaned according to those selections.',
+  '刷新失败，仍显示上次扫描结果': 'Refresh failed. The previous scan is still shown.',
+  '上次清理结果': 'Last cleanup result',
 
   // ─── 功能设置页 ───────────────────────────────────────
   '至少保留一个标签页': 'At least one tab must remain',

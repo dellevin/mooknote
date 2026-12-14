@@ -107,14 +107,42 @@ class ImageAssetDao {
   }
 
   /// 清理孤儿记录：图片已不存在于任何实体时的残留改名（缓存清理时调用）
-  Future<int> deleteOrphans(Set<String> validLogicalPaths) async {
+  Future<int> deleteOrphans(
+    Set<String> validLogicalPaths, {
+    String Function(String path)? normalizePath,
+  }) async {
     final db = await _dbHelper.database;
+    final normalize = normalizePath ?? (value) => value;
+    final normalizedValidPaths = validLogicalPaths.map(normalize).toSet();
     var removed = 0;
     await db.transaction((txn) async {
       final rows = await txn.query('image_assets', columns: ['path']);
       for (final r in rows) {
         final p = r['path'] as String;
-        if (!validLogicalPaths.contains(p)) {
+        if (!normalizedValidPaths.contains(normalize(p))) {
+          await txn.delete('image_assets', where: 'path = ?', whereArgs: [p]);
+          removed++;
+        }
+      }
+    });
+    return removed;
+  }
+
+  /// 删除与本次已成功删除图片对应的元数据。
+  Future<int> deletePaths(
+    Set<String> deletedLogicalPaths, {
+    String Function(String path)? normalizePath,
+  }) async {
+    if (deletedLogicalPaths.isEmpty) return 0;
+    final db = await _dbHelper.database;
+    final normalize = normalizePath ?? (value) => value;
+    final normalizedDeletedPaths = deletedLogicalPaths.map(normalize).toSet();
+    var removed = 0;
+    await db.transaction((txn) async {
+      final rows = await txn.query('image_assets', columns: ['path']);
+      for (final r in rows) {
+        final p = r['path'] as String;
+        if (normalizedDeletedPaths.contains(normalize(p))) {
           await txn.delete('image_assets', where: 'path = ?', whereArgs: [p]);
           removed++;
         }

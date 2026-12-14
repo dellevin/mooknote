@@ -14,6 +14,10 @@ const Map<String, String> enHome = {
 
   // ── 分享二维码扫码导入 ──
   '扫描分享二维码': 'Scan share QR code',
+  '相机权限说明': 'Camera permission',
+  '扫描分享二维码需要使用相机。仅在扫描页面打开相机并识别二维码，不会拍照、保存或上传相机画面；您也可以取消并从相册选择二维码。':
+      'The camera is needed to scan a shared QR code. It is used only on the scanner page to recognize the code; camera images are not photographed, saved, or uploaded. You can also cancel and choose a QR code from your gallery.',
+  '继续扫描': 'Continue',
   '切换闪光灯': 'Toggle flashlight',
   '将 MookNote 分享二维码放入框内': 'Place a MookNote share QR code in the frame',
   '从相册选择二维码': 'Choose QR code from gallery',

@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../widgets/app_overlay.dart';
+import 'edit_sheets.dart';
 import '../l10n/app_strings.dart';
 
 /// 时长选择器底部弹窗
@@ -27,6 +29,142 @@ class DurationPicker {
         initialMinutes: initialMinutes,
         title: title,
         showDays: showDays,
+      ),
+    );
+  }
+
+  /// 手动填写时长；影视使用时/分，阅读时长可增加天数输入。
+  static Future<int?> showManual({
+    required BuildContext context,
+    int initialMinutes = 0,
+    String title = '影视总时长',
+    bool showDays = false,
+  }) {
+    final key = GlobalKey<_ManualDurationFieldsState>();
+    return showEditSheet<int>(
+      context: context,
+      title: title.tr,
+      compact: true,
+      actionBuilder: (ctx) => editSheetDoneButton(
+        ctx,
+        '确定'.tr,
+        () => Navigator.pop(ctx, key.currentState?.totalMinutes ?? 0),
+      ),
+      contentBuilder: (_) => _ManualDurationFields(
+        key: key,
+        initialMinutes: initialMinutes,
+        showDays: showDays,
+      ),
+    );
+  }
+}
+
+class _ManualDurationFields extends StatefulWidget {
+  final int initialMinutes;
+  final bool showDays;
+
+  const _ManualDurationFields({
+    super.key,
+    required this.initialMinutes,
+    required this.showDays,
+  });
+
+  @override
+  State<_ManualDurationFields> createState() => _ManualDurationFieldsState();
+}
+
+class _ManualDurationFieldsState extends State<_ManualDurationFields> {
+  late final TextEditingController _daysController;
+  late final TextEditingController _hoursController;
+  late final TextEditingController _minutesController;
+
+  int get totalMinutes {
+    final days = int.tryParse(_daysController.text.trim()) ?? 0;
+    final hours = int.tryParse(_hoursController.text.trim()) ?? 0;
+    final minutes = int.tryParse(_minutesController.text.trim()) ?? 0;
+    return days * 1440 + hours * 60 + minutes;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final days = widget.showDays ? widget.initialMinutes ~/ 1440 : 0;
+    final hours = widget.showDays
+        ? (widget.initialMinutes % 1440) ~/ 60
+        : widget.initialMinutes ~/ 60;
+    final minutes = widget.initialMinutes % 60;
+    _daysController = TextEditingController(text: days > 0 ? '$days' : '');
+    _hoursController = TextEditingController(text: hours > 0 ? '$hours' : '');
+    _minutesController =
+        TextEditingController(text: minutes > 0 ? '$minutes' : '');
+  }
+
+  @override
+  void dispose() {
+    _daysController.dispose();
+    _hoursController.dispose();
+    _minutesController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    InputDecoration decoration(String label) => InputDecoration(
+          labelText: label,
+          labelStyle: TextStyle(color: colors.onSurface.withValues(alpha: 0.4)),
+          filled: true,
+          fillColor: colors.surfaceContainerHigh,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: colors.primary, width: 1),
+          ),
+        );
+
+    Widget field(
+      TextEditingController controller,
+      String label, {
+      bool autofocus = false,
+    }) {
+      return Expanded(
+        child: TextField(
+          controller: controller,
+          autofocus: autofocus,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: TextStyle(fontSize: 15, color: colors.onSurface),
+          decoration: decoration(label),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.showDays) ...[
+            field(_daysController, '天'.tr, autofocus: true),
+            const SizedBox(width: 12),
+          ],
+          field(
+            _hoursController,
+            '小时'.tr,
+            autofocus: !widget.showDays,
+          ),
+          const SizedBox(width: 12),
+          field(_minutesController, '分钟'.tr),
+        ],
       ),
     );
   }

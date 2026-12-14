@@ -1284,6 +1284,7 @@ class _GameFormPageState extends State<GameFormPage> {
         initialHours: _playTimeHoursController.text,
         initialMinutes: _playTimeMinutesController.text,
       ),
+      compact: true,
     );
   }
 

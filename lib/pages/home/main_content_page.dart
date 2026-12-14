@@ -885,10 +885,43 @@ class _MainContentPageState extends State<MainContentPage> {
         ),
       ),
       tooltip: '扫描分享二维码'.tr,
-      onPressed: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const ShareQrScannerPage()),
-      ),
+      onPressed: () => _openShareScanner(context),
+    );
+  }
+
+  Future<void> _openShareScanner(BuildContext context) async {
+    const noticeShownKey = 'camera_purpose_notice_shown';
+    final prefs = await SharedPreferences.getInstance();
+    if (!context.mounted) return;
+
+    if (!(prefs.getBool(noticeShownKey) ?? false)) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('相机权限说明'.tr),
+          content: Text(
+            '扫描分享二维码需要使用相机。仅在扫描页面打开相机并识别二维码，不会拍照、保存或上传相机画面；您也可以取消并从相册选择二维码。'.tr,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text('取消'.tr),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text('继续扫描'.tr),
+            ),
+          ],
+        ),
+      );
+      await prefs.setBool(noticeShownKey, true);
+      if (confirmed != true || !context.mounted) return;
+    }
+
+    if (!context.mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ShareQrScannerPage()),
     );
   }
 
