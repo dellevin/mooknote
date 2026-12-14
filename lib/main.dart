@@ -773,7 +773,7 @@ class _PrivacyConsentDialogState extends State<_PrivacyConsentDialog> {
                 TextSpan(text: '，以了解我们是如何规范化地收集和使用您的个人信息。'.tr),
                 TextSpan(
                   text:
-                      '\n\n${'同意后，本应用将启用友盟 U-App 统计 SDK 及友盟组件化基础库。该 SDK 会读取 AndroidID、OAID 或广告标识符、设备型号、操作系统版本、网络状态、应用版本号及渠道信息，并将上述信息传输给友盟同欣（北京）科技有限公司，用于统计应用启动、活跃设备数量和页面访问情况。'.tr}',
+                      '\n\n${'同意后，本应用将启用友盟 U-App 统计 SDK 及友盟组件化基础库。该 SDK 会根据设备、系统及授权状态读取 AndroidID、OAID 或 Google 广告标识符（GAID，亦称 Google Advertising ID）、设备型号、操作系统版本、网络状态、应用版本号及渠道信息，并将上述信息传输给友盟同欣（北京）科技有限公司，用于统计应用启动、活跃设备数量和页面访问情况。'.tr}',
                 ),
                 TextSpan(text: '\n\n${'点击同意即表示您已阅读并同意前述协议。'.tr}'),
               ],
