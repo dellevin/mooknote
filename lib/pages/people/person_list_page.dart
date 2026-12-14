@@ -63,7 +63,7 @@ class _PersonListPageState extends State<PersonListPage> {
   void initState() {
     super.initState();
     _itemPositionsListener.itemPositions.addListener(_onPositionsChanged);
-    if (UserPrefs().cloudMovieMode) {
+    if (UserPrefs().cloudPeopleMode) {
       _cloudScrollController.addListener(_onCloudScroll);
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadCloudFirstPage());
     }
@@ -106,7 +106,7 @@ class _PersonListPageState extends State<PersonListPage> {
 
   /// 下拉刷新：云模式静默重拉第一页，本地模式重新全量加载
   Future<void> _refresh() async {
-    if (UserPrefs().cloudMovieMode) {
+    if (UserPrefs().cloudPeopleMode) {
       await _loadCloudFirstPage(showLoading: false);
     } else {
       await context.read<AppProvider>().loadPeople();
@@ -370,7 +370,7 @@ class _PersonListPageState extends State<PersonListPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final isCloud = UserPrefs().cloudMovieMode;
+    final isCloud = UserPrefs().cloudPeopleMode;
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -541,7 +541,7 @@ class _PersonListPageState extends State<PersonListPage> {
                   filled: false,
                 ),
                 onChanged: (v) {
-                  if (UserPrefs().cloudMovieMode) {
+                  if (UserPrefs().cloudPeopleMode) {
                     _onCloudSearchChanged(v);
                     setState(() {}); // 刷新清除按钮显隐
                   } else {
@@ -554,7 +554,7 @@ class _PersonListPageState extends State<PersonListPage> {
               GestureDetector(
                 onTap: () {
                   _searchCtrl.clear();
-                  if (UserPrefs().cloudMovieMode) {
+                  if (UserPrefs().cloudPeopleMode) {
                     _searchDebounce?.cancel();
                     if (_cloudKeyword.isNotEmpty) {
                       _cloudKeyword = '';
@@ -811,7 +811,7 @@ class _PersonListPageState extends State<PersonListPage> {
       ),
     ).then((_) {
       if (!mounted) return;
-      if (UserPrefs().cloudMovieMode) {
+      if (UserPrefs().cloudPeopleMode) {
         _loadCloudFirstPage();
       } else {
         context.read<AppProvider>().loadPeople();

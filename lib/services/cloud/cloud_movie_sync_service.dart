@@ -41,8 +41,6 @@ class CloudMovieSyncService {
   CloudMovieSyncService._();
   static final CloudMovieSyncService instance = CloudMovieSyncService._();
 
-  static const _pushBatch = 200;
-
   /// 一期 8 表的本地列（与 database_helper DDL 一致）
   static const Map<String, List<String>> _columns = {
     'movies': [
@@ -206,6 +204,10 @@ class CloudMovieSyncService {
           }).timeout(const Duration(seconds: 15));
       final data =
           jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      if (data['code'] == 401) {
+        await CloudAuthService.instance.handleSessionExpired();
+        return null;
+      }
       if (data['code'] != 0) return null;
       return ((data['data'] as Map)
           .map((k, v) => MapEntry(k as String, (v as num?)?.toInt() ?? 0)));
@@ -324,62 +326,41 @@ class CloudMovieSyncService {
         }
       }
 
-      var firstBatch = true;
-      for (var i = 0; i < ops.length; i += _pushBatch) {
-        final slice = ops.sublist(i, (i + _pushBatch).clamp(0, ops.length));
-        onProgress?.call(
-          '正在上传数据（{done}/{total}）'.trf({'done': i, 'total': dataTotal}),
-          i,
-          dataTotal,
-        );
-        String payload() => jsonEncode({
-              'c': clientId,
-              'at': DateTime.now().toIso8601String(),
-              // 仅首批携带 replace，避免后续批次重复清库
-              if (firstBatch) 'replace': true,
-              'ops': slice,
-              'img': <String, String>{},
-            });
-        Object? lastError;
-        var accepted = false;
-        // 单批失败重试 2 次：服务端为 LWW 幂等 upsert，重放安全，
-        // 尽量避免首批已清库、后续批次失败导致云端只剩半截数据
-        for (var attempt = 0; attempt < 3 && !accepted; attempt++) {
-          try {
-            final resp = await http
-                .post(
-                  Uri.parse('$_base/sync/push'),
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'token': _token
-                  },
-                  body: payload(),
-                )
-                .timeout(const Duration(seconds: 120));
-            final data =
-                jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
-            if (data['code'] == 401) {
-              await UserPrefs().clearCloudAccount();
-              return CloudMovieResult(
-                  success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
-            }
-            if (data['code'] != 0) {
-              lastError = data['msg']?.toString() ?? '上传失败'.tr;
-              continue;
-            }
-            accepted = true;
-          } catch (e) {
-            lastError = e;
-          }
+      // 整库替换必须由服务端在一个数据库事务内完成。即使本地为空也发送
+      // replace + 空 ops，让服务端真正清空云端，而不是在客户端静默成功。
+      onProgress?.call(
+        '正在上传数据（{done}/{total}）'.trf({'done': 0, 'total': dataTotal}),
+        0,
+        dataTotal,
+      );
+      try {
+        final resp = await http
+            .post(
+              Uri.parse('$_base/sync/push'),
+              headers: {'Content-Type': 'application/json', 'token': _token},
+              body: jsonEncode({
+                'c': clientId,
+                'at': DateTime.now().toIso8601String(),
+                'replace': true,
+                'ops': ops,
+                'img': <String, String>{},
+              }),
+            )
+            .timeout(const Duration(seconds: 180));
+        final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+        if (data['code'] == 401) {
+          await CloudAuthService.instance.handleSessionExpired();
+          return CloudMovieResult(
+              success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
         }
-        firstBatch = false;
-        if (!accepted) {
-          // 首批携带 replace，失败时服务端可能已清库或只写入部分，统一打标记，
-          // 下次进入云端入口时提示重新上传
+        if (data['code'] != 0) {
           await UserPrefs().markCloudMigrationIncomplete('movie');
           return CloudMovieResult(
-              success: false, message: lastError?.toString() ?? '上传失败'.tr);
+              success: false, message: data['msg']?.toString() ?? '上传失败'.tr);
         }
+      } catch (e) {
+        await UserPrefs().markCloudMigrationIncomplete('movie');
+        return CloudMovieResult(success: false, message: e.toString());
       }
       await UserPrefs().clearCloudMigrationIncomplete('movie');
       onProgress?.call(
@@ -416,7 +397,7 @@ class CloudMovieSyncService {
       final data =
           jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       if (data['code'] == 401) {
-        await UserPrefs().clearCloudAccount();
+        await CloudAuthService.instance.handleSessionExpired();
         return CloudMovieResult(
             success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
       }

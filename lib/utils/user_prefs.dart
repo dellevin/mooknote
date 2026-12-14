@@ -1083,9 +1083,12 @@ class UserPrefs extends ChangeNotifier {
       _setBool(_cloudNoteModeKey, value);
   static const _cloudNoteModeKey = 'cloudNoteMode';
 
-  /// 片单/自定义模块不绑定单一媒体域：任一媒体域走云端即整体切云端
+  /// 人物跨影视/书籍/游戏共享：任一相关媒体域走云端即读取云端人物。
+  bool get cloudPeopleMode => cloudMovieMode || cloudBookMode || cloudGameMode;
+
+  /// 自定义模块/详情方案不绑定单一媒体域：任一媒体域走云端即整体切云端。
   bool get cloudAnyMediaMode =>
-      cloudMovieMode || cloudBookMode || cloudGameMode;
+      cloudPeopleMode || cloudNoteMode;
 
   /// 整库迁移中断的作用域（movie/books/games/notes）：
   /// replace 已清库但后续批次失败时记录，下次进入该域云端入口时提示重新上传

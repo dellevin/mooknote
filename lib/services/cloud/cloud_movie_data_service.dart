@@ -5,7 +5,6 @@ import 'package:http/http.dart' as http;
 import '../../l10n/app_strings.dart';
 import '../../models/data_models.dart';
 import '../../utils/server_config.dart';
-import '../../utils/user_prefs.dart';
 import '../sync/incremental/sync_identity.dart';
 import 'cloud_auth_service.dart';
 
@@ -95,7 +94,7 @@ class CloudMovieDataService {
       throw StateError('云端响应解析失败'.tr);
     }
     if (data['code'] == 401) {
-      await UserPrefs().clearCloudAccount();
+      await CloudAuthService.instance.handleSessionExpired();
       throw StateError('登录失效，已切换成本地数据，请重新登录'.tr);
     }
     if (data['code'] != 0) {
@@ -347,7 +346,7 @@ class CloudMovieDataService {
       throw StateError('云端响应解析失败'.tr);
     }
     if (data['code'] == 401) {
-      await UserPrefs().clearCloudAccount();
+      await CloudAuthService.instance.handleSessionExpired();
       throw StateError('登录失效，已切换成本地数据，请重新登录'.tr);
     }
     if (data['code'] != 0) {

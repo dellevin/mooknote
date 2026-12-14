@@ -55,6 +55,18 @@ void main() async {
     LogService.instance.install();
   }
   final appProvider = AppProvider();
+  CloudAuthService.instance.onSessionExpired = () async {
+    await Future.wait([
+      appProvider.loadMovies(),
+      appProvider.loadBooks(),
+      appProvider.loadNotes(),
+      appProvider.loadGames(),
+      appProvider.loadPlaylists(),
+      appProvider.loadPeople(),
+      appProvider.loadCustomModules(),
+    ]);
+    appProvider.bumpCustomModuleItemsVersion();
+  };
 
   runApp(MyApp(appProvider: appProvider));
 

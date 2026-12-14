@@ -81,6 +81,7 @@ class AppProvider extends ChangeNotifier {
   bool get _cloudBookMode => UserPrefs().cloudBookMode;
   bool get _cloudGameMode => UserPrefs().cloudGameMode;
   bool get _cloudNoteMode => UserPrefs().cloudNoteMode;
+  bool get _cloudPeopleMode => UserPrefs().cloudPeopleMode;
   bool get isCloudBookMode => _cloudBookMode;
   bool get isCloudGameMode => _cloudGameMode;
   bool get isCloudNoteMode => _cloudNoteMode;
@@ -481,7 +482,8 @@ class AppProvider extends ChangeNotifier {
   Future<void> loadNotes({int? sortMode}) async {
     final sw = Stopwatch()..start();
     if (_cloudNoteMode) {
-      _notes = await _cloudDomain.listEntities('notes', Note.fromJson);
+      _notes = await cloudAllNotes(
+          sortMode: sortMode ?? UserPrefs().noteSortMode);
       debugPrint(
           '[AppProvider] 云端笔记加载完成: ${_notes.length} 条, ${sw.elapsedMilliseconds}ms');
       notifyListeners();
@@ -542,7 +544,7 @@ class AppProvider extends ChangeNotifier {
   // 加载人物数据
   Future<void> loadPeople() async {
     final sw = Stopwatch()..start();
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       _people = await _cloudMovie.listEntities('people', Person.fromJson);
       debugPrint(
           '[AppProvider] 云端人物加载完成: ${_people.length} 条, ${sw.elapsedMilliseconds}ms');
@@ -751,9 +753,14 @@ class AppProvider extends ChangeNotifier {
   Future<List<Note>> loadNotesPaged(
       {required int offset, int sortMode = 0, int? limit}) async {
     if (_cloudNoteMode) {
-      // 笔记为独立实体，云端一次取全量后在内存做分页（对齐 listEntities 返回顺序）
-      if (_notes.isEmpty) await loadNotes(sortMode: sortMode);
-      return _notes.skip(offset).take(limit ?? pageSize).toList();
+      final page = await _cloudDomain.pageEntities(
+        'notes',
+        Note.fromJson,
+        sortMode: sortMode,
+        offset: offset,
+        limit: limit ?? pageSize,
+      );
+      return page.list;
     }
     return _noteDao.getNotesPaged(
         limit: limit ?? pageSize, offset: offset, sortMode: sortMode);
@@ -789,9 +796,25 @@ class AppProvider extends ChangeNotifier {
   Future<List<Game>> cloudAllGames({String? status}) =>
       _cloudAllMain('games', Game.fromJson, status: status);
 
-  /// 云模式全量笔记（Excel 导出用，独立实体无分页接口，一次拉全量）
-  Future<List<Note>> cloudAllNotes() =>
-      _cloudDomain.listEntities('notes', Note.fromJson);
+  /// 云模式全量笔记（统计/导出用）：通过分页接口拉全，避免单次无界响应。
+  Future<List<Note>> cloudAllNotes({int sortMode = 0}) async {
+    const size = 100;
+    final result = <Note>[];
+    var offset = 0;
+    while (true) {
+      final page = await _cloudDomain.pageEntities(
+        'notes',
+        Note.fromJson,
+        sortMode: sortMode,
+        offset: offset,
+        limit: size,
+      );
+      result.addAll(page.list);
+      if (page.list.isEmpty || result.length >= page.total) break;
+      offset += page.list.length;
+    }
+    return result;
+  }
 
   Future<List<T>> _cloudAllMain<T>(
     String domain,
@@ -3952,7 +3975,7 @@ class AppProvider extends ChangeNotifier {
 
   /// 添加人物
   Future<void> addPerson(Person person) async {
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       await _cloudMovie.createEntity('people', person.toJson());
       debugPrint('[数据] 云端新增人物《${_logTitle(person.name)}》');
       await loadPeople();
@@ -3965,7 +3988,7 @@ class AppProvider extends ChangeNotifier {
 
   /// 更新人物
   Future<void> updatePerson(Person person) async {
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       await _cloudMovie.updateEntity('people', person.id, person.toJson());
       debugPrint('[数据] 云端更新人物《${_logTitle(person.name)}》');
       await loadPeople();
@@ -3978,7 +4001,7 @@ class AppProvider extends ChangeNotifier {
 
   /// 更新人物封面偏移量
   Future<void> updatePersonCoverOffset(String personId, double offset) async {
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       await _cloudMovie
           .updateEntity('people', personId, {'cover_offset': offset});
       return;
@@ -3990,7 +4013,7 @@ class AppProvider extends ChangeNotifier {
   Future<void> removePerson(String id) async {
     final idx = _people.indexWhere((p) => p.id == id);
     final name = idx != -1 ? _people[idx].name : '';
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       await _cloudMovie.deleteEntity('people', id);
       debugPrint('[数据] 云端删除人物《${_logTitle(name)}》');
       await loadPeople();
@@ -4003,7 +4026,7 @@ class AppProvider extends ChangeNotifier {
 
   /// 恢复已删除的人物
   Future<void> restorePerson(String id) async {
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       await _cloudMovie.restoreEntity('people', id);
       await loadPeople();
       return;
@@ -4014,7 +4037,7 @@ class AppProvider extends ChangeNotifier {
 
   /// 彻底删除人物
   Future<void> permanentDeletePerson(String id) async {
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       await _cloudMovie.permanentDeleteEntity('people', id);
       return;
     }
@@ -4028,7 +4051,7 @@ class AppProvider extends ChangeNotifier {
 
   /// 获取已删除的人物
   Future<List<Person>> getDeletedPeople() async {
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       return _cloudMovie.deletedEntities('people', Person.fromJson);
     }
     return await _personDao.getDeletedPeople();
@@ -4036,7 +4059,7 @@ class AppProvider extends ChangeNotifier {
 
   /// 搜索人物
   Future<List<Person>> searchPeople(String keyword) async {
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       final kw = keyword.toLowerCase();
       return _people
           .where((p) =>
@@ -4049,7 +4072,7 @@ class AppProvider extends ChangeNotifier {
 
   /// 根据ID获取人物
   Future<Person?> getPersonById(String id) async {
-    if (_cloudMovieMode) {
+    if (_cloudPeopleMode) {
       return _people.where((p) => p.id == id).firstOrNull;
     }
     return await _personDao.getPersonById(id);

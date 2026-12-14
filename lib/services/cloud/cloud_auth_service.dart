@@ -30,6 +30,10 @@ class CloudAuthService {
   String get token => UserPrefs().cloudToken;
   bool get isLoggedIn => token.isNotEmpty;
 
+  /// 由应用层注册：会话失效并切回本地模式后，重新加载本地内存数据。
+  Future<void> Function()? onSessionExpired;
+  Future<void>? _sessionExpiryTask;
+
   /// 图形验证码地址（每次刷新生成新 uuid，加时间戳避免图片缓存）
   String captchaUrl(String uuid) =>
       '$_base/captcha?uuid=$uuid&_t=${DateTime.now().millisecondsSinceEpoch}';
@@ -164,7 +168,7 @@ class CloudAuthService {
           .timeout(const Duration(seconds: 10));
       final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       if (data['code'] != 0) {
-        if (_handleUnauthorized(data)) return false;
+        if (await _handleUnauthorized(data)) return false;
         return false;
       }
       await _saveUserInfo(data['data'] as Map<String, dynamic>?);
@@ -185,7 +189,7 @@ class CloudAuthService {
       final data = jsonDecode(utf8.decode(await streamed.stream.toBytes()))
           as Map<String, dynamic>;
       if (data['code'] != 0) {
-        if (_handleUnauthorized(data)) return _expiredResult();
+        if (await _handleUnauthorized(data)) return _expiredResult();
         return CloudAuthResult(success: false, message: data['msg']?.toString() ?? '');
       }
       return CloudAuthResult(success: true, url: data['data']?.toString() ?? '');
@@ -220,7 +224,7 @@ class CloudAuthService {
           .timeout(const Duration(seconds: 15));
       final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       if (data['code'] != 0) {
-        if (_handleUnauthorized(data)) return _expiredResult();
+        if (await _handleUnauthorized(data)) return _expiredResult();
         return CloudAuthResult(success: false, message: data['msg']?.toString() ?? '');
       }
       await _saveUserInfo(data['data'] as Map<String, dynamic>?);
@@ -233,7 +237,21 @@ class CloudAuthService {
   /// 会话失效统一处理：清除本地登录态（含云端模式开关）并全局提示，本地数据不受影响。
   /// 供不经过本类接口的云端通道（explore/journal 等）在收到 401 时调用。
   Future<void> handleSessionExpired() async {
+    final running = _sessionExpiryTask;
+    if (running != null) return running;
+
+    final task = _expireSession();
+    _sessionExpiryTask = task;
+    try {
+      await task;
+    } finally {
+      if (identical(_sessionExpiryTask, task)) _sessionExpiryTask = null;
+    }
+  }
+
+  Future<void> _expireSession() async {
     await UserPrefs().clearCloudAccount();
+    await onSessionExpired?.call();
     final ctx = appNavigatorKey.currentContext;
     if (ctx != null && ctx.mounted) {
       ToastUtil.show(ctx, '登录失效，已切换成本地数据，请重新登录'.tr);
@@ -241,14 +259,10 @@ class CloudAuthService {
   }
 
   /// 服务端返回 401（token 过期/被后台强制下线/用户停用）：
-  /// 清除本地登录态并全局提示，本地数据不受影响
-  bool _handleUnauthorized(Map<String, dynamic> data) {
+  /// 清除本地登录态、刷新本地数据并全局提示。
+  Future<bool> _handleUnauthorized(Map<String, dynamic> data) async {
     if (data['code'] != 401) return false;
-    UserPrefs().clearCloudAccount();
-    final ctx = appNavigatorKey.currentContext;
-    if (ctx != null && ctx.mounted) {
-      ToastUtil.show(ctx, '登录失效，已切换成本地数据，请重新登录'.tr);
-    }
+    await handleSessionExpired();
     return true;
   }
 

@@ -136,6 +136,7 @@ class CloudPlaylistSyncService {
             .timeout(const Duration(seconds: 120));
         final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
         if (data['code'] == 401) {
+          await CloudAuthService.instance.handleSessionExpired();
           return CloudPlaylistResult(
               success: false, message: '登录失效，已切换成本地数据，请重新登录'.tr);
         }

@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 
 import '../../l10n/app_strings.dart';
 import '../../utils/server_config.dart';
-import '../../utils/user_prefs.dart';
 import '../sync/incremental/sync_identity.dart';
 import 'cloud_auth_service.dart';
 import 'cloud_movie_data_service.dart' show CloudPage;
@@ -51,7 +50,7 @@ class CloudDomainDataService {
       throw StateError('云端响应解析失败'.tr);
     }
     if (data['code'] == 401) {
-      await UserPrefs().clearCloudAccount();
+      await CloudAuthService.instance.handleSessionExpired();
       throw StateError('登录失效，已切换成本地数据，请重新登录'.tr);
     }
     if (data['code'] != 0) {
@@ -218,6 +217,24 @@ class CloudDomainDataService {
   // ------------------------------------------------------------------
   // 独立实体（笔记 notes）
   // ------------------------------------------------------------------
+
+  Future<CloudPage<T>> pageEntities<T>(
+    String resource,
+    T Function(Map<String, dynamic>) parser, {
+    int sortMode = 0,
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    final data = await _get('domain-entities/$resource/page', query: {
+      'sortMode': '$sortMode',
+      'offset': '$offset',
+      'limit': '$limit',
+    }) as Map<String, dynamic>;
+    return CloudPage(
+      _parseList(data['list'], parser),
+      (data['total'] as num?)?.toInt() ?? 0,
+    );
+  }
 
   Future<List<T>> listEntities<T>(
           String resource, T Function(Map<String, dynamic>) parser) async =>

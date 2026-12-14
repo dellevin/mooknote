@@ -2,5 +2,5 @@
   "MOOKNOTE_ENV": "test",
   "MOOKNOTE_BASE_URL": "http://192.168.31.48:27047",
   "MOOKNOTE_SHARE_BASE_URL": "http://192.168.31.48:27047",
-  "MOOKNOTE_VIP_BASE_URL": "http://vipapi.mooknote.iletter.top"
+  "MOOKNOTE_VIP_BASE_URL": "http://192.168.31.48:8082"
 }

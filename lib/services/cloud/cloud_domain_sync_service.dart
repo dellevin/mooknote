@@ -38,9 +38,24 @@ class CloudDomainSyncService {
   CloudDomainSyncService._();
   static final CloudDomainSyncService instance = CloudDomainSyncService._();
 
-  static const _pushBatch = 200;
-
   /// 域配置：本地表名集合与列白名单（与服务端 SyncTableRegistry 对齐）
+  static const Map<String, List<String>> _sharedColumns = {
+    'people': [
+      'name', 'gender', 'birth_date', 'birth_place', 'alternate_names',
+      'occupation', 'summary', 'photo_path', 'photo_paths', 'cover_offset',
+      'is_deleted', 'created_at', 'updated_at',
+    ],
+    'tags': [
+      'name', 'type', 'is_hidden', 'parent_id', 'sort_order', 'created_at',
+    ],
+  };
+
+  static const Map<String, String> _tagTypeByDomain = {
+    'books': 'book_genre',
+    'games': 'game_genre',
+    'notes': 'note_tag',
+  };
+
   static const Map<String, _DomainConfig> _configs = {
     'books': _DomainConfig(
       mainTable: 'books',
@@ -149,6 +164,10 @@ class CloudDomainSyncService {
               body: jsonEncode({'domain': domain}))
           .timeout(const Duration(seconds: 15));
       final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      if (data['code'] == 401) {
+        await CloudAuthService.instance.handleSessionExpired();
+        return null;
+      }
       if (data['code'] != 0) return null;
       return ((data['data'] as Map).map(
           (k, v) => MapEntry(k as String, (v as num?)?.toInt() ?? 0)));
@@ -174,6 +193,15 @@ class CloudDomainSyncService {
       final db = await DatabaseHelper.instance.database;
       final clientId = await SyncIdentity.clientId();
 
+      // 人物跨影视/书籍/游戏共享；标签按媒体域区分。
+      // 共享行在服务端仍走 LWW，不会用旧本机副本覆盖较新的云端数据。
+      final sharedRows = <String, List<Map<String, Object?>>>{
+        'people': domain == 'notes' ? const [] : await db.query('people'),
+        'tags': (await db.query('tags'))
+            .where((r) => r['type'] == _tagTypeByDomain[domain])
+            .toList(),
+      };
+
       // 预扫描：统计待上传图片与待推送记录总数
       final imagePaths = <String>{};
       final absByLogical = <String, String>{};
@@ -183,6 +211,12 @@ class CloudDomainSyncService {
         if (config.rowTables.contains(t)) dataTotal += rows.length;
         for (final r in rows) {
           _collectImageRefs(t, r, imagePaths, absByLogical);
+        }
+      }
+      for (final entry in sharedRows.entries) {
+        dataTotal += entry.value.length;
+        for (final row in entry.value) {
+          _collectImageRefs(entry.key, row, imagePaths, absByLogical);
         }
       }
 
@@ -260,59 +294,54 @@ class CloudDomainSyncService {
         }
       }
 
-      var firstBatch = true;
-      for (var i = 0; i < ops.length; i += _pushBatch) {
-        final slice = ops.sublist(i, (i + _pushBatch).clamp(0, ops.length));
-        onProgress?.call(
-          '正在上传数据（{done}/{total}）'.trf({'done': i, 'total': dataTotal}),
-          i,
-          dataTotal,
-        );
-        String payload() => jsonEncode({
-              'c': clientId,
-              'at': DateTime.now().toIso8601String(),
-              'domain': domain,
-              // 仅首批携带 replace，避免后续批次重复清库
-              if (firstBatch) 'replace': true,
-              'ops': slice,
-              'img': <String, String>{},
-            });
-        Object? lastError;
-        var accepted = false;
-        // 单批失败重试 2 次：LWW 幂等 upsert 可安全重放，降低 replace 后半途失败造成残库的概率
-        for (var attempt = 0; attempt < 3 && !accepted; attempt++) {
-          try {
-            final resp = await http
-                .post(
-                  Uri.parse('$_base/sync/push'),
-                  headers: {'Content-Type': 'application/json', 'token': _token},
-                  body: payload(),
-                )
-                .timeout(const Duration(seconds: 120));
-            final data =
-                jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
-            if (data['code'] == 401) {
-              await UserPrefs().clearCloudAccount();
-              return CloudDomainResult(
-                  success: false,
-                  message: '登录失效，已切换成本地数据，请重新登录'.tr);
-            }
-            if (data['code'] != 0) {
-              lastError = data['msg']?.toString() ?? '上传失败'.tr;
-              continue;
-            }
-            accepted = true;
-          } catch (e) {
-            lastError = e;
-          }
+      for (final entry in sharedRows.entries) {
+        for (final row in entry.value) {
+          final table = entry.key;
+          ops.add({
+            't': table,
+            'id': row['id'] as String,
+            'ts': row[table == 'people' ? 'updated_at' : 'created_at'] as String,
+            'row': await _toSharedCloudRow(table, row),
+          });
         }
-        firstBatch = false;
-        if (!accepted) {
-          // 首批携带 replace，失败时服务端可能已清库或只写入部分，打标记待下次提示重传
+      }
+
+      // 单次请求由服务端事务完成整域替换；空 ops 同样发送以清空云端。
+      onProgress?.call(
+        '正在上传数据（{done}/{total}）'.trf({'done': 0, 'total': dataTotal}),
+        0,
+        dataTotal,
+      );
+      try {
+        final resp = await http
+            .post(
+              Uri.parse('$_base/sync/push'),
+              headers: {'Content-Type': 'application/json', 'token': _token},
+              body: jsonEncode({
+                'c': clientId,
+                'at': DateTime.now().toIso8601String(),
+                'domain': domain,
+                'replace': true,
+                'ops': ops,
+                'img': <String, String>{},
+              }),
+            )
+            .timeout(const Duration(seconds: 180));
+        final data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+        if (data['code'] == 401) {
+          await CloudAuthService.instance.handleSessionExpired();
+          return CloudDomainResult(
+              success: false,
+              message: '登录失效，已切换成本地数据，请重新登录'.tr);
+        }
+        if (data['code'] != 0) {
           await UserPrefs().markCloudMigrationIncomplete(domain);
           return CloudDomainResult(
-              success: false, message: lastError?.toString() ?? '上传失败'.tr);
+              success: false, message: data['msg']?.toString() ?? '上传失败'.tr);
         }
+      } catch (e) {
+        await UserPrefs().markCloudMigrationIncomplete(domain);
+        return CloudDomainResult(success: false, message: e.toString());
       }
       await UserPrefs().clearCloudMigrationIncomplete(domain);
       onProgress?.call(
@@ -345,6 +374,16 @@ class CloudDomainSyncService {
     return out;
   }
 
+  Future<Map<String, dynamic>> _toSharedCloudRow(
+      String table, Map<String, Object?> local) async {
+    final out = <String, dynamic>{};
+    for (final col in _sharedColumns[table]!) {
+      out[col] = local[col];
+    }
+    await _rewriteImageColumns(table, out);
+    return out;
+  }
+
   Future<void> _rewriteImageColumns(String table, Map<String, dynamic> row) async {
     if (table == 'books' || table == 'games') {
       row['cover_path'] = await _uploadIfLocal(row['cover_path'] as String?);
@@ -358,6 +397,9 @@ class CloudDomainSyncService {
       row['screenshot_path'] = await _uploadIfLocal(row['screenshot_path'] as String?);
     } else if (table == 'book_characters' || table == 'game_characters') {
       row['image_path'] = await _uploadIfLocal(row['image_path'] as String?);
+    } else if (table == 'people') {
+      row['photo_path'] = await _uploadIfLocal(row['photo_path'] as String?);
+      row['photo_paths'] = await _uploadJsonList(row['photo_paths'] as String?);
     }
   }
 
@@ -451,6 +493,9 @@ class CloudDomainSyncService {
       addSingle(row['screenshot_path'] as String?);
     } else if (table == 'book_characters' || table == 'game_characters') {
       addSingle(row['image_path'] as String?);
+    } else if (table == 'people') {
+      addSingle(row['photo_path'] as String?);
+      addJsonList(row['photo_paths'] as String?);
     }
   }
 
