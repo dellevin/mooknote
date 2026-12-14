@@ -182,6 +182,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(widget.appProvider.loadThemeMode());
+    UserPrefs().addListener(_onPreferencesChanged);
     widget.appProvider.addListener(_onThemeChanged);
     _startAutoBackupTimer();
     _startIncAutoSyncTimer();
@@ -195,6 +196,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void dispose() {
     _autoBackupTimer?.cancel();
     _incAutoSyncTimer?.cancel();
+    UserPrefs().removeListener(_onPreferencesChanged);
     widget.appProvider.removeListener(_onThemeChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -484,6 +486,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
   }
 
+  void _onPreferencesChanged() {
+    unawaited(widget.appProvider.reloadPreferencesFromStorage());
+  }
+
   void _onThemeChanged() {
     final current = widget.appProvider.themeMode;
     if (_lastAppliedTheme != current) {
@@ -511,6 +517,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (widget.appProvider.languageMode == 0) {
+      UserPrefs().notifySystemLocaleChanged();
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     debugPrint('[App] 生命周期: $state');
     if (state == AppLifecycleState.resumed) {
@@ -526,6 +539,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: widget.appProvider),
+        ChangeNotifierProvider.value(value: UserPrefs()),
       ],
       child: DynamicColorBuilder(
         builder: (lightScheme, darkScheme) {

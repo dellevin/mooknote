@@ -50,31 +50,85 @@ class GameCompletionDao {
     return List.generate(maps.length, (i) => GameCompletion.fromJson(maps[i]));
   });
 
-  /// 添加通关记录
+  /// 添加通关记录，并在同一事务触碰父游戏。
   Future<int> insertCompletion(GameCompletion completion) => _wrap('insertCompletion', () async {
     final db = await _dbHelper.database;
-    return await db.insert('game_completions', completion.toJson());
+    return db.transaction((txn) async {
+      final parents = await txn.query(
+        'games',
+        columns: ['id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [completion.gameId],
+        limit: 1,
+      );
+      if (parents.isEmpty) return 0;
+      final result = await txn.insert('game_completions', completion.toJson());
+      await txn.update(
+        'games',
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [completion.gameId],
+      );
+      return result;
+    });
   });
 
-  /// 更新通关记录
+  /// 更新通关记录，并在同一事务触碰父游戏。
   Future<int> updateCompletion(GameCompletion completion) => _wrap('updateCompletion', () async {
     final db = await _dbHelper.database;
-    return await db.update(
-      'game_completions',
-      completion.toJson(),
-      where: 'id = ?',
-      whereArgs: [completion.id],
-    );
+    return db.transaction((txn) async {
+      final parents = await txn.query(
+        'games',
+        columns: ['id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [completion.gameId],
+        limit: 1,
+      );
+      if (parents.isEmpty) return 0;
+      final result = await txn.update(
+        'game_completions',
+        completion.toJson(),
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [completion.id],
+      );
+      if (result > 0) {
+        await txn.update(
+          'games',
+          {'updated_at': DateTime.now().toUtc().toIso8601String()},
+          where: 'id = ? AND is_deleted = 0',
+          whereArgs: [completion.gameId],
+        );
+      }
+      return result;
+    });
   });
 
-  /// 软删除通关记录
+  /// 软删除通关记录，并在同一事务触碰父游戏。
   Future<int> deleteCompletion(String id) => _wrap('deleteCompletion', () async {
     final db = await _dbHelper.database;
-    return await db.update(
-      'game_completions',
-      {'is_deleted': 1, 'updated_at': DateTime.now().toUtc().toIso8601String()},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'game_completions',
+        columns: ['game_id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [id],
+      );
+      final result = await txn.update(
+        'game_completions',
+        {'is_deleted': 1, 'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [id],
+      );
+      if (result > 0 && rows.isNotEmpty) {
+        await txn.update(
+          'games',
+          {'updated_at': DateTime.now().toUtc().toIso8601String()},
+          where: 'id = ?',
+          whereArgs: [rows.first['game_id']],
+        );
+      }
+      return result;
+    });
   });
+
 }

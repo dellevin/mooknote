@@ -11,13 +11,15 @@ class AlternateTitlesDialog extends StatefulWidget {
 
   /// 弹窗标题（默认「添加别名」）
   final String title;
-  const AlternateTitlesDialog({super.key, required this.initial, this.bottomSheet = false, this.title = '添加别名'});
+  final bool compact;
+  const AlternateTitlesDialog({super.key, required this.initial, this.bottomSheet = false, this.title = '添加别名', this.compact = false});
 
   /// 以 80% 高度底部弹层显示
   static Future<List<String>?> showSheet({
     required BuildContext context,
     required List<String> initial,
     String title = '添加别名',
+    bool compact = false,
   }) {
     return appModalBottomSheet<List<String>>(
       context: context,
@@ -27,12 +29,16 @@ class AlternateTitlesDialog extends StatefulWidget {
           borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) {
         final keyboard = MediaQuery.of(ctx).viewInsets.bottom;
+        final availableHeight = MediaQuery.of(ctx).size.height - keyboard;
+        final dialog = AlternateTitlesDialog(initial: initial, bottomSheet: true, title: title, compact: compact);
         return Padding(
           padding: EdgeInsets.only(bottom: keyboard),
-          child: SizedBox(
-            height: (MediaQuery.of(ctx).size.height - keyboard) * 0.8,
-            child: AlternateTitlesDialog(initial: initial, bottomSheet: true, title: title),
-          ),
+          child: compact
+              ? ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: availableHeight * 0.8),
+                  child: dialog,
+                )
+              : SizedBox(height: availableHeight * 0.8, child: dialog),
         );
       },
     );
@@ -126,6 +132,7 @@ class _AlternateTitlesDialogState extends State<AlternateTitlesDialog> {
   /// 底部弹层布局
   Widget _buildSheet(ColorScheme colors) {
     return Column(
+      mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 拖拽条
@@ -163,7 +170,8 @@ class _AlternateTitlesDialogState extends State<AlternateTitlesDialog> {
           child: _buildInputRow(colors),
         ),
         // 标签列表
-        Expanded(
+        Flexible(
+          fit: widget.compact ? FlexFit.loose : FlexFit.tight,
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SizedBox(

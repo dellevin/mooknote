@@ -327,6 +327,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
                           initialSelected: _directors,
                           hint: '如：张艺谋、李安'.tr,
                           asBottomSheet: true,
+                          keepPositionOnKeyboard: true,
                         );
                         if (!mounted) return;
                         if (result != null) setState(() => _directors = result);
@@ -354,6 +355,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
                           initialSelected: _writers,
                           hint: '如：刘慈欣、王家卫'.tr,
                           asBottomSheet: true,
+                          keepPositionOnKeyboard: true,
                         );
                         if (!mounted) return;
                         if (result != null) setState(() => _writers = result);
@@ -383,6 +385,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
                           initialSelected: _actors,
                           hint: '如：梁朝伟、周星驰'.tr,
                           asBottomSheet: true,
+                          keepPositionOnKeyboard: true,
                         );
                         if (!mounted) return;
                         if (result != null) setState(() => _actors = result);
@@ -413,6 +416,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
                           initialSelected: _genres,
                           hint: '如：剧情、科幻、悬疑'.tr,
                           asBottomSheet: true,
+                          keepPositionOnKeyboard: true,
                         );
                         if (!mounted) return;
                         if (result != null) setState(() => _genres = result);
@@ -634,6 +638,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
       title: '影视名称'.tr,
       initialText: initialText ?? _titleController.text,
       hintText: '请输入 {x}'.trf({'x': '影视名称'.tr}),
+      compact: true,
     );
     if (!mounted) return;
     if (result == null) return;
@@ -650,6 +655,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
     final result = await AlternateTitlesDialog.showSheet(
       context: context,
       initial: _alternateTitles,
+      compact: true,
     );
     if (!mounted) return;
     if (result != null) setState(() => _alternateTitles = result);

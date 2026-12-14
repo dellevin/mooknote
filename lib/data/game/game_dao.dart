@@ -99,18 +99,18 @@ class GameDao {
     return await db.update(
       'games',
       game.toJson(),
-      where: 'id = ?',
+      where: 'id = ? AND is_deleted = 0',
       whereArgs: [game.id],
     );
   });
 
   // 仅更新封面偏移量
-  Future<void> updateCoverOffset(String gameId, double offset) => _wrap('updateCoverOffset', () async {
+  Future<int> updateCoverOffset(String gameId, double offset) => _wrap('updateCoverOffset', () async {
     final db = await _dbHelper.database;
-    await db.update('games', {
+    return await db.update('games', {
       'cover_offset': offset,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [gameId]);
+    }, where: 'id = ? AND is_deleted = 0', whereArgs: [gameId]);
   });
 
   // 删除游戏记录（软删除）

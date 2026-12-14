@@ -43,18 +43,76 @@ class BookChapterDao {
 
   Future<int> insertChapter(BookChapter c) => _wrap('insertChapter', () async {
     final db = await _dbHelper.database;
-    return await db.insert('book_chapters', c.toJson());
+    return db.transaction((txn) async {
+      final parents = await txn.query(
+        'books',
+        columns: ['id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [c.bookId],
+        limit: 1,
+      );
+      if (parents.isEmpty) return 0;
+      final result = await txn.insert('book_chapters', c.toJson());
+      await txn.update(
+        'books',
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [c.bookId],
+      );
+      return result;
+    });
   });
 
   Future<int> updateChapter(BookChapter c) => _wrap('updateChapter', () async {
     final db = await _dbHelper.database;
-    return await db.update('book_chapters', c.toJson(), where: 'id = ?', whereArgs: [c.id]);
+    return db.transaction((txn) async {
+      final parents = await txn.query(
+        'books',
+        columns: ['id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [c.bookId],
+        limit: 1,
+      );
+      if (parents.isEmpty) return 0;
+      final result = await txn.update(
+        'book_chapters',
+        c.toJson(),
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [c.id],
+      );
+      if (result > 0) {
+        await txn.update(
+          'books',
+          {'updated_at': DateTime.now().toUtc().toIso8601String()},
+          where: 'id = ? AND is_deleted = 0',
+          whereArgs: [c.bookId],
+        );
+      }
+      return result;
+    });
   });
 
-  // 子组行无独立墓碑/回收站，直接硬删；调用方负责删图片并 touch 父行 updated_at，
-  // 由父行整组推送把删除传播到其他设备（软删会被同步/备份裸查带出，永久残留）
+  // 子组行无独立墓碑/回收站，直接硬删，并在同一事务触碰父行。
   Future<int> deleteChapter(String id) => _wrap('deleteChapter', () async {
     final db = await _dbHelper.database;
-    return await db.delete('book_chapters', where: 'id = ?', whereArgs: [id]);
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'book_chapters',
+        columns: ['book_id'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final result = await txn.delete('book_chapters', where: 'id = ?', whereArgs: [id]);
+      if (result > 0 && rows.isNotEmpty) {
+        await txn.update(
+          'books',
+          {'updated_at': DateTime.now().toUtc().toIso8601String()},
+          where: 'id = ?',
+          whereArgs: [rows.first['book_id']],
+        );
+      }
+      return result;
+    });
   });
+
 }

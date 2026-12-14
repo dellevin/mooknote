@@ -63,7 +63,7 @@ class GameReviewDao {
     return await db.update(
       'game_reviews',
       review.toJson(),
-      where: 'id = ?',
+      where: 'id = ? AND is_deleted = 0',
       whereArgs: [review.id],
     );
   });

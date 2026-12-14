@@ -78,12 +78,12 @@ class BookExcerptDao {
   });
 
   /// 更新摘抄
-  Future<void> updateExcerpt(BookExcerpt excerpt) => _wrap('updateExcerpt', () async {
+  Future<int> updateExcerpt(BookExcerpt excerpt) => _wrap('updateExcerpt', () async {
     final db = await _dbHelper.database;
-    await db.update(
+    return await db.update(
       'book_excerpts',
       excerpt.toJson(),
-      where: 'id = ?',
+      where: 'id = ? AND is_deleted = 0',
       whereArgs: [excerpt.id],
     );
   });

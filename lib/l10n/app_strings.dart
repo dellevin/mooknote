@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import 'en/en_profile.dart';
 import 'en/en_movie.dart';
 import 'en/en_book.dart';
@@ -19,8 +21,19 @@ import 'en/en_detail_page.dart';
 class AppStrings {
   AppStrings._();
 
-  /// 当前是否为英文界面（由 AppProvider 语言设置驱动）
-  static bool isEnglish = false;
+  static bool _explicitEnglish = false;
+
+  /// 当前有效语言是否为英文；跟随系统时实时读取系统首选 locale。
+  static bool get isEnglish => followSystem
+      ? WidgetsBinding.instance.platformDispatcher.locale.languageCode
+              .toLowerCase() ==
+          'en'
+      : _explicitEnglish;
+
+  static set isEnglish(bool value) => _explicitEnglish = value;
+
+  /// true 时根据系统首选 locale 动态判断。
+  static bool followSystem = false;
 
   static final Map<String, String> _en = {
     ...enProfile,

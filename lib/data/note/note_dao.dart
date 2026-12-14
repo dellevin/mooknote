@@ -72,7 +72,7 @@ class NoteDao {
     return await db.update(
       'notes',
       data,
-      where: 'id = ?',
+      where: 'id = ? AND is_deleted = 0',
       whereArgs: [note.id],
     );
   });

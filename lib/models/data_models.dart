@@ -175,7 +175,7 @@ class Movie {
     String? id,
     String? title,
     Object? posterPath = _copyWithNull,
-    DateTime? releaseDate,
+    Object? releaseDate = _copyWithNull,
     List<String>? directors,
     List<String>? writers,
     List<String>? actors,
@@ -185,7 +185,7 @@ class Movie {
     Object? rating = _copyWithNull,
     String? status,
     String? category,
-    DateTime? watchDate,
+    Object? watchDate = _copyWithNull,
     int? watchCount,
     int? duration,
     DateTime? createdAt,
@@ -199,7 +199,9 @@ class Movie {
       posterPath: posterPath is _CopyWithNullSentinel
           ? this.posterPath
           : (posterPath as String?),
-      releaseDate: releaseDate ?? this.releaseDate,
+      releaseDate: releaseDate is _CopyWithNullSentinel
+          ? this.releaseDate
+          : (releaseDate as DateTime?),
       directors: directors ?? this.directors,
       writers: writers ?? this.writers,
       actors: actors ?? this.actors,
@@ -212,7 +214,9 @@ class Movie {
           rating is _CopyWithNullSentinel ? this.rating : (rating as double?),
       status: status ?? this.status,
       category: category ?? this.category,
-      watchDate: watchDate ?? this.watchDate,
+      watchDate: watchDate is _CopyWithNullSentinel
+          ? this.watchDate
+          : (watchDate as DateTime?),
       watchCount: watchCount ?? this.watchCount,
       duration: duration ?? this.duration,
       createdAt: createdAt ?? this.createdAt,
@@ -348,9 +352,9 @@ class Book {
     String? status,
     String? category,
     Object? isbn = _copyWithNull,
-    DateTime? publishDate,
-    DateTime? startDate,
-    DateTime? finishDate,
+    Object? publishDate = _copyWithNull,
+    Object? startDate = _copyWithNull,
+    Object? finishDate = _copyWithNull,
     int? readCount,
     int? readDuration,
     DateTime? createdAt,
@@ -377,9 +381,15 @@ class Book {
       status: status ?? this.status,
       category: category ?? this.category,
       isbn: isbn is _CopyWithNullSentinel ? this.isbn : (isbn as String?),
-      publishDate: publishDate ?? this.publishDate,
-      startDate: startDate ?? this.startDate,
-      finishDate: finishDate ?? this.finishDate,
+      publishDate: publishDate is _CopyWithNullSentinel
+          ? this.publishDate
+          : (publishDate as DateTime?),
+      startDate: startDate is _CopyWithNullSentinel
+          ? this.startDate
+          : (startDate as DateTime?),
+      finishDate: finishDate is _CopyWithNullSentinel
+          ? this.finishDate
+          : (finishDate as DateTime?),
       readCount: readCount ?? this.readCount,
       readDuration: readDuration ?? this.readDuration,
       createdAt: createdAt ?? this.createdAt,
@@ -850,9 +860,9 @@ class Game {
     int? playTimeMinutes,
     int? playCount,
     List<String>? developer,
-    DateTime? releaseDate,
+    Object? releaseDate = _copyWithNull,
     List<String>? purchasePlatforms,
-    DateTime? purchaseDate,
+    Object? purchaseDate = _copyWithNull,
     Object? purchasePrice = _copyWithNull,
     Object? summary = _copyWithNull,
     double? coverOffset,
@@ -877,9 +887,13 @@ class Game {
       playTimeMinutes: playTimeMinutes ?? this.playTimeMinutes,
       playCount: playCount ?? this.playCount,
       developer: developer ?? this.developer,
-      releaseDate: releaseDate ?? this.releaseDate,
+      releaseDate: releaseDate is _CopyWithNullSentinel
+          ? this.releaseDate
+          : (releaseDate as DateTime?),
       purchasePlatforms: purchasePlatforms ?? this.purchasePlatforms,
-      purchaseDate: purchaseDate ?? this.purchaseDate,
+      purchaseDate: purchaseDate is _CopyWithNullSentinel
+          ? this.purchaseDate
+          : (purchaseDate as DateTime?),
       purchasePrice: purchasePrice is _CopyWithNullSentinel
           ? this.purchasePrice
           : (purchasePrice as String?),

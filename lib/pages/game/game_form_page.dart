@@ -259,6 +259,7 @@ class _GameFormPageState extends State<GameFormPage> {
                           initialSelected: _platforms,
                           hint: '如：PS5、Switch、Steam'.tr,
                           asBottomSheet: true,
+                          keepPositionOnKeyboard: true,
                         );
                         if (!mounted) return;
                         if (result != null) setState(() => _platforms = result);
@@ -290,6 +291,7 @@ class _GameFormPageState extends State<GameFormPage> {
                           initialSelected: _versions,
                           hint: '如：标准版、豪华版'.tr,
                           asBottomSheet: true,
+                          keepPositionOnKeyboard: true,
                         );
                         if (!mounted) return;
                         if (result != null) setState(() => _versions = result);
@@ -329,6 +331,7 @@ class _GameFormPageState extends State<GameFormPage> {
                           initialSelected: _genres,
                           hint: '如：RPG、动作、冒险'.tr,
                           asBottomSheet: true,
+                          keepPositionOnKeyboard: true,
                         );
                         if (!mounted) return;
                         if (result != null) setState(() => _genres = result);
@@ -360,6 +363,7 @@ class _GameFormPageState extends State<GameFormPage> {
                           initialSelected: _developer,
                           hint: '如：任天堂、FromSoftware'.tr,
                           asBottomSheet: true,
+                          keepPositionOnKeyboard: true,
                         );
                         if (!mounted) return;
                         if (result != null) setState(() => _developer = result);
@@ -433,6 +437,7 @@ class _GameFormPageState extends State<GameFormPage> {
                           initialSelected: _purchasePlatforms,
                           hint: '如：Steam、eShop、PlayStation Store'.tr,
                           asBottomSheet: true,
+                          keepPositionOnKeyboard: true,
                         );
                         if (!mounted) return;
                         if (result != null) {
@@ -479,6 +484,7 @@ class _GameFormPageState extends State<GameFormPage> {
                           title: '购买价格'.tr,
                           initialText: _purchasePriceController.text,
                           hintText: '如：298元、49.99美元'.tr,
+                          compact: true,
                         );
                         if (!mounted) return;
                         if (result != null) {
@@ -1247,11 +1253,11 @@ class _GameFormPageState extends State<GameFormPage> {
       title: '游戏名称'.tr,
       initialText: initialText ?? _titleController.text,
       hintText: '请输入游戏名称'.tr,
+      compact: true,
     );
     if (!mounted) return;
     if (result == null) return;
-    if (widget.game == null &&
-        !await _confirmDuplicateGame(result.trim())) {
+    if (widget.game == null && !await _confirmDuplicateGame(result.trim())) {
       if (!mounted) return;
       return _editTitle(result);
     }
@@ -1323,29 +1329,6 @@ class _GameFormPageState extends State<GameFormPage> {
     }
     setState(() => _completions = result
       ..sort((a, b) => b.completionDate.compareTo(a.completionDate)));
-  }
-
-  /// 将草稿中的通关记录写库（新游戏插入后用其 id，已有游戏用原 id）
-  Future<void> _syncCompletions(String gameId, DateTime now) async {
-    final provider = context.read<AppProvider>();
-    for (final c in _completions) {
-      if (c.id.isEmpty) {
-        await provider.addGameCompletion(GameCompletion(
-          id: const Uuid().v4(),
-          gameId: gameId,
-          completionDate: c.completionDate,
-          note: c.note,
-          createdAt: now,
-          updatedAt: now,
-        ));
-      } else {
-        await provider
-            .updateGameCompletion(c.copyWith(gameId: gameId, updatedAt: now));
-      }
-    }
-    for (final id in _removedCompletionIds) {
-      await provider.removeGameCompletion(id);
-    }
   }
 
   bool _hasContent() {
@@ -1425,12 +1408,8 @@ class _GameFormPageState extends State<GameFormPage> {
   /// 名称输入点「完成」时检测同名游戏：无重名返回 true；
   /// 有重名弹窗让用户选择继续新增（true）或返回修改（false）
   Future<bool> _confirmDuplicateGame(String title) async {
-    final hasDuplicate = context
-        .read<AppProvider>()
-        .games
-        .any((g) =>
-            !g.isDeleted &&
-            g.title.trim().toLowerCase() == title.toLowerCase());
+    final hasDuplicate = context.read<AppProvider>().games.any((g) =>
+        !g.isDeleted && g.title.trim().toLowerCase() == title.toLowerCase());
     if (!hasDuplicate) return true;
     final colors = Theme.of(context).colorScheme;
     final result = await appDialog<bool>(
@@ -1525,11 +1504,13 @@ class _GameFormPageState extends State<GameFormPage> {
         );
 
         if (!mounted) return;
-        await context.read<AppProvider>().addGame(newGame);
-        if (!mounted) return;
-        await context.read<AppProvider>().loadGames();
-        if (!mounted) return;
-        await _syncCompletions(newGameId, now);
+        await context.read<AppProvider>().saveGameWithCompletions(
+              game: newGame,
+              isNew: true,
+              completions: _completions,
+              removedCompletionIds: _removedCompletionIds,
+              now: now,
+            );
       } else {
         final updatedGame = widget.game!.copyWith(
           title: _titleController.text.trim(),
@@ -1556,9 +1537,13 @@ class _GameFormPageState extends State<GameFormPage> {
           updatedAt: now,
         );
 
-        await context.read<AppProvider>().updateGame(updatedGame);
-        if (!mounted) return;
-        await _syncCompletions(widget.game!.id, now);
+        await context.read<AppProvider>().saveGameWithCompletions(
+              game: updatedGame,
+              isNew: false,
+              completions: _completions,
+              removedCompletionIds: _removedCompletionIds,
+              now: now,
+            );
         if (!mounted) return;
         // 状态迁移（想玩→已通关等）不改变总数，显式通知状态页就地移除/归入
         context.read<AppProvider>().setEditRefresh(updatedGame.id);

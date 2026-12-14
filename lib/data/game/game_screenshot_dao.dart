@@ -79,14 +79,14 @@ class GameScreenshotDao {
       final rows = await txn.query(
         'game_screenshots',
         columns: ['game_id'],
-        where: 'id = ?',
+        where: 'id = ? AND is_deleted = 0',
         whereArgs: [id],
       );
       final now = DateTime.now().toUtc().toIso8601String();
       final count = await txn.update(
         'game_screenshots',
         {'is_deleted': 1},
-        where: 'id = ?',
+        where: 'id = ? AND is_deleted = 0',
         whereArgs: [id],
       );
       // 截图表无 updated_at 且软删行不进同步管道，

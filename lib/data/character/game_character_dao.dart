@@ -52,7 +52,7 @@ class GameCharacterDao {
     return await db.update(
       'game_characters',
       character.toJson(),
-      where: 'id = ?',
+      where: 'id = ? AND is_deleted = 0',
       whereArgs: [character.id],
     );
   });

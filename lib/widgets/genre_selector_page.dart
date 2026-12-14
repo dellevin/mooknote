@@ -31,6 +31,7 @@ class GenreSelectorPage extends StatefulWidget {
     required List<String> initialSelected,
     String hint = '',
     bool asBottomSheet = false,
+    bool keepPositionOnKeyboard = false,
   }) {
     if (asBottomSheet) {
       return appModalBottomSheet<List<String>>(
@@ -41,19 +42,23 @@ class GenreSelectorPage extends StatefulWidget {
             borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
         builder: (ctx) {
           final keyboard = MediaQuery.of(ctx).viewInsets.bottom;
+          final sheet = SizedBox(
+            height: (MediaQuery.of(ctx).size.height -
+                    (keepPositionOnKeyboard ? 0 : keyboard)) *
+                0.8,
+            child: GenreSelectorPage(
+              title: title,
+              existingTags: existingTags,
+              existingTagsFuture: existingTagsFuture,
+              initialSelected: initialSelected,
+              hint: hint,
+              bottomSheet: true,
+            ),
+          );
+          if (keepPositionOnKeyboard) return sheet;
           return Padding(
             padding: EdgeInsets.only(bottom: keyboard),
-            child: SizedBox(
-              height: (MediaQuery.of(ctx).size.height - keyboard) * 0.8,
-              child: GenreSelectorPage(
-                title: title,
-                existingTags: existingTags,
-                existingTagsFuture: existingTagsFuture,
-                initialSelected: initialSelected,
-                hint: hint,
-                bottomSheet: true,
-              ),
-            ),
+            child: sheet,
           );
         },
       );

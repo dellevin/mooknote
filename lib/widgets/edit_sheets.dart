@@ -4,14 +4,17 @@ import 'app_overlay.dart';
 import 'markdown_link.dart';
 
 /// 弹层外壳：键盘避让 + 80% 高度
-Widget _sheetShell(BuildContext ctx, Widget child) {
+Widget _sheetShell(BuildContext ctx, Widget child, {bool compact = false}) {
   final keyboard = MediaQuery.of(ctx).viewInsets.bottom;
+  final availableHeight = MediaQuery.of(ctx).size.height - keyboard;
   return Padding(
     padding: EdgeInsets.only(bottom: keyboard),
-    child: SizedBox(
-      height: (MediaQuery.of(ctx).size.height - keyboard) * 0.8,
-      child: child,
-    ),
+    child: compact
+        ? ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: availableHeight * 0.8),
+            child: child,
+          )
+        : SizedBox(height: availableHeight * 0.8, child: child),
   );
 }
 
@@ -121,6 +124,7 @@ class TextEditSheet extends StatefulWidget {
   final String? description;
   final bool multiline;
   final bool enableMarkdownLinks;
+  final bool compact;
   final TextInputType? keyboardType;
 
   const TextEditSheet({
@@ -132,6 +136,7 @@ class TextEditSheet extends StatefulWidget {
     this.description,
     this.multiline = false,
     this.enableMarkdownLinks = false,
+    this.compact = false,
     this.keyboardType,
   });
 
@@ -145,6 +150,7 @@ class TextEditSheet extends StatefulWidget {
     String? description,
     bool multiline = false,
     bool enableMarkdownLinks = false,
+    bool compact = false,
     TextInputType? keyboardType,
   }) {
     return appModalBottomSheet<String>(
@@ -163,8 +169,10 @@ class TextEditSheet extends StatefulWidget {
           description: description,
           multiline: multiline,
           enableMarkdownLinks: enableMarkdownLinks,
+          compact: compact,
           keyboardType: keyboardType,
         ),
+        compact: compact,
       ),
     );
   }
@@ -208,6 +216,7 @@ class _TextEditSheetState extends State<TextEditSheet> {
           borderSide: BorderSide(color: colors.primary, width: 1)),
     );
     return Column(
+      mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
       children: [
         // 拖拽条
         Center(
@@ -247,10 +256,12 @@ class _TextEditSheetState extends State<TextEditSheet> {
           ),
         ),
         // 内容
-        Expanded(
+        Flexible(
+          fit: widget.compact ? FlexFit.loose : FlexFit.tight,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             child: Column(
+              mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (widget.description != null) ...[

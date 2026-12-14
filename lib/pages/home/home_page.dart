@@ -29,6 +29,7 @@ import '../online_search/online_search_page.dart';
 import '../profile/profile_page.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/export_options_dialog.dart';
+import '../../widgets/lazy_indexed_stack.dart';
 import '../../l10n/app_strings.dart';
 
 /// 主页 - 包含底部导航，可切换主页/我的
@@ -52,6 +53,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<UserPrefs>();
     if (Breakpoint.isTablet(context)) {
       return _buildTabletLayout(context);
     }
@@ -217,35 +219,14 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// 底部导航三页常驻 Stack，AnimatedOpacity 交叉淡化（与主标签切换同方案）：
-  /// 无控制器、无时序，provider.bottomNavIndex 是唯一真源；
-  /// 页面状态/滚动位置永久保留，目标页无需切换时才首构建，无白闪无掉帧。
+  /// 底部导航页面首次访问时才构建，访问后常驻以保留滚动和表单状态。
   Widget _buildPageView(AppProvider provider) {
-    const pages = <Widget>[
-      MainContentPage(),
-      MediaJournalPage(),
-      ProfilePage(),
+    const pages = <LazyStackEntry>[
+      LazyStackEntry(id: 'home', child: MainContentPage()),
+      LazyStackEntry(id: 'journal', child: MediaJournalPage()),
+      LazyStackEntry(id: 'profile', child: ProfilePage()),
     ];
-    final safeIndex = provider.bottomNavIndex.clamp(0, pages.length - 1);
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        for (var i = 0; i < pages.length; i++)
-          IgnorePointer(
-            ignoring: i != safeIndex,
-            child: AnimatedOpacity(
-              opacity: i == safeIndex ? 1.0 : 0.0,
-              duration: Duration(milliseconds: i == safeIndex ? 260 : 340),
-              curve: Curves.easeOut,
-              child: KeyedSubtree(
-                key: ValueKey('bottom-nav-page-$i'),
-                child: pages[i],
-              ),
-            ),
-          ),
-      ],
-    );
+    return LazyIndexedStack(index: provider.bottomNavIndex, entries: pages);
   }
 }
 

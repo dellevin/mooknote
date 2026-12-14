@@ -1,52 +1,49 @@
 import 'package:flutter/foundation.dart';
 
-/// 服务端地址配置
+/// 服务端地址配置。
+///
+/// 构建时通过 --dart-define-from-file=config/<environment>.json 注入；
+/// 未传配置文件时保留开发/生产模式默认值，兼容现有启动命令。
 class ServerConfig {
   ServerConfig._();
 
-  static const String baseUrl = kDebugMode
-      ? 'http://192.168.31.48:27047'
-      : 'http://api.mooknote.iletter.top';
+  static const String _developmentBaseUrl = 'http://192.168.31.48:27047';
+  static const String _productionBaseUrl = 'https://api.mooknote.iletter.top';
+  static const String _defaultVipBaseUrl = 'http://vipapi.mooknote.iletter.top';
 
+  static const String baseUrl = String.fromEnvironment(
+    'MOOKNOTE_BASE_URL',
+    defaultValue: kDebugMode ? _developmentBaseUrl : _productionBaseUrl,
+  );
   static const String apiBase = '$baseUrl/api';
 
-  // 分享环境独立于其他接口：release 测试包可用 --dart-define=MOOKNOTE_ENV=test。
+  // 分享环境可独立切换：release 测试包仍可用 --dart-define=MOOKNOTE_ENV=test。
   static const String shareEnvironment = String.fromEnvironment(
     'MOOKNOTE_ENV',
     defaultValue: kDebugMode ? 'test' : 'production',
   );
   static const bool isTestShareEnvironment = shareEnvironment == 'test';
-  static const String _testShareBaseUrl = 'http://192.168.31.48:27047';
-  static const String _productionShareBaseUrl =
-      'https://api.mooknote.iletter.top';
-
-  static const String movieShareApiBase = isTestShareEnvironment
-      ? '$_testShareBaseUrl/api'
-      : '$_productionShareBaseUrl/api';
-  static const String shareWebBase =
-      isTestShareEnvironment ? _testShareBaseUrl : _productionShareBaseUrl;
+  static const String _testShareBaseUrl = _developmentBaseUrl;
+  static const String _productionShareBaseUrl = _productionBaseUrl;
+  static const String shareWebBase = String.fromEnvironment(
+    'MOOKNOTE_SHARE_BASE_URL',
+    defaultValue:
+        isTestShareEnvironment ? _testShareBaseUrl : _productionShareBaseUrl,
+  );
+  static const String movieShareApiBase = '$shareWebBase/api';
   static const String productionShareWebBase = _productionShareBaseUrl;
 
   static String sharePageUrl(String shareId) => '$shareWebBase/s/$shareId';
 
-  /// 类型 SVG 图标清单。生产环境使用 HTTPS，图标资源沿同一来源加载。
-  static const String genreIconsUrl = kDebugMode
-      ? '$apiBase/genre-icons'
-      : 'https://api.mooknote.iletter.top/api/genre-icons';
+  /// 类型 SVG 图标清单和快捷添加规则均沿主 API 来源加载。
+  static const String genreIconsUrl = '$apiBase/genre-icons';
+  static const String quickAddRulesUrl = '$apiBase/quick-add/rules';
 
-  /// 快捷添加解析规则。生产环境必须使用 HTTPS，规则会作为 JavaScript 执行。
-  static const String quickAddRulesUrl = kDebugMode
-      ? '$apiBase/quick-add/rules'
-      : 'https://api.mooknote.iletter.top/api/quick-add/rules';
+  static const String vipBaseUrl = String.fromEnvironment(
+    'MOOKNOTE_VIP_BASE_URL',
+    defaultValue: _defaultVipBaseUrl,
+  );
 
-  static const String vipBaseUrl = kDebugMode
-      ? 'http://vipapi.mooknote.iletter.top'
-      // ? 'http://192.168.31.48:8081'
-      : 'http://vipapi.mooknote.iletter.top';
-
-  /// 服务器云同步（my_sys api 模块，context-path 为 /api）
-  static const String cloudApiBase = 'http://vipapi.mooknote.iletter.top/api';
-//   static const String cloudApiBase = kDebugMode
-//       ? 'http://192.168.31.48:8082/api'
-//       : 'http://vipapi.mooknote.iletter.top/api';
+  /// 服务器云同步与 VIP 服务同源，context-path 固定为 /api。
+  static const String cloudApiBase = '$vipBaseUrl/api';
 }

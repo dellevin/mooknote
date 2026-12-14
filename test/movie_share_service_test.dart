@@ -16,14 +16,44 @@ void main() {
       File('lib/utils/server_config.dart').readAsStringSync();
   final serviceSource =
       File('lib/services/movie_share_service.dart').readAsStringSync();
+  final developmentConfig = jsonDecode(
+    File('config/development.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  final productionConfig = jsonDecode(
+    File('config/production.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+
+  test('server environments come from standalone config files', () {
+    expect(developmentConfig['MOOKNOTE_ENV'], 'test');
+    expect(productionConfig['MOOKNOTE_ENV'], 'production');
+    expect(productionConfig['MOOKNOTE_BASE_URL'],
+        'https://api.mooknote.iletter.top');
+    expect(productionConfig['MOOKNOTE_SHARE_BASE_URL'],
+        'https://api.mooknote.iletter.top');
+    expect(productionConfig['MOOKNOTE_VIP_BASE_URL'],
+        'http://vipapi.mooknote.iletter.top');
+    expect(productionConfig, isNot(contains('MOOKNOTE_CLOUD_API_BASE')));
+
+    final activeConfig = ServerConfig.shareEnvironment == 'production'
+        ? productionConfig
+        : developmentConfig;
+    expect(ServerConfig.baseUrl, activeConfig['MOOKNOTE_BASE_URL']);
+    expect(ServerConfig.shareWebBase, activeConfig['MOOKNOTE_SHARE_BASE_URL']);
+    expect(ServerConfig.vipBaseUrl, activeConfig['MOOKNOTE_VIP_BASE_URL']);
+    expect(ServerConfig.apiBase, '${ServerConfig.baseUrl}/api');
+    expect(ServerConfig.movieShareApiBase, '${ServerConfig.shareWebBase}/api');
+    expect(ServerConfig.cloudApiBase, '${ServerConfig.vipBaseUrl}/api');
+    expect(ServerConfig.genreIconsUrl, '${ServerConfig.apiBase}/genre-icons');
+    expect(ServerConfig.quickAddRulesUrl,
+        '${ServerConfig.apiBase}/quick-add/rules');
+  });
 
   test('production movie share URL is HTTPS with one api segment', () {
     expect(serverConfigSource, contains('String.fromEnvironment('));
     expect(serverConfigSource, contains("'MOOKNOTE_ENV'"));
-    expect(
-        serverConfigSource,
-        contains(
-            "_productionShareBaseUrl = 'https://api.mooknote.iletter.top'"));
+    expect(serverConfigSource, contains("'MOOKNOTE_SHARE_BASE_URL'"));
+    expect(productionConfig['MOOKNOTE_SHARE_BASE_URL'],
+        'https://api.mooknote.iletter.top');
     expect(ServerConfig.sharePageUrl('share-id'),
         '${ServerConfig.shareWebBase}/s/share-id');
     expect(

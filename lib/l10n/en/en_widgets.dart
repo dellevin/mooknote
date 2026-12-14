@@ -1,5 +1,6 @@
 /// 英文翻译 - 通用组件/工具/服务域
 const Map<String, String> enWidgets = {
+  '记录不存在或已删除，请刷新后重试': 'The record no longer exists. Refresh and try again',
   // ── add_sheet ──
   '新增记录': 'New Entry',
   '添加观影': 'Add Movie',

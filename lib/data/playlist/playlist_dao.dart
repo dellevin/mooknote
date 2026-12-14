@@ -52,7 +52,7 @@ class PlaylistDao {
     return await db.update(
       'playlists',
       playlist.toJson(),
-      where: 'id = ?',
+      where: 'id = ? AND is_deleted = 0',
       whereArgs: [playlist.id],
     );
   });

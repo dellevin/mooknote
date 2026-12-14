@@ -63,12 +63,12 @@ class BookReviewDao {
   });
 
   /// 更新书评
-  Future<void> updateReview(BookReview review) => _wrap('updateReview', () async {
+  Future<int> updateReview(BookReview review) => _wrap('updateReview', () async {
     final db = await _dbHelper.database;
-    await db.update(
+    return await db.update(
       'book_reviews',
       review.toJson(),
-      where: 'id = ?',
+      where: 'id = ? AND is_deleted = 0',
       whereArgs: [review.id],
     );
   });

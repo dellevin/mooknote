@@ -78,7 +78,7 @@ class CustomModuleDao {
     return await db.update(
       'custom_modules',
       module.toJson(),
-      where: 'id = ?',
+      where: 'id = ? AND is_deleted = 0',
       whereArgs: [module.id],
     );
   });

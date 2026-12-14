@@ -43,18 +43,76 @@ class MovieEpisodeDao {
 
   Future<int> insertEpisode(MovieEpisode e) => _wrap('insertEpisode', () async {
     final db = await _dbHelper.database;
-    return await db.insert('movie_episodes', e.toJson());
+    return db.transaction((txn) async {
+      final parents = await txn.query(
+        'movies',
+        columns: ['id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [e.movieId],
+        limit: 1,
+      );
+      if (parents.isEmpty) return 0;
+      final result = await txn.insert('movie_episodes', e.toJson());
+      await txn.update(
+        'movies',
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [e.movieId],
+      );
+      return result;
+    });
   });
 
   Future<int> updateEpisode(MovieEpisode e) => _wrap('updateEpisode', () async {
     final db = await _dbHelper.database;
-    return await db.update('movie_episodes', e.toJson(), where: 'id = ?', whereArgs: [e.id]);
+    return db.transaction((txn) async {
+      final parents = await txn.query(
+        'movies',
+        columns: ['id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [e.movieId],
+        limit: 1,
+      );
+      if (parents.isEmpty) return 0;
+      final result = await txn.update(
+        'movie_episodes',
+        e.toJson(),
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [e.id],
+      );
+      if (result > 0) {
+        await txn.update(
+          'movies',
+          {'updated_at': DateTime.now().toUtc().toIso8601String()},
+          where: 'id = ? AND is_deleted = 0',
+          whereArgs: [e.movieId],
+        );
+      }
+      return result;
+    });
   });
 
-  // 子组行无独立墓碑/回收站，直接硬删；调用方负责删图片并 touch 父行 updated_at，
-  // 由父行整组推送把删除传播到其他设备（软删会被同步/备份裸查带出，永久残留）
+  // 子组行无独立墓碑/回收站，直接硬删，并在同一事务触碰父行。
   Future<int> deleteEpisode(String id) => _wrap('deleteEpisode', () async {
     final db = await _dbHelper.database;
-    return await db.delete('movie_episodes', where: 'id = ?', whereArgs: [id]);
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'movie_episodes',
+        columns: ['movie_id'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final result = await txn.delete('movie_episodes', where: 'id = ?', whereArgs: [id]);
+      if (result > 0 && rows.isNotEmpty) {
+        await txn.update(
+          'movies',
+          {'updated_at': DateTime.now().toUtc().toIso8601String()},
+          where: 'id = ?',
+          whereArgs: [rows.first['movie_id']],
+        );
+      }
+      return result;
+    });
   });
+
 }

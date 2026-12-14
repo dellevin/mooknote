@@ -248,7 +248,8 @@ class _BookFormPageState extends State<BookFormPage> {
                           existingTagsFuture: compute(_collectUnique, data),
                           initialSelected: _authors,
                           hint: '如：余华、莫言'.tr,
-                          asBottomSheet: true);
+                          asBottomSheet: true,
+                          keepPositionOnKeyboard: true);
                       if (!mounted) return;
                       if (r != null) setState(() => _authors = r);
                     },
@@ -272,7 +273,8 @@ class _BookFormPageState extends State<BookFormPage> {
                           existingTagsFuture: compute(_collectUnique, data),
                           initialSelected: _translators,
                           hint: '如：李继宏、许钧'.tr,
-                          asBottomSheet: true);
+                          asBottomSheet: true,
+                          keepPositionOnKeyboard: true);
                       if (!mounted) return;
                       if (r != null) setState(() => _translators = r);
                     },
@@ -298,7 +300,8 @@ class _BookFormPageState extends State<BookFormPage> {
                               tags.map((t) => t['name'] as String).toList(),
                           initialSelected: _genres,
                           hint: '如：小说、历史、传记'.tr,
-                          asBottomSheet: true);
+                          asBottomSheet: true,
+                          keepPositionOnKeyboard: true);
                       if (!mounted) return;
                       if (r != null) setState(() => _genres = r);
                     },
@@ -315,7 +318,8 @@ class _BookFormPageState extends State<BookFormPage> {
                           context: context,
                           title: '出版社'.tr,
                           initialText: _publisherController.text,
-                          hintText: '请输入出版社'.tr);
+                          hintText: '请输入出版社'.tr,
+                          compact: true);
                       if (!mounted) return;
                       if (r != null) {
                         setState(() => _publisherController.text = r);
@@ -406,7 +410,8 @@ class _BookFormPageState extends State<BookFormPage> {
                             context: context,
                             title: 'ISBN',
                             initialText: _isbnController.text,
-                            hintText: '请输入ISBN编号'.tr);
+                            hintText: '请输入ISBN编号'.tr,
+                            compact: true);
                         if (!mounted) return;
                         if (r != null) setState(() => _isbnController.text = r);
                       },
@@ -1054,6 +1059,7 @@ class _BookFormPageState extends State<BookFormPage> {
       title: '书名'.tr,
       initialText: initialText ?? _titleController.text,
       hintText: '请输入书名'.tr,
+      compact: true,
     );
     if (!mounted) return;
     if (result == null) return;
@@ -1070,6 +1076,7 @@ class _BookFormPageState extends State<BookFormPage> {
     final result = await AlternateTitlesDialog.showSheet(
       context: context,
       initial: _alternateTitles,
+      compact: true,
     );
     if (!mounted) return;
     if (result != null) setState(() => _alternateTitles = result);

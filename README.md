@@ -63,7 +63,7 @@ server/                # Python Flask 服务端（同步 / 管理 API，可选�
 git clone https://github.com/dellevin/mooknote.git
 cd mooknote
 flutter pub get
-flutter run
+flutter run --dart-define-from-file=config/development.json
 ```
 
 如果 `pub get` 失败，可设置国内镜像：
@@ -77,10 +77,12 @@ flutter pub get
 ## 构建
 
 ```bash
-flutter build apk --release                    # 通用 Release APK
-flutter build apk --release --split-per-abi    # 多版本构建
-flutter build appbundle --release              # Google Play App Bundle
+flutter build apk --release --dart-define-from-file=config/production.json
+flutter build apk --release --split-per-abi --dart-define-from-file=config/production.json
+flutter build appbundle --release --dart-define-from-file=config/production.json
 ```
+
+服务地址分别维护在 `config/development.json` 和 `config/production.json`。云接口地址由 `MOOKNOTE_VIP_BASE_URL + /api` 派生，不需要重复配置。应用版本仍以 `pubspec.yaml` 的 `version` 为唯一来源。
 
 环境要求：Flutter / Dart SDK 3.5+，Android minSdk 21+。
 

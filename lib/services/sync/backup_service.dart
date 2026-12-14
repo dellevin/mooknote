@@ -1445,6 +1445,7 @@ class BackupService {
         await prefs.setStringList(key, value.cast<String>());
       }
     }
+    await UserPrefs().reloadAndNotify();
   }
 
   Map<String, int> _buildStats(Map<String, dynamic> data, int imageCount) {

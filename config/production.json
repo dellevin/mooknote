@@ -1,0 +1,6 @@
+{
+  "MOOKNOTE_ENV": "production",
+  "MOOKNOTE_BASE_URL": "https://api.mooknote.iletter.top",
+  "MOOKNOTE_SHARE_BASE_URL": "https://api.mooknote.iletter.top",
+  "MOOKNOTE_VIP_BASE_URL": "http://vipapi.mooknote.iletter.top"
+}

@@ -17,6 +17,7 @@ import '../custom_module/custom_module_tab_page.dart';
 import '../../widgets/custom_module_icon.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/pressable_scale.dart';
+import '../../widgets/lazy_indexed_stack.dart';
 import '../../models/data_models.dart';
 import '../online_search/search_hub_page.dart';
 import 'share_qr_scanner_page.dart';
@@ -228,6 +229,7 @@ class _MainContentPageState extends State<MainContentPage> {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<UserPrefs>();
     return Consumer<AppProvider>(
       builder: (context, provider, child) {
         final isDropdown = provider.homeModuleSwitchMode == 1;
@@ -1305,41 +1307,31 @@ class _MainContentPageState extends State<MainContentPage> {
         final safeIndex = _mapToEnabledTabIndex(provider.mainTabIndex)
             .clamp(0, tabs.length - 1);
 
-        final pages = <Widget>[
-          if (_showMovieTab) const MovieTabPage(),
-          if (_showBookTab) const BookTabPage(),
-          if (_showGameTab) const GameTabPage(),
-          if (_showNoteTab) const NoteTabPage(),
-          for (final m in _customModules)
-            CustomModuleTabPage(key: ValueKey('custom-tab-${m.id}'), module: m),
+        final customByIndex = <int, CustomModule>{
+          for (var i = 0; i < _customModules.length; i++)
+            AppProvider.customModuleTabBase + i: _customModules[i],
+        };
+        final entries = <LazyStackEntry>[
+          for (final tab in tabs)
+            LazyStackEntry(
+              id: tab.originalIndex >= AppProvider.customModuleTabBase
+                  ? 'custom-${customByIndex[tab.originalIndex]!.id}'
+                  : 'main-${tab.originalIndex}',
+              child: RepaintBoundary(
+                child: switch (tab.originalIndex) {
+                  0 => const MovieTabPage(),
+                  1 => const BookTabPage(),
+                  2 => const NoteTabPage(),
+                  3 => const GameTabPage(),
+                  _ => CustomModuleTabPage(
+                      module: customByIndex[tab.originalIndex]!,
+                    ),
+                },
+              ),
+            ),
         ];
 
-        // 所有页面常驻：状态（滚动位置、内部分页）永久保留。
-        // 不透明度由 provider.mainTabIndex 声明式驱动——切换只是改索引，
-        // 无控制器、无时序窗口，结构上不可能回跳或叠影。
-        // 纯淡出淡入：进入页淡入(260ms)、离开页淡出稍慢(340ms)，过渡中背景几乎不透出。
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            for (var i = 0; i < pages.length; i++)
-              IgnorePointer(
-                ignoring: i != safeIndex,
-                child: AnimatedOpacity(
-                  opacity: i == safeIndex ? 1.0 : 0.0,
-                  duration: Duration(milliseconds: i == safeIndex ? 260 : 340),
-                  curve: Curves.easeOut,
-                  // RepaintBoundary：交叉淡化期间各页光栅化独立，
-                  // 隐藏页滚动/重绘不会带着其他页一起重绘
-                  child: RepaintBoundary(
-                    child: KeyedSubtree(
-                      key: ValueKey('main-tab-${tabs[i].originalIndex}'),
-                      child: pages[i],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
+        return LazyIndexedStack(index: safeIndex, entries: entries);
       },
     );
   }

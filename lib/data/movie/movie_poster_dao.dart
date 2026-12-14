@@ -79,14 +79,14 @@ class MoviePosterDao {
       final rows = await txn.query(
         'movie_posters',
         columns: ['movie_id'],
-        where: 'id = ?',
+        where: 'id = ? AND is_deleted = 0',
         whereArgs: [id],
       );
       final now = DateTime.now().toUtc().toIso8601String();
       final count = await txn.update(
         'movie_posters',
         {'is_deleted': 1},
-        where: 'id = ?',
+        where: 'id = ? AND is_deleted = 0',
         whereArgs: [id],
       );
       // 海报表无 updated_at 且软删行不进同步管道，

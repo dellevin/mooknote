@@ -38,6 +38,11 @@ import '../utils/theme/app_theme.dart';
 import '../l10n/app_strings.dart';
 import '../services/font_download_manager.dart';
 
+class RecordNotFoundException implements Exception {
+  @override
+  String toString() => '记录不存在或已删除，请刷新后重试'.tr;
+}
+
 /// 应用全局状态管理
 class AppProvider extends ChangeNotifier {
   // 数据库访问对象
@@ -321,8 +326,7 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // 从用户偏好恢复默认启动标签
-  void initMainTabIndex() {
+  void _loadCachedPreferences() {
     final userPrefs = UserPrefs();
     _movieLayoutStyle = userPrefs.movieLayoutStyle;
     _bookLayoutStyle = userPrefs.bookLayoutStyle;
@@ -359,6 +363,17 @@ class AppProvider extends ChangeNotifier {
     _showBookRating = userPrefs.showBookRating;
     _showGameTitle = userPrefs.showGameTitle;
     _showGameRating = userPrefs.showGameRating;
+  }
+
+  Future<void> reloadPreferencesFromStorage() async {
+    _loadCachedPreferences();
+    await loadThemeMode();
+  }
+
+  // 从用户偏好恢复默认启动标签
+  void initMainTabIndex() {
+    _loadCachedPreferences();
+    final userPrefs = UserPrefs();
     final defaultIndex = userPrefs.defaultMainTabIndex;
     {
       // 海报模式每次进入应用都从模块主页开始。
@@ -881,6 +896,7 @@ class AppProvider extends ChangeNotifier {
   void setLanguageMode(int mode) {
     if (_languageMode != mode) {
       _languageMode = mode;
+      AppStrings.followSystem = mode == 0;
       AppStrings.isEnglish = mode == 2;
       UserPrefs().setLanguageMode(mode);
       notifyListeners();
@@ -943,7 +959,7 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> updateCustomModule(CustomModule module) async {
     final updated = module.copyWith(updatedAt: DateTime.now());
-    await _customModuleDao.updateModule(updated);
+    _requireAffectedRow(await _customModuleDao.updateModule(updated));
     final idx = _customModules.indexWhere((m) => m.id == module.id);
     if (idx != -1) _customModules[idx] = updated;
     notifyListeners();
@@ -1253,6 +1269,7 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> loadThemeMode() async {
     final prefs = UserPrefs();
+    final previousFontFamily = _fontFamily;
     switch (prefs.themeMode) {
       case 1:
         _themeMode = ThemeMode.light;
@@ -1269,12 +1286,13 @@ class AppProvider extends ChangeNotifier {
         prefs.colorSchemeIndex.clamp(-1, AppTheme.seedColors.length - 1);
     _fontFamily = prefs.fontFamily;
     _languageMode = prefs.languageMode;
+    AppStrings.followSystem = _languageMode == 0;
     AppStrings.isEnglish = _languageMode == 2;
     AppTheme.setFontFamily(_fontFamily);
     // 预加载已缓存的字体：必须先完成注册再 notifyListeners，
     // 否则 Selector 的重建发生在字体注册前（渲染成回退字体），
     // 注册完成后的二次通知又会因选中记录无变化被 Selector 吞掉
-    if (_fontFamily.isNotEmpty) {
+    if (_fontFamily.isNotEmpty && _fontFamily != previousFontFamily) {
       debugPrint('[字体] 启动恢复字体: $_fontFamily');
       final ok = await FontDownloadManager().preloadCachedFont(_fontFamily);
       debugPrint('[字体] 预加载${ok ? '成功' : '失败'}: $_fontFamily');
@@ -1567,6 +1585,21 @@ class AppProvider extends ChangeNotifier {
     return t.length > 20 ? '${t.substring(0, 20)}…' : t;
   }
 
+  void _requireAffectedRow(int count) {
+    if (count == 0) throw RecordNotFoundException();
+  }
+
+  Future<void> _cleanupAfterDelete(
+    String label,
+    Future<void> Function() cleanup,
+  ) async {
+    try {
+      await cleanup();
+    } catch (e) {
+      debugPrint('[数据] $label 已删除，文件等待缓存清理: $e');
+    }
+  }
+
   // 添加影视记录
   Future<void> addMovie(Movie movie) async {
     if (_cloudMovieMode) {
@@ -1593,7 +1626,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _movieDao.updateMovie(movie);
+    _requireAffectedRow(await _movieDao.updateMovie(movie));
     final idx = _movies.indexWhere((m) => m.id == movie.id);
     if (idx != -1) _movies[idx] = movie;
     debugPrint('[数据] 更新影视《${_logTitle(movie.title)}》');
@@ -1611,7 +1644,7 @@ class AppProvider extends ChangeNotifier {
       }
       return;
     }
-    await _movieDao.updateCoverOffset(movieId, offset);
+    _requireAffectedRow(await _movieDao.updateCoverOffset(movieId, offset));
     final idx = _movies.indexWhere((m) => m.id == movieId);
     if (idx != -1) {
       _movies[idx] = _movies[idx].copyWith(coverOffset: offset);
@@ -1630,7 +1663,7 @@ class AppProvider extends ChangeNotifier {
       }
       return;
     }
-    await _bookDao.updateCoverOffset(bookId, offset);
+    _requireAffectedRow(await _bookDao.updateCoverOffset(bookId, offset));
     final idx = _books.indexWhere((b) => b.id == bookId);
     if (idx != -1) {
       _books[idx] = _books[idx].copyWith(coverOffset: offset);
@@ -1682,7 +1715,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _bookDao.updateBook(book);
+    _requireAffectedRow(await _bookDao.updateBook(book));
     final idx = _books.indexWhere((b) => b.id == book.id);
     if (idx != -1) _books[idx] = book;
     debugPrint('[数据] 更新书籍《${_logTitle(book.title)}》');
@@ -1731,7 +1764,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _noteDao.updateNote(note);
+    _requireAffectedRow(await _noteDao.updateNote(note));
     final idx = _notes.indexWhere((n) => n.id == note.id);
     if (idx != -1) _notes[idx] = note;
     debugPrint('[数据] 更新笔记《${_logTitle(note.title)}》');
@@ -1771,6 +1804,97 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 游戏表单保存入口。本地模式下主记录与通关记录共用一个事务。
+  Future<void> saveGameWithCompletions({
+    required Game game,
+    required bool isNew,
+    required List<GameCompletion> completions,
+    required Set<String> removedCompletionIds,
+    required DateTime now,
+  }) async {
+    final normalized = <({GameCompletion value, bool isNew})>[];
+    for (final completion in completions) {
+      final isNewCompletion = completion.id.isEmpty;
+      normalized.add((
+        value: completion.copyWith(
+          id: isNewCompletion ? const Uuid().v4() : completion.id,
+          gameId: game.id,
+          createdAt: isNewCompletion ? now : completion.createdAt,
+          updatedAt: now,
+        ),
+        isNew: isNewCompletion,
+      ));
+    }
+
+    if (_cloudGameMode) {
+      if (isNew) {
+        await _cloudDomain.createMain('games', game.toJson());
+      } else {
+        await _cloudDomain.updateMain('games', game.id, game.toJson());
+      }
+      for (final item in normalized) {
+        if (item.isNew) {
+          await _cloudDomain.createChild(
+              'games', game.id, 'game_completions', item.value.toJson());
+        } else {
+          await _cloudDomain.updateChild(
+              'game_completions', item.value.id, item.value.toJson());
+        }
+      }
+      for (final id in removedCompletionIds) {
+        await _cloudDomain.deleteChild('game_completions', id);
+      }
+      _invalidateCloudMainCounts('games');
+    } else {
+      final db = await DatabaseHelper.instance.database;
+      await db.transaction((txn) async {
+        if (isNew) {
+          await txn.insert('games', game.toJson());
+        } else {
+          _requireAffectedRow(await txn.update(
+            'games',
+            game.toJson(),
+            where: 'id = ? AND is_deleted = 0',
+            whereArgs: [game.id],
+          ));
+        }
+        for (final item in normalized) {
+          if (item.isNew) {
+            await txn.insert('game_completions', item.value.toJson());
+          } else {
+            _requireAffectedRow(await txn.update(
+              'game_completions',
+              item.value.toJson(),
+              where: 'id = ? AND is_deleted = 0',
+              whereArgs: [item.value.id],
+            ));
+          }
+        }
+        for (final id in removedCompletionIds) {
+          _requireAffectedRow(await txn.update(
+            'game_completions',
+            {
+              'is_deleted': 1,
+              'updated_at': now.toUtc().toIso8601String(),
+            },
+            where: 'id = ? AND is_deleted = 0',
+            whereArgs: [id],
+          ));
+        }
+      });
+    }
+
+    debugPrint(
+        '[${_cloudGameMode ? '云端' : '数据'}] ${isNew ? '新增' : '更新'}游戏《${_logTitle(game.title)}》');
+    if (isNew) {
+      await loadGames();
+    } else {
+      final index = _games.indexWhere((existing) => existing.id == game.id);
+      if (index != -1) _games[index] = game;
+      notifyListeners();
+    }
+  }
+
   Future<void> updateGame(Game game) async {
     if (_cloudGameMode) {
       await _cloudDomain.updateMain('games', game.id, game.toJson());
@@ -1781,7 +1905,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _gameDao.updateGame(game);
+    _requireAffectedRow(await _gameDao.updateGame(game));
     final idx = _games.indexWhere((g) => g.id == game.id);
     if (idx != -1) _games[idx] = game;
     debugPrint('[数据] 更新游戏《${_logTitle(game.title)}》');
@@ -1921,7 +2045,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _playlistDao.updatePlaylist(playlist);
+    _requireAffectedRow(await _playlistDao.updatePlaylist(playlist));
     final idx = _playlists.indexWhere((p) => p.id == playlist.id);
     if (idx != -1) _playlists[idx] = playlist;
     debugPrint('[数据] 更新片单《${_logTitle(playlist.name)}》');
@@ -2032,7 +2156,7 @@ class AppProvider extends ChangeNotifier {
       }
       return;
     }
-    await _gameDao.updateCoverOffset(gameId, offset);
+    _requireAffectedRow(await _gameDao.updateCoverOffset(gameId, offset));
     final idx = _games.indexWhere((g) => g.id == gameId);
     if (idx != -1) {
       _games[idx] = _games[idx].copyWith(coverOffset: offset);
@@ -2096,7 +2220,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _reviewDao.updateReview(review);
+    _requireAffectedRow(await _reviewDao.updateReview(review));
     debugPrint(
         '[数据] 更新影评《${_titleById(_movies, review.movieId, (m) => m.id, (m) => m.title)}》: ${_logSnippet(review.content)}');
     notifyListeners();
@@ -2206,10 +2330,12 @@ class AppProvider extends ChangeNotifier {
     }
     final poster = await _posterDao.getPosterById(id);
     if (poster != null) {
-      await ImagePathHelper.instance.deleteFile(poster.posterPath);
-      await _posterDao.deletePoster(id);
-      // 子组行删除不记墓碑，触碰父行 updated_at 让增量同步整组推送
-      await _touchParentUpdatedAt('movies', poster.movieId);
+      _requireAffectedRow(await _posterDao.deletePoster(id));
+      try {
+        await ImagePathHelper.instance.deleteFile(poster.posterPath);
+      } catch (e) {
+        debugPrint('[数据] 海报记录已删除，文件等待缓存清理: $e');
+      }
       debugPrint(
           '[数据] 删除海报《${_titleById(_movies, poster.movieId, (m) => m.id, (m) => m.title)}》');
     }
@@ -2272,7 +2398,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _gameReviewDao.updateReview(review);
+    _requireAffectedRow(await _gameReviewDao.updateReview(review));
     debugPrint(
         '[数据] 更新游戏评价《${_titleById(_games, review.gameId, (g) => g.id, (g) => g.title)}》: ${_logSnippet(review.content)}');
     notifyListeners();
@@ -2339,10 +2465,12 @@ class AppProvider extends ChangeNotifier {
     }
     final screenshot = await _gameScreenshotDao.getScreenshotById(id);
     if (screenshot != null) {
-      await ImagePathHelper.instance.deleteFile(screenshot.screenshotPath);
-      await _gameScreenshotDao.deleteScreenshot(id);
-      // 子组行删除不记墓碑，触碰父行 updated_at 让增量同步整组推送
-      await _touchParentUpdatedAt('games', screenshot.gameId);
+      _requireAffectedRow(await _gameScreenshotDao.deleteScreenshot(id));
+      try {
+        await ImagePathHelper.instance.deleteFile(screenshot.screenshotPath);
+      } catch (e) {
+        debugPrint('[数据] 截图记录已删除，文件等待缓存清理: $e');
+      }
       debugPrint(
           '[数据] 删除游戏截图《${_titleById(_games, screenshot.gameId, (g) => g.id, (g) => g.title)}》');
     }
@@ -2409,8 +2537,8 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _gameCompletionDao.insertCompletion(completion);
-    await _touchParentUpdatedAt('games', completion.gameId);
+    _requireAffectedRow(
+        await _gameCompletionDao.insertCompletion(completion));
     debugPrint(
         '[数据] 新增游戏通关记录《${_titleById(_games, completion.gameId, (g) => g.id, (g) => g.title)}》');
     notifyListeners();
@@ -2424,8 +2552,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _gameCompletionDao.updateCompletion(completion);
-    await _touchParentUpdatedAt('games', completion.gameId);
+    _requireAffectedRow(await _gameCompletionDao.updateCompletion(completion));
     notifyListeners();
   }
 
@@ -2438,10 +2565,8 @@ class AppProvider extends ChangeNotifier {
       return;
     }
     final completion = await _gameCompletionDao.getCompletionById(id);
-    await _gameCompletionDao.deleteCompletion(id);
+    _requireAffectedRow(await _gameCompletionDao.deleteCompletion(id));
     if (completion != null) {
-      // 子组行删除不记墓碑，触碰父行 updated_at 让增量同步整组推送
-      await _touchParentUpdatedAt('games', completion.gameId);
       debugPrint(
           '[数据] 删除游戏通关记录《${_titleById(_games, completion.gameId, (g) => g.id, (g) => g.title)}》');
     }
@@ -2467,8 +2592,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _movieEpisodeDao.insertEpisode(e);
-    await _touchParentUpdatedAt('movies', e.movieId);
+    _requireAffectedRow(await _movieEpisodeDao.insertEpisode(e));
     notifyListeners();
   }
 
@@ -2484,11 +2608,16 @@ class AppProvider extends ChangeNotifier {
     }
     final db = await DatabaseHelper.instance.database;
     await db.transaction((txn) async {
+      _requireAffectedRow(await txn.update(
+        'movies',
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [list.first.movieId],
+      ));
       for (final e in list) {
         await txn.insert('movie_episodes', e.toJson());
       }
     });
-    await _touchParentUpdatedAt('movies', list.first.movieId);
     notifyListeners();
   }
 
@@ -2498,8 +2627,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _movieEpisodeDao.updateEpisode(e);
-    await _touchParentUpdatedAt('movies', e.movieId);
+    _requireAffectedRow(await _movieEpisodeDao.updateEpisode(e));
     notifyListeners();
   }
 
@@ -2511,10 +2639,13 @@ class AppProvider extends ChangeNotifier {
       return;
     }
     final e = await _movieEpisodeDao.getEpisodeById(id);
-    await _movieEpisodeDao.deleteEpisode(id);
+    _requireAffectedRow(await _movieEpisodeDao.deleteEpisode(id));
     if (e != null) {
-      await ImagePathHelper.instance.deleteMovieEpisodeImages(e.movieId, e.id);
-      await _touchParentUpdatedAt('movies', e.movieId);
+      await _cleanupAfterDelete(
+        '影视分集',
+        () =>
+            ImagePathHelper.instance.deleteMovieEpisodeImages(e.movieId, e.id),
+      );
     }
     notifyListeners();
   }
@@ -2543,8 +2674,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _bookChapterDao.insertChapter(c);
-    await _touchParentUpdatedAt('books', c.bookId);
+    _requireAffectedRow(await _bookChapterDao.insertChapter(c));
     notifyListeners();
   }
 
@@ -2561,11 +2691,16 @@ class AppProvider extends ChangeNotifier {
     }
     final db = await DatabaseHelper.instance.database;
     await db.transaction((txn) async {
+      _requireAffectedRow(await txn.update(
+        'books',
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [list.first.bookId],
+      ));
       for (final c in list) {
         await txn.insert('book_chapters', c.toJson());
       }
     });
-    await _touchParentUpdatedAt('books', list.first.bookId);
     notifyListeners();
   }
 
@@ -2575,8 +2710,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _bookChapterDao.updateChapter(c);
-    await _touchParentUpdatedAt('books', c.bookId);
+    _requireAffectedRow(await _bookChapterDao.updateChapter(c));
     notifyListeners();
   }
 
@@ -2587,10 +2721,12 @@ class AppProvider extends ChangeNotifier {
       return;
     }
     final c = await _bookChapterDao.getChapterById(id);
-    await _bookChapterDao.deleteChapter(id);
+    _requireAffectedRow(await _bookChapterDao.deleteChapter(id));
     if (c != null) {
-      await ImagePathHelper.instance.deleteBookChapterImages(c.bookId, c.id);
-      await _touchParentUpdatedAt('books', c.bookId);
+      await _cleanupAfterDelete(
+        '书籍章节',
+        () => ImagePathHelper.instance.deleteBookChapterImages(c.bookId, c.id),
+      );
     }
     notifyListeners();
   }
@@ -2619,8 +2755,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _gameLevelDao.insertLevel(l);
-    await _touchParentUpdatedAt('games', l.gameId);
+    _requireAffectedRow(await _gameLevelDao.insertLevel(l));
     notifyListeners();
   }
 
@@ -2637,11 +2772,16 @@ class AppProvider extends ChangeNotifier {
     }
     final db = await DatabaseHelper.instance.database;
     await db.transaction((txn) async {
+      _requireAffectedRow(await txn.update(
+        'games',
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [list.first.gameId],
+      ));
       for (final l in list) {
         await txn.insert('game_levels', l.toJson());
       }
     });
-    await _touchParentUpdatedAt('games', list.first.gameId);
     notifyListeners();
   }
 
@@ -2651,8 +2791,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _gameLevelDao.updateLevel(l);
-    await _touchParentUpdatedAt('games', l.gameId);
+    _requireAffectedRow(await _gameLevelDao.updateLevel(l));
     notifyListeners();
   }
 
@@ -2663,10 +2802,12 @@ class AppProvider extends ChangeNotifier {
       return;
     }
     final l = await _gameLevelDao.getLevelById(id);
-    await _gameLevelDao.deleteLevel(id);
+    _requireAffectedRow(await _gameLevelDao.deleteLevel(id));
     if (l != null) {
-      await ImagePathHelper.instance.deleteGameLevelImages(l.gameId, l.id);
-      await _touchParentUpdatedAt('games', l.gameId);
+      await _cleanupAfterDelete(
+        '游戏关卡',
+        () => ImagePathHelper.instance.deleteGameLevelImages(l.gameId, l.id),
+      );
     }
     notifyListeners();
   }
@@ -2706,7 +2847,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _bookReviewDao.updateReview(review);
+    _requireAffectedRow(await _bookReviewDao.updateReview(review));
     debugPrint(
         '[数据] 更新书评《${_titleById(_books, review.bookId, (b) => b.id, (b) => b.title)}》: ${_logSnippet(review.content)}');
     notifyListeners();
@@ -2790,7 +2931,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _bookExcerptDao.updateExcerpt(excerpt);
+    _requireAffectedRow(await _bookExcerptDao.updateExcerpt(excerpt));
     debugPrint(
         '[数据] 更新摘抄《${_titleById(_books, excerpt.bookId, (b) => b.id, (b) => b.title)}》: ${_logSnippet(excerpt.content)}');
     notifyListeners();
@@ -3830,7 +3971,7 @@ class AppProvider extends ChangeNotifier {
       await loadPeople();
       return;
     }
-    await _personDao.updatePerson(person);
+    _requireAffectedRow(await _personDao.updatePerson(person));
     debugPrint('[数据] 更新人物《${_logTitle(person.name)}》');
     await loadPeople();
   }
@@ -3842,7 +3983,7 @@ class AppProvider extends ChangeNotifier {
           .updateEntity('people', personId, {'cover_offset': offset});
       return;
     }
-    await _personDao.updateCoverOffset(personId, offset);
+    _requireAffectedRow(await _personDao.updateCoverOffset(personId, offset));
   }
 
   /// 软删除人物
@@ -4270,7 +4411,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _movieCharacterDao.update(character);
+    _requireAffectedRow(await _movieCharacterDao.update(character));
     debugPrint(
         '[数据] 更新影视角色「${_logTitle(character.name)}」《${_titleById(_movies, character.movieId, (m) => m.id, (m) => m.title)}》');
     notifyListeners();
@@ -4363,7 +4504,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _bookCharacterDao.update(character);
+    _requireAffectedRow(await _bookCharacterDao.update(character));
     debugPrint(
         '[数据] 更新书籍角色「${_logTitle(character.name)}」《${_titleById(_books, character.bookId, (b) => b.id, (b) => b.title)}》');
     notifyListeners();
@@ -4456,7 +4597,7 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _gameCharacterDao.update(character);
+    _requireAffectedRow(await _gameCharacterDao.update(character));
     debugPrint(
         '[数据] 更新游戏角色「${_logTitle(character.name)}」《${_titleById(_games, character.gameId, (g) => g.id, (g) => g.title)}》');
     notifyListeners();
