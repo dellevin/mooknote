@@ -21,6 +21,7 @@ import '../pages/explore/gallery_page.dart';
 import '../pages/playlist/playlist_list_page.dart';
 import '../pages/explore/media_calendar_page.dart';
 import '../pages/people/person_list_page.dart';
+import '../pages/character/character_browse_page.dart';
 import '../pages/publisher/publisher_list_page.dart';
 import '../pages/reviews/review_browse_page.dart';
 import '../pages/settings/tag_management_page.dart';
@@ -719,6 +720,7 @@ class _CustomDrawerState extends State<CustomDrawer> {
     if (userPrefs.showSidebarMovieReview) exploreItems.add((_assetSvgIcon('assets/svg/ying_ping.svg', 20, colors.onSurface), '影评', const ReviewBrowsePage(kind: ReviewBrowseKind.movieReview)));
     if (userPrefs.showSidebarBookReview) exploreItems.add((_assetSvgIcon('assets/svg/shu_ping.svg', 20, colors.onSurface), '书评', const ReviewBrowsePage(kind: ReviewBrowseKind.bookReview)));
     if (userPrefs.showSidebarExcerpt) exploreItems.add((_assetSvgIcon('assets/svg/shu_zhai.svg', 20, colors.onSurface), '书摘', const ReviewBrowsePage(kind: ReviewBrowseKind.bookExcerpt)));
+    if (userPrefs.showSidebarCharacter) exploreItems.add((_assetSvgIcon('assets/svg/juese.svg', 20, colors.onSurface), '角色', const CharacterBrowsePage()));
     if (userPrefs.showSidebarPlaylist) exploreItems.add((_assetSvgIcon('assets/svg/shu_ying_pian_dan.svg', 20, colors.onSurface), '书影片单', const PlaylistListPage()));
     if (userPrefs.showSidebarCalendar) exploreItems.add((_assetSvgIcon('assets/svg/ri_li.svg', 20, colors.onSurface), '书影日历', const MediaCalendarPage()));
 

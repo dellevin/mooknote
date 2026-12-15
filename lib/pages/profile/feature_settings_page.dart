@@ -36,6 +36,7 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
   bool _showPlaylist = true;
   bool _showCalendar = true;
   bool _showPerson = true;
+  bool _showCharacter = true;
   bool _showPublisher = true;
   bool _showMovieReview = true;
   bool _showBookReview = true;
@@ -77,6 +78,7 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
       _showPlaylist = _userPrefs.showSidebarPlaylist;
       _showCalendar = _userPrefs.showSidebarCalendar;
       _showPerson = _userPrefs.showSidebarPerson;
+      _showCharacter = _userPrefs.showSidebarCharacter;
       _showPublisher = _userPrefs.showSidebarPublisher;
       _showMovieReview = _userPrefs.showSidebarMovieReview;
       _showBookReview = _userPrefs.showSidebarBookReview;
@@ -319,6 +321,15 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
               (v) async {
             await _userPrefs.setShowSidebarPerson(v);
             setState(() => _showPerson = v);
+          }),
+          _buildDivider(colors),
+          _buildSwitchItem(
+              Icons.theater_comedy_outlined,
+              '角色'.tr,
+              '浏览影视、书籍和游戏中的全部角色'.tr,
+              _showCharacter, (v) async {
+            await _userPrefs.setShowSidebarCharacter(v);
+            setState(() => _showCharacter = v);
           }),
           _buildDivider(colors),
           _buildSwitchItem(

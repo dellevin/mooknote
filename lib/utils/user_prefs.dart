@@ -504,6 +504,11 @@ class UserPrefs extends ChangeNotifier {
   Future<bool> setShowSidebarPerson(bool value) =>
       _setBool('showSidebarPerson', value);
 
+  bool get showSidebarCharacter =>
+      prefs.getBool('showSidebarCharacter') ?? true;
+  Future<bool> setShowSidebarCharacter(bool value) =>
+      _setBool('showSidebarCharacter', value);
+
   bool get showSidebarPublisher =>
       prefs.getBool('showSidebarPublisher') ?? true;
   Future<bool> setShowSidebarPublisher(bool value) =>
@@ -592,6 +597,12 @@ class UserPrefs extends ChangeNotifier {
       prefs.getInt('reviewBrowseLayoutStyle') ?? 0;
   Future<bool> setReviewBrowseLayoutStyle(int value) =>
       _setInt('reviewBrowseLayoutStyle', value);
+
+  /// 角色中心布局：0 瀑布流，1 列表
+  int get characterBrowseLayoutStyle =>
+      prefs.getInt('characterBrowseLayoutStyle') ?? 0;
+  Future<bool> setCharacterBrowseLayoutStyle(int value) =>
+      _setInt('characterBrowseLayoutStyle', value);
 
   /// 想看清单页布局：0 卡片网格，1 列表
   int get watchlistLayoutStyle => prefs.getInt('watchlistLayoutStyle') ?? 0;

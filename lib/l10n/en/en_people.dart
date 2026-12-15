@@ -99,7 +99,13 @@ const Map<String, String> enPeople = {
   '下载失败: {e}': 'Download failed: {e}',
 
   // 角色列表
+  '浏览影视、书籍和游戏中的全部角色':
+      'Browse every character from movies, books, and games',
   '暂无角色': 'No characters yet',
+  '在影视、书籍或游戏详情中添加角色':
+      'Add characters from a movie, book, or game detail page',
+  '同名角色的其他作品': 'Other works featuring a character with this name',
+  '在《{title}》中的简介': 'Bio in {title}',
   '点击右下角 + 添加角色': 'Tap + in the bottom right to add a character',
   '确定要删除"{name}"吗？': 'Delete "{name}"?',
 

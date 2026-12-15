@@ -28,6 +28,17 @@ class MovieCharacterDao {
     return maps.map((m) => MovieCharacter.fromJson(m)).toList();
   });
 
+  /// 获取全部未删除的影视角色
+  Future<List<MovieCharacter>> getAll() => _wrap('getAll', () async {
+    final db = await _dbHelper.database;
+    final maps = await db.query(
+      'movie_characters',
+      where: 'is_deleted = 0',
+      orderBy: 'updated_at DESC',
+    );
+    return maps.map((m) => MovieCharacter.fromJson(m)).toList();
+  });
+
   /// 根据ID获取角色
   Future<MovieCharacter?> getById(String id) => _wrap('getById', () async {
     final db = await _dbHelper.database;

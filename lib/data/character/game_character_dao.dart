@@ -28,6 +28,17 @@ class GameCharacterDao {
     return maps.map((m) => GameCharacter.fromJson(m)).toList();
   });
 
+  /// 获取全部未删除的游戏角色
+  Future<List<GameCharacter>> getAll() => _wrap('getAll', () async {
+    final db = await _dbHelper.database;
+    final maps = await db.query(
+      'game_characters',
+      where: 'is_deleted = 0',
+      orderBy: 'updated_at DESC',
+    );
+    return maps.map((m) => GameCharacter.fromJson(m)).toList();
+  });
+
   /// 根据ID获取角色
   Future<GameCharacter?> getById(String id) => _wrap('getById', () async {
     final db = await _dbHelper.database;

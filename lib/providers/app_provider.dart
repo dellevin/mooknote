@@ -4408,6 +4408,14 @@ class AppProvider extends ChangeNotifier {
     return await _movieCharacterDao.getByMovieId(movieId);
   }
 
+  Future<List<MovieCharacter>> getAllMovieCharacters() async {
+    if (_cloudMovieMode) {
+      return _cloudMovie.allChildren(
+          'movie_characters', MovieCharacter.fromJson);
+    }
+    return _movieCharacterDao.getAll();
+  }
+
   Future<int> getMovieCharacterCount(String movieId) async {
     if (_cloudMovieMode) {
       return _cloudMovie.countChildren(movieId, 'movie_characters');
@@ -4501,6 +4509,14 @@ class AppProvider extends ChangeNotifier {
     return await _bookCharacterDao.getByBookId(bookId);
   }
 
+  Future<List<BookCharacter>> getAllBookCharacters() async {
+    if (_cloudBookMode) {
+      return _cloudDomain.allChildren(
+          'book_characters', BookCharacter.fromJson);
+    }
+    return _bookCharacterDao.getAll();
+  }
+
   Future<int> getBookCharacterCount(String bookId) async {
     if (_cloudBookMode) {
       return _cloudDomain.countChildren('books', bookId, 'book_characters');
@@ -4592,6 +4608,14 @@ class AppProvider extends ChangeNotifier {
           'games', gameId, 'game_characters', GameCharacter.fromJson);
     }
     return await _gameCharacterDao.getByGameId(gameId);
+  }
+
+  Future<List<GameCharacter>> getAllGameCharacters() async {
+    if (_cloudGameMode) {
+      return _cloudDomain.allChildren(
+          'game_characters', GameCharacter.fromJson);
+    }
+    return _gameCharacterDao.getAll();
   }
 
   Future<int> getGameCharacterCount(String gameId) async {
