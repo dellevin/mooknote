@@ -52,11 +52,9 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
   int _moviePageCount = 1;
   bool _movieLoading = false;
   bool _movieLoadingMore = false;
-  int _movieTotal = 0;
 
   List<Map<String, dynamic>> _bookList = [];
   bool _bookLoading = false;
-  int _bookTotal = 0;
 
   // 请求代次：新搜索/翻页使旧响应作废，防止旧关键词结果污染新列表
   int _movieCallSeq = 0;
@@ -97,9 +95,7 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
       _movieList = [];
       _moviePage = 1;
       _moviePageCount = 1;
-      _movieTotal = 0;
       _bookList = [];
-      _bookTotal = 0;
       _movieLoadingMore = false;
     });
     _userPrefs.addSearchHistory(q).then((_) {
@@ -152,7 +148,6 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
             } else {
               _movieList.addAll(list);
             }
-            _movieTotal = (data['data']['total'] as num?)?.toInt() ?? 0;
             _moviePage = (data['data']['page'] as num?)?.toInt() ?? page;
             _moviePageCount =
                 (data['data']['pagecount'] as num?)?.toInt() ?? page;
@@ -217,8 +212,6 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
               [];
           setState(() {
             _bookList = list;
-            _bookTotal =
-                (data['data']['count'] as num?)?.toInt() ?? list.length;
           });
         } else if (data['code'] == 401 ||
             data['code'] == 403 ||

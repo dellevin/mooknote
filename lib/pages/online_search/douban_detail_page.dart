@@ -9,6 +9,7 @@ import '../../models/data_models.dart';
 import '../../providers/app_provider.dart';
 import '../../services/douban_service.dart';
 import '../../utils/image_path_helper.dart';
+import '../../utils/status_labels.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/app_overlay.dart';
@@ -178,7 +179,76 @@ class _DoubanDetailPageState extends State<DoubanDetailPage> {
     );
   }
 
-  Future<void> _add() async {
+  void _showAddSheet() {
+    final colors = Theme.of(context).colorScheme;
+    final type = _isBook ? 'book' : 'movie';
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Center(
+                child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                        color: colors.onSurface.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(2)))),
+            Text('添加到'.tr,
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
+            const SizedBox(height: 14),
+            for (final status in StatusLabels.orderedKeys(type))
+              _statusSheetItem(ctx, colors, type, status),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _statusSheetItem(BuildContext ctx, ColorScheme colors, String type,
+      String status) {
+    return InkWell(
+      onTap: () {
+        Navigator.pop(ctx);
+        _add(status);
+      },
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        margin: const EdgeInsets.only(bottom: 4),
+        child: Row(children: [
+          Icon(_statusIcon(status),
+              size: 22, color: colors.onSurface.withValues(alpha: 0.6)),
+          const SizedBox(width: 12),
+          Text(StatusLabels.label(type, status),
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: colors.onSurface)),
+        ]),
+      ),
+    );
+  }
+
+  IconData _statusIcon(String status) => switch (status) {
+        'read' || 'watched' => Icons.check_circle_outline,
+        'reading' || 'watching' => Icons.play_circle_outline,
+        'want_to_read' || 'want_to_watch' => Icons.bookmark_outline,
+        _ => Icons.cancel_outlined,
+      };
+
+  String _statusLabel(String status) =>
+      StatusLabels.label(_isBook ? 'book' : 'movie', status);
+
+  Future<void> _add(String status) async {
     final d = _detail;
     if (d == null || _adding) return;
 
@@ -215,90 +285,97 @@ class _DoubanDetailPageState extends State<DoubanDetailPage> {
         return;
       }
 
+      final now = DateTime.now();
       if (_isBook) {
         final publishDate = _parseDate(d['pubdate']?.toString());
         final authors = _stringList(d['author']);
         final translators = _stringList(d['translator']);
         final publisher = _scalar(d['press']).trim();
         final isbn = d['isbn']?.toString() ?? '';
+        final book = overwrite
+            ? (existing! as Book).copyWith(
+                title: title,
+                coverPath: downloadedCover ?? (existing as Book).coverPath,
+                authors: authors,
+                translators: translators,
+                publisher: publisher,
+                genres: genres,
+                summary: summary,
+                rating: rating,
+                isbn: isbn,
+                publishDate: publishDate,
+                status: status,
+                updatedAt: now,
+              )
+            : Book(
+                id: id,
+                title: title,
+                coverPath: downloadedCover,
+                authors: authors,
+                translators: translators,
+                publisher: publisher,
+                genres: genres,
+                summary: summary,
+                rating: rating,
+                status: status,
+                isbn: isbn,
+                publishDate: publishDate,
+                createdAt: now,
+                updatedAt: now,
+              );
         if (overwrite) {
-          final oldBook = existing! as Book;
-          final updated = oldBook.copyWith(
-            title: title,
-            coverPath: downloadedCover ?? oldBook.coverPath,
-            authors: authors,
-            translators: translators,
-            publisher: publisher,
-            genres: genres,
-            summary: summary,
-            rating: rating,
-            isbn: isbn,
-            publishDate: publishDate,
-            updatedAt: DateTime.now(),
-          );
-          await provider.updateBook(updated);
-          await provider.loadBooks();
-          if (mounted) {
-            ToastUtil.show(context, '已更新「{name}」'.trf({'name': title}));
-          }
+          await provider.updateBook(book);
         } else {
-          final prefill = <String, dynamic>{
-            'title': title,
-            'rating': rating,
-            'genres': genres,
-            'summary': summary,
-            'coverPath': downloadedCover,
-            'authors': authors,
-            'translators': translators,
-            'publisher': publisher,
-            'isbn': isbn,
-            'releaseDate': publishDate,
-            'publishDate': publishDate,
-          };
-          operation.close();
-          Navigator.of(context)
-              .pushNamed('/book-form', arguments: {'prefill': prefill});
+          await provider.addBook(book);
         }
+        await provider.loadBooks();
       } else {
         final releaseDate = _parseDate(d['year']?.toString());
         final directors = _names(d['directors']);
         final actors = _names(d['actors']);
         final alternateTitles = _stringList(d['aka']);
+        final movie = overwrite
+            ? (existing! as Movie).copyWith(
+                title: title,
+                posterPath: downloadedCover ?? (existing as Movie).posterPath,
+                releaseDate: releaseDate,
+                directors: directors,
+                actors: actors,
+                genres: genres,
+                alternateTitles: alternateTitles,
+                summary: summary,
+                rating: rating,
+                status: status,
+                updatedAt: now,
+              )
+            : Movie(
+                id: id,
+                title: title,
+                posterPath: downloadedCover,
+                releaseDate: releaseDate,
+                directors: directors,
+                actors: actors,
+                genres: genres,
+                alternateTitles: alternateTitles,
+                summary: summary,
+                rating: rating,
+                status: status,
+                createdAt: now,
+                updatedAt: now,
+              );
         if (overwrite) {
-          final oldMovie = existing! as Movie;
-          final updated = oldMovie.copyWith(
-            title: title,
-            posterPath: downloadedCover ?? oldMovie.posterPath,
-            releaseDate: releaseDate,
-            directors: directors,
-            actors: actors,
-            genres: genres,
-            alternateTitles: alternateTitles,
-            summary: summary,
-            rating: rating,
-            updatedAt: DateTime.now(),
-          );
-          await provider.updateMovie(updated);
-          await provider.loadMovies();
-          if (mounted) {
-            ToastUtil.show(context, '已更新「{name}」'.trf({'name': title}));
-          }
+          await provider.updateMovie(movie);
         } else {
-          final prefill = <String, dynamic>{
-            'title': title,
-            'rating': rating,
-            'genres': genres,
-            'summary': summary,
-            'coverPath': downloadedCover,
-            'releaseDate': releaseDate,
-            'directors': directors,
-            'actors': actors,
-            'alternateTitles': alternateTitles,
-          };
-          operation.close();
-          Navigator.of(context)
-              .pushNamed('/movie-form', arguments: {'prefill': prefill});
+          await provider.addMovie(movie);
         }
+        await provider.loadMovies();
+      }
+      if (mounted) {
+        ToastUtil.show(
+            context,
+            overwrite
+                ? '已更新「{name}」'.trf({'name': title})
+                : '已添加到{status}'.trf({'status': _statusLabel(status)}));
       }
     } catch (_) {
       if (mounted) ToastUtil.show(context, '添加失败，请稍后重试'.tr);
@@ -313,28 +390,15 @@ class _DoubanDetailPageState extends State<DoubanDetailPage> {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: colors.surface,
+      floatingActionButton: (!_loading && _error == null && _detail != null)
+          ? FloatingActionButton(
+              onPressed: _adding ? null : _showAddSheet,
+              backgroundColor: colors.primary,
+              child: Icon(Icons.add, color: colors.onPrimary))
+          : null,
       appBar: AppBar(
         leading: const AppBackButton(),
         title: Text('豆瓣详情'.tr),
-        actions: [
-          if (!_loading && _error == null)
-            TextButton(
-              onPressed: _adding ? null : _add,
-              child: _adding
-                  ? SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 1.5, color: colors.primary),
-                    )
-                  : Text('添加'.tr,
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: colors.primary)),
-            ),
-          const SizedBox(width: 4),
-        ],
       ),
       body: _loading
           ? Center(
