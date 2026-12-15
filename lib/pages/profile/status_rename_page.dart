@@ -6,9 +6,10 @@ import '../../utils/status_labels.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/edit_sheets.dart';
 
 /// 主页模块状态自定义：影视 / 阅读 / 游戏各 4 个状态。
-/// 支持自定义显示文案（留空用默认名）与拖拽调整显示顺序；底层状态 key 不变。
+/// 支持自定义显示文案、主页显隐与拖拽排序；底层状态 key 不变。
 class StatusRenamePage extends StatefulWidget {
   const StatusRenamePage({super.key});
 
@@ -26,6 +27,7 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
   final UserPrefs _prefs = UserPrefs();
   final Map<String, Map<String, TextEditingController>> _controllers = {};
   final Map<String, List<String>> _order = {};
+  final Map<String, Map<String, bool>> _visibility = {};
   String _selectedType = 'movie';
 
   @override
@@ -39,6 +41,10 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
           key: TextEditingController(text: saved[key] ?? ''),
       };
       _order[type] = List<String>.from(keys);
+      final savedVisibility = _prefs.customStatusVisibility(type);
+      _visibility[type] = {
+        for (final key in keys) key: savedVisibility[key] != false,
+      };
     }
   }
 
@@ -61,6 +67,7 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
       });
       await _prefs.setCustomStatusLabels(type, map);
       await _prefs.setCustomStatusOrder(type, _order[type]!);
+      await _prefs.setCustomStatusVisibility(type, _visibility[type]!);
     }
     if (!mounted) return;
     context.read<AppProvider>().notifyStatusLabelsChanged();
@@ -75,8 +82,34 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
           controller.clear();
         }
         _order[type] = List<String>.from(StatusLabels.defaults[type]!.keys);
+        _visibility[type] = {
+          for (final key in StatusLabels.defaults[type]!.keys) key: true,
+        };
       }
     });
+  }
+
+  Future<void> _editLabel(String type, String key) async {
+    final controller = _controllers[type]![key]!;
+    final result = await TextEditSheet.show(
+      context: context,
+      title: StatusLabels.defaults[type]![key]!.tr,
+      initialText: controller.text,
+      hintText: '自定义名称（可选）'.tr,
+      compact: true,
+    );
+    if (!mounted || result == null) return;
+    setState(
+        () => controller.text = result.trim().characters.take(8).toString());
+  }
+
+  void _setVisibility(String type, String key, bool visible) {
+    final values = _visibility[type]!;
+    if (!visible && values.values.where((value) => value).length <= 1) {
+      ToastUtil.show(context, '至少保留一个显示状态'.tr);
+      return;
+    }
+    setState(() => values[key] = visible);
   }
 
   void _onReorder(String type, int oldIndex, int newIndex) {
@@ -228,8 +261,8 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  '${'留空则使用默认名称，自定义名称最多 8 个字'.tr}\n'
-                  '${'拖动右侧手柄可调整状态显示顺序'.tr}',
+                  '${'点击状态名称进行修改，最多 8 个字'.tr}\n'
+                  '${'开关控制主页显示，拖动手柄调整顺序'.tr}',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.55,
@@ -330,114 +363,115 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
 
   Widget _buildField(ColorScheme colors, String type, String key, int index) {
     final defaultLabel = StatusLabels.defaults[type]![key]!.tr;
-    return Container(
+    final customLabel = _controllers[type]![key]!.text.trim();
+    final visible = _visibility[type]![key] != false;
+    return AnimatedOpacity(
       key: ValueKey('$type-$key'),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.45),
-          width: 0.6,
+      duration: const Duration(milliseconds: 180),
+      opacity: visible ? 1 : 0.58,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 7),
+        padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.42),
+            width: 0.6,
+          ),
         ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              '${index + 1}',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: colors.onSurface.withValues(alpha: 0.52),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(9),
               ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  defaultLabel,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurface.withValues(alpha: 0.72),
-                  ),
-                ),
-                const SizedBox(height: 7),
-                TextField(
-                  key: ValueKey('$type-$key-input'),
-                  controller: _controllers[type]![key],
-                  maxLength: 8,
-                  textInputAction: index == _order[type]!.length - 1
-                      ? TextInputAction.done
-                      : TextInputAction.next,
-                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
-                  style: TextStyle(fontSize: 14, color: colors.onSurface),
-                  decoration: InputDecoration(
-                    counterText: '',
-                    isDense: true,
-                    filled: true,
-                    fillColor: colors.surface,
-                    hintText: '自定义名称（可选）'.tr,
-                    hintStyle: TextStyle(
-                      fontSize: 13,
-                      color: colors.onSurface.withValues(alpha: 0.28),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 11,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(
-                        color: colors.outlineVariant.withValues(alpha: 0.38),
-                        width: 0.6,
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(
-                        color: colors.onSurface.withValues(alpha: 0.72),
-                        width: 1,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          ReorderableDragStartListener(
-            index: index,
-            child: Tooltip(
-              message: '拖动排序'.tr,
-              child: SizedBox(
-                width: 38,
-                height: 54,
-                child: Icon(
-                  Icons.drag_indicator_rounded,
-                  size: 21,
-                  color: colors.onSurface.withValues(alpha: 0.34),
+              child: Text(
+                '${index + 1}',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: colors.onSurface.withValues(alpha: 0.5),
                 ),
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 10),
+            Expanded(
+              child: InkWell(
+                key: ValueKey('$type-$key-edit'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _editLabel(type, key),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              customLabel.isEmpty ? defaultLabel : customLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              customLabel.isEmpty
+                                  ? '点击修改名称'.tr
+                                  : '默认名称：{name}'.trf({'name': defaultLabel}),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: colors.onSurface.withValues(alpha: 0.4),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.edit_outlined,
+                        size: 16,
+                        color: colors.onSurface.withValues(alpha: 0.34),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch.adaptive(
+              key: ValueKey('$type-$key-visible'),
+              value: visible,
+              onChanged: (value) => _setVisibility(type, key, value),
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            ReorderableDragStartListener(
+              index: index,
+              child: Tooltip(
+                message: '拖动排序'.tr,
+                child: SizedBox(
+                  width: 34,
+                  height: 42,
+                  child: Icon(
+                    Icons.drag_indicator_rounded,
+                    size: 20,
+                    color: colors.onSurface.withValues(alpha: 0.3),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

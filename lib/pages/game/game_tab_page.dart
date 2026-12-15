@@ -63,7 +63,8 @@ class _GameTabPageState extends State<GameTabPage> {
     super.dispose();
   }
 
-  int _pageCountFor(AppProvider p) => p.gameWallMode ? 1 : 4;
+  int _pageCountFor(AppProvider p) =>
+      p.gameWallMode ? 1 : StatusLabels.visibleKeys('game').length;
 
   int _activeIndexFor(AppProvider p) => p.gameWallMode ? 0 : p.gameStatusIndex;
 
@@ -140,7 +141,7 @@ class _GameTabPageState extends State<GameTabPage> {
               // 模式切换时全部重建；状态模式额外带上状态 key，使自定义排序导致
               // index 对应的状态变化时子页重建并重新加载，避免标签与数据错位
               key: ValueKey(mode == 0
-                  ? '0-$index-${StatusLabels.orderedKeys('game')[index]}'
+                  ? '0-$index-${StatusLabels.visibleKeys('game')[index]}'
                   : '$mode-$index'),
               index: index,
               mode: mode,
@@ -245,7 +246,7 @@ class _GameTabViewState extends State<_GameTabView>
   bool? _wasTabActive;
 
   String? get _status =>
-      widget.mode == 0 ? StatusLabels.orderedKeys('game')[widget.index] : null;
+      widget.mode == 0 ? StatusLabels.visibleKeys('game')[widget.index] : null;
 
   @override
   bool get wantKeepAlive => true;
@@ -975,7 +976,7 @@ class _GameTabViewState extends State<_GameTabView>
     final statusText = widget.mode == 1
         ? ''
         : StatusLabels.label(
-            'game', StatusLabels.orderedKeys('game')[widget.index]);
+            'game', StatusLabels.visibleKeys('game')[widget.index]);
     return EmptyState(
       image: 'assets/png_notion/game_empty.png',
       message: widget.mode == 1

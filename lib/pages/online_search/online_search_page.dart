@@ -290,14 +290,14 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
   /// 影视/书籍分段切换栏：常驻显示，胶囊样式对齐豆瓣搜索页
   Widget _buildSegmentBar(ColorScheme colors) {
     final tabs = [
-      (0, '影视'.tr, _movieTotal),
-      (1, '书籍'.tr, _bookTotal),
+      (0, '影视'.tr),
+      (1, '书籍'.tr),
     ];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
-          for (final (index, label, count) in tabs)
+          for (final (index, label) in tabs)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: GestureDetector(
@@ -317,30 +317,14 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
                       width: 0.5,
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: _currentTab == index
-                                ? colors.primary
-                                : colors.onSurface.withValues(alpha: 0.5),
-                          )),
-                      if (count > 0) ...[
-                        const SizedBox(width: 4),
-                        Text('$count',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: _currentTab == index
-                                  ? colors.primary
-                                  : colors.onSurface.withValues(alpha: 0.4),
-                            )),
-                      ],
-                    ],
-                  ),
+                  child: Text(label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: _currentTab == index
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.5),
+                      )),
                 ),
               ),
             ),

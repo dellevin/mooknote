@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../data/detail_page/detail_page_design_dao.dart';
+import '../../data/detail_page/detail_page_design_refresh.dart';
 import '../../l10n/app_strings.dart';
 import '../../providers/app_provider.dart';
 import '../../utils/user_prefs.dart';
+import '../../utils/toast_util.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/app_overlay.dart';
 import 'detail_items_settings_page.dart';
@@ -22,7 +25,9 @@ class ModuleLayoutSettingsPage extends StatefulWidget {
 
 class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
   final UserPrefs _userPrefs = UserPrefs();
+  final DetailPageDesignDao _detailPageDesignDao = DetailPageDesignDao();
   int _detailPageStyle = 0;
+  bool _hasActiveCustomDesign = false;
   int _noteLayout = 0;
   int _noteContentAlign = 0;
   int _movieLayout = 0;
@@ -117,6 +122,21 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     _showBookRating = _userPrefs.showBookRating;
     _showGameTitle = _userPrefs.showGameTitle;
     _showGameRating = _userPrefs.showGameRating;
+    if (widget.type != 'note') _loadDetailPageStyle();
+  }
+
+  Future<void> _loadDetailPageStyle() async {
+    try {
+      final active = await _detailPageDesignDao.getActiveDesign(widget.type);
+      if (!mounted) return;
+      setState(() {
+        _hasActiveCustomDesign = active != null;
+        _detailPageStyle =
+            active == null ? _userPrefs.detailPageStyleForType(widget.type) : 4;
+      });
+    } catch (_) {
+      // 方案读取失败时保留旧版详情页样式，详情页本身也采用相同回退。
+    }
   }
 
   @override
@@ -239,6 +259,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
           ],
           onChanged: (v) => _setStatusBarStyle('movie', v),
           colors: colors,
+          previewBuilder: _statusBarStylePreview,
         ),
       _optionRow(
         label: '列表页布局样式'.tr,
@@ -251,6 +272,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         ],
         onChanged: (v) => _setLayout('movie', v),
         colors: colors,
+        previewBuilder: _listLayoutStylePreview,
       ),
       if (_movieLayout == 0 || _movieLayout == 3)
         _optionRow(
@@ -392,6 +414,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
           ],
           onChanged: (v) => _setStatusBarStyle('book', v),
           colors: colors,
+          previewBuilder: _statusBarStylePreview,
         ),
       _optionRow(
         label: '列表页布局样式'.tr,
@@ -404,6 +427,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         ],
         onChanged: (v) => _setLayout('book', v),
         colors: colors,
+        previewBuilder: _listLayoutStylePreview,
       ),
       if (_bookLayout == 0 || _bookLayout == 2)
         _optionRow(
@@ -537,6 +561,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
           ],
           onChanged: (v) => _setStatusBarStyle('game', v),
           colors: colors,
+          previewBuilder: _statusBarStylePreview,
         ),
       _optionRow(
         label: '列表页布局样式'.tr,
@@ -549,6 +574,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         ],
         onChanged: (v) => _setLayout('game', v),
         colors: colors,
+        previewBuilder: _listLayoutStylePreview,
       ),
       if (_gameLayout == 0 || _gameLayout == 3)
         _optionRow(
@@ -632,7 +658,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     ];
   }
 
-  /// 详情页分区：样式 4 选 1（按模块独立保存）+ 模块/更多入口入口行
+  /// 详情页分区：四种内置样式或当前自定义方案 + 模块/更多入口入口行
   /// （排序与显隐跳转到独立页面设置）
   List<Widget> _buildDetailSection(ColorScheme colors) {
     return [
@@ -644,11 +670,24 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
           (1, Icons.blur_on_outlined, '毛玻璃层叠'.tr),
           (2, Icons.layers_outlined, '浅色极简'.tr),
           (3, Icons.art_track_outlined, '豆瓣风格'.tr),
+          if (_hasActiveCustomDesign)
+            (4, Icons.dashboard_customize_outlined, '自定义方案'.tr),
         ],
         colors: colors,
         onChanged: (v) async {
-          await _userPrefs.setDetailPageStyleForType(widget.type, v);
-          setState(() => _detailPageStyle = v);
+          if (v == 4) return;
+          try {
+            await _detailPageDesignDao.clearActiveDesign(widget.type);
+            await _userPrefs.setDetailPageStyleForType(widget.type, v);
+            notifyDetailPageDesignsChanged();
+            if (!mounted) return;
+            setState(() {
+              _hasActiveCustomDesign = false;
+              _detailPageStyle = v;
+            });
+          } catch (_) {
+            if (mounted) ToastUtil.show(context, '保存失败，请重试'.tr);
+          }
         },
       ),
       _detailItemsEntry(colors, isExtra: false),
@@ -662,34 +701,54 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         ? _userPrefs.getDetailExtraItems(widget.type)
         : _userPrefs.getDetailModules(widget.type);
     final visible = items.where((m) => m.visible).length;
+    final enabled = _detailPageStyle != 4;
+    final foreground = colors.onSurface.withValues(alpha: enabled ? 1 : 0.38);
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: () async {
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-              builder: (_) =>
-                  DetailItemsSettingsPage(type: widget.type, isExtra: isExtra)),
-        );
-        if (mounted) setState(() {});
-      },
+      onTap: enabled
+          ? () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => DetailItemsSettingsPage(
+                        type: widget.type, isExtra: isExtra)),
+              );
+              if (mounted) setState(() {});
+            }
+          : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
         child: Row(children: [
           Expanded(
-            child: Text(isExtra ? '更多入口内容'.tr : '详情页模块'.tr,
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurface)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(isExtra ? '更多入口内容'.tr : '详情页模块'.tr,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: foreground)),
+                if (!enabled) ...[
+                  const SizedBox(height: 2),
+                  Text('请在自定义方案中设置'.tr,
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: colors.onSurface.withValues(alpha: 0.32))),
+                ],
+              ],
+            ),
           ),
-          Text('$visible/${items.length}',
-              style: TextStyle(
-                  fontSize: 13,
-                  color: colors.onSurface.withValues(alpha: 0.45))),
-          const SizedBox(width: 4),
-          Icon(Icons.chevron_right,
-              size: 18, color: colors.onSurface.withValues(alpha: 0.25)),
+          if (enabled) ...[
+            Text('$visible/${items.length}',
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.45))),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right,
+                size: 18, color: colors.onSurface.withValues(alpha: 0.25)),
+          ] else
+            Icon(Icons.lock_outline,
+                size: 16, color: colors.onSurface.withValues(alpha: 0.25)),
         ]),
       ),
     );
@@ -750,6 +809,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     required List<(int, IconData, String)> options,
     required ValueChanged<int> onChanged,
     required ColorScheme colors,
+    Widget Function(int, ColorScheme)? previewBuilder,
   }) {
     final current = options.firstWhere((o) => o.$1 == selected,
         orElse: () => options.first);
@@ -761,6 +821,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         options: options,
         onChanged: onChanged,
         colors: colors,
+        previewBuilder: previewBuilder,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
@@ -791,15 +852,18 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     required List<(int, IconData, String)> options,
     required ValueChanged<int> onChanged,
     required ColorScheme colors,
+    required Widget Function(int, ColorScheme)? previewBuilder,
   }) {
+    final hasPreviews = previewBuilder != null;
     appModalBottomSheet(
       context: context,
+      isScrollControlled: hasPreviews,
       backgroundColor: colors.surface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) => SafeArea(
         child: SizedBox(
-          height: 360,
+          height: hasPreviews ? 520 : 360,
           child: Column(children: [
             Container(
               width: 36,
@@ -833,7 +897,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
                     _optionLine(options[i], selected, colors, (v) {
                   onChanged(v);
                   Navigator.pop(ctx);
-                }),
+                }, previewBuilder: previewBuilder),
               ),
             ),
           ]),
@@ -843,13 +907,16 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
   }
 
   Widget _optionLine((int, IconData, String) option, int selected,
-      ColorScheme colors, ValueChanged<int> onChanged) {
+      ColorScheme colors, ValueChanged<int> onChanged,
+      {Widget Function(int, ColorScheme)? previewBuilder}) {
     final isSelected = selected == option.$1;
+    final hasPreview = previewBuilder != null;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () => onChanged(option.$1),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+        padding: EdgeInsets.symmetric(
+            horizontal: 4, vertical: hasPreview ? 8 : 9),
         child: Row(children: [
           Container(
             width: 32,
@@ -865,15 +932,280 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(option.$3,
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                    color: colors.onSurface)),
+            child: hasPreview
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(option.$3,
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: colors.onSurface)),
+                      const SizedBox(height: 7),
+                      previewBuilder(option.$1, colors),
+                    ],
+                  )
+                : Text(option.$3,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight:
+                            isSelected ? FontWeight.w600 : FontWeight.w400,
+                        color: colors.onSurface)),
           ),
-          if (isSelected) Icon(Icons.check, size: 18, color: colors.primary),
+          if (isSelected) ...[
+            const SizedBox(width: 10),
+            Icon(Icons.check, size: 18, color: colors.primary),
+          ],
         ]),
       ),
+    );
+  }
+
+  Widget _listLayoutStylePreview(int style, ColorScheme colors) {
+    final accent = colors.primary.withValues(alpha: 0.78);
+    final muted = colors.onSurface.withValues(alpha: 0.18);
+    final line = colors.onSurface.withValues(alpha: 0.28);
+    final isLargeCard = widget.type == 'book' ? style == 3 : style == 2;
+    final isYearGrid = widget.type == 'book' ? style == 2 : style == 3;
+
+    Widget bar(double width, {bool highlighted = false}) => Container(
+        width: width,
+        height: 3,
+        decoration: BoxDecoration(
+            color: highlighted ? accent : line,
+            borderRadius: BorderRadius.circular(2)));
+
+    Widget poster({bool highlighted = false}) => Expanded(
+          child: Column(children: [
+            Expanded(
+              child: Container(
+                  decoration: BoxDecoration(
+                      color: highlighted ? accent : muted,
+                      borderRadius: BorderRadius.circular(3))),
+            ),
+            const SizedBox(height: 3),
+            bar(double.infinity, highlighted: highlighted),
+          ]),
+        );
+
+    Widget content;
+    if (style == 0) {
+      content = Row(children: [
+        poster(highlighted: true),
+        const SizedBox(width: 5),
+        poster(),
+        const SizedBox(width: 5),
+        poster(),
+        const SizedBox(width: 5),
+        poster(),
+      ]);
+    } else if (style == 1) {
+      Widget listItem(bool highlighted) => Expanded(
+            child: Row(children: [
+              Container(
+                  width: 22,
+                  decoration: BoxDecoration(
+                      color: highlighted ? accent : muted,
+                      borderRadius: BorderRadius.circular(3))),
+              const SizedBox(width: 7),
+              Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    bar(72, highlighted: highlighted),
+                    const SizedBox(height: 5),
+                    bar(42),
+                  ]),
+            ]),
+          );
+      content = Column(children: [
+        listItem(true),
+        const SizedBox(height: 5),
+        listItem(false),
+      ]);
+    } else if (isLargeCard) {
+      content = Column(children: [
+        Expanded(
+          child: Container(
+              decoration: BoxDecoration(
+                  color: accent, borderRadius: BorderRadius.circular(4))),
+        ),
+        const SizedBox(height: 5),
+        Row(children: [bar(78, highlighted: true), const Spacer(), bar(28)]),
+      ]);
+    } else if (isYearGrid) {
+      Widget year(String text, bool highlighted) => Expanded(
+            child: Column(children: [
+              Text(text,
+                  style: TextStyle(
+                      fontSize: 8,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                      color: highlighted ? colors.primary : line)),
+              const SizedBox(height: 4),
+              Expanded(
+                child: Container(
+                    decoration: BoxDecoration(
+                        color: highlighted ? accent : muted,
+                        borderRadius: BorderRadius.circular(3))),
+              ),
+            ]),
+          );
+      content = Row(children: [
+        year('2026', true),
+        const SizedBox(width: 6),
+        year('2025', false),
+        const SizedBox(width: 6),
+        year('2024', false),
+      ]);
+    } else {
+      content = const SizedBox.shrink();
+    }
+
+    return Container(
+      height: 58,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8)),
+      child: content,
+    );
+  }
+
+  Widget _statusBarStylePreview(int style, ColorScheme colors) {
+    final muted = colors.onSurfaceVariant.withValues(alpha: 0.62);
+    final outline = colors.outlineVariant.withValues(alpha: 0.7);
+
+    if (style <= 2) {
+      Widget segment(String text, bool selected) {
+        final decoration = switch (style) {
+          0 when selected => BoxDecoration(
+              color: colors.primary,
+              borderRadius: BorderRadius.circular(12)),
+          1 when selected => BoxDecoration(
+              border: Border(
+                  bottom: BorderSide(color: colors.primary, width: 2))),
+          2 => BoxDecoration(
+              color: selected ? colors.primary : null,
+              border: selected ? null : Border.all(color: outline),
+              borderRadius: BorderRadius.circular(15)),
+          _ => null,
+        };
+        final textColor = selected
+            ? (style == 1 ? colors.primary : colors.onPrimary)
+            : muted;
+        return Expanded(
+          child: Container(
+            alignment: Alignment.center,
+            decoration: decoration,
+            child: Text(text,
+                style: TextStyle(
+                    fontSize: 10,
+                    height: 1,
+                    fontWeight:
+                        selected ? FontWeight.w600 : FontWeight.w500,
+                    color: textColor)),
+          ),
+        );
+      }
+
+      return Container(
+        height: 30,
+        padding: style == 0 ? const EdgeInsets.all(3) : EdgeInsets.zero,
+        decoration: style == 0
+            ? BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(15))
+            : null,
+        child: Row(children: [
+          segment('A', true),
+          if (style == 2) const SizedBox(width: 6),
+          segment('B', false),
+        ]),
+      );
+    }
+
+    if (style == 3) {
+      return SizedBox(
+        height: 38,
+        child: Row(children: [
+          Container(
+            width: 72,
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(15)),
+            child: Row(children: [
+              Expanded(
+                  child: Text('A',
+                      style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: colors.primary))),
+              Icon(Icons.keyboard_arrow_down, size: 14, color: muted),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                  color: colors.surface,
+                  border: Border.all(color: outline),
+                  borderRadius: BorderRadius.circular(6)),
+              child: Column(children: [
+                Expanded(
+                  child: Row(children: [
+                    Expanded(
+                        child: Text('A',
+                            style: TextStyle(
+                                fontSize: 9,
+                                height: 1,
+                                color: colors.primary))),
+                    Icon(Icons.check, size: 10, color: colors.primary),
+                  ]),
+                ),
+                Expanded(
+                    child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('B',
+                            style: TextStyle(
+                                fontSize: 9, height: 1, color: muted)))),
+              ]),
+            ),
+          ),
+        ]),
+      );
+    }
+
+    return Container(
+      height: 38,
+      decoration:
+          BoxDecoration(border: Border(top: BorderSide(color: outline))),
+      child: Row(children: [
+        Expanded(
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.movie_outlined, size: 13, color: colors.primary),
+            const SizedBox(width: 4),
+            Text('${'影视'.tr} · A',
+                style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
+          ]),
+        ),
+        Expanded(
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.menu_book_outlined, size: 13, color: muted),
+            const SizedBox(width: 4),
+            Text('${'阅读'.tr} · B',
+                style: TextStyle(fontSize: 9.5, color: muted)),
+          ]),
+        ),
+      ]),
     );
   }
 

@@ -388,6 +388,26 @@ class UserPrefs extends ChangeNotifier {
     return _setString('statusOrder_$type', jsonEncode(order));
   }
 
+  /// 读取主页中各状态是否显示；未配置的状态默认显示。
+  Map<String, bool> customStatusVisibility(String type) {
+    final raw = prefs.getString('statusVisibility_$type');
+    if (raw == null) return {};
+    try {
+      final values = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      return values.map((key, value) => MapEntry(key, value != false));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// 保存主页状态显示配置，key 为底层状态 key。
+  Future<bool> setCustomStatusVisibility(
+    String type,
+    Map<String, bool> visibility,
+  ) {
+    return _setString('statusVisibility_$type', jsonEncode(visibility));
+  }
+
   // ========== 封面位置 ==========
 
   /// 获取封面偏移量（-1.0 到 1.0，0 = 居中）

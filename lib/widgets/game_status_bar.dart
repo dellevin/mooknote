@@ -19,7 +19,7 @@ class GameStatusBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<AppProvider>(
       builder: (context, provider, _) {
-        final keys = StatusLabels.orderedKeys('game');
+        final keys = StatusLabels.visibleKeys('game');
         return StatusBarShell(
           tabs: [
             for (int i = 0; i < keys.length; i++)

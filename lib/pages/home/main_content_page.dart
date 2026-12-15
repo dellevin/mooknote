@@ -95,7 +95,7 @@ class _MainContentPageState extends State<MainContentPage> {
       return title;
     }
 
-    final keys = StatusLabels.orderedKeys(type);
+    final keys = StatusLabels.visibleKeys(type);
     final idx = _statusIndex(provider, type).clamp(0, keys.length - 1);
     final status = StatusLabels.label(type, keys[idx]);
     return Row(
@@ -147,7 +147,7 @@ class _MainContentPageState extends State<MainContentPage> {
   void _showStatusPicker(String type) {
     final colors = Theme.of(context).colorScheme;
     final provider = context.read<AppProvider>();
-    final keys = StatusLabels.orderedKeys(type);
+    final keys = StatusLabels.visibleKeys(type);
     final current = _statusIndex(provider, type);
     appModalBottomSheet(
       context: context,

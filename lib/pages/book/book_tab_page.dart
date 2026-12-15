@@ -66,7 +66,9 @@ class _BookTabPageState extends State<BookTabPage> {
 
   int _pageCountFor(AppProvider p) => p.bookshelfMode
       ? 1
-      : (p.bookDisplayMode == 1 ? BookCategoryBar.count : 4);
+      : (p.bookDisplayMode == 1
+          ? BookCategoryBar.count
+          : StatusLabels.visibleKeys('book').length);
 
   int _activeIndexFor(AppProvider p) => p.bookshelfMode
       ? 0
@@ -155,7 +157,7 @@ class _BookTabPageState extends State<BookTabPage> {
               // 模式切换时全部重建；状态模式额外带上状态 key，使自定义排序导致
               // index 对应的状态变化时子页重建并重新加载，避免标签与数据错位
               key: ValueKey(mode == 0
-                  ? '0-$index-${StatusLabels.orderedKeys('book')[index]}'
+                  ? '0-$index-${StatusLabels.visibleKeys('book')[index]}'
                   : '$mode-$index'),
               index: index,
               mode: mode,
@@ -265,7 +267,7 @@ class _BookTabViewState extends State<_BookTabView>
   bool? _wasTabActive;
 
   String? get _status =>
-      widget.mode == 0 ? StatusLabels.orderedKeys('book')[widget.index] : null;
+      widget.mode == 0 ? StatusLabels.visibleKeys('book')[widget.index] : null;
   String? get _category =>
       widget.mode == 1 ? BookCategoryBar.categoryValue(widget.index) : null;
 
@@ -944,7 +946,7 @@ class _BookTabViewState extends State<_BookTabView>
           '暂无 {x}'.trf({'x': BookCategoryBar.categoryLabel(widget.index).tr});
     } else {
       final statusText = StatusLabels.label(
-          'book', StatusLabels.orderedKeys('book')[widget.index]);
+          'book', StatusLabels.visibleKeys('book')[widget.index]);
       emptyText = '暂无{status}的书籍'.trf({'status': statusText});
     }
     return EmptyState(

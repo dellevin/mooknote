@@ -18,7 +18,7 @@ String _currentStatus(AppProvider provider, String type) {
     'game' => provider.gameStatusIndex,
     _ => 0,
   };
-  final statuses = StatusLabels.orderedKeys(type);
+  final statuses = StatusLabels.visibleKeys(type);
   return statuses[index.clamp(0, statuses.length - 1)];
 }
 

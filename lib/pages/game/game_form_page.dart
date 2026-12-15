@@ -1289,11 +1289,14 @@ class _GameFormPageState extends State<GameFormPage> {
   }
 
   Future<void> _selectPurchaseDate() async {
-    final picked = await showDatePickerSheet(
+    final firstDate = DateTime(1990);
+    final lastDate = DateTime.now().add(const Duration(days: 365 * 5));
+    final picked = await showDatePicker(
       context: context,
-      title: '购买时间'.tr,
-      initial: _purchaseDate,
-      firstDate: DateTime(1990),
+      helpText: '购买时间'.tr,
+      initialDate: _dateWithinRange(_purchaseDate, firstDate, lastDate),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
     if (!mounted) return;
     if (picked != null) {
@@ -1302,16 +1305,30 @@ class _GameFormPageState extends State<GameFormPage> {
   }
 
   Future<void> _selectReleaseDate() async {
-    final picked = await showDatePickerSheet(
+    final firstDate = DateTime(1970);
+    final lastDate = DateTime.now().add(const Duration(days: 365 * 5));
+    final picked = await showDatePicker(
       context: context,
-      title: '发售时间'.tr,
-      initial: _releaseDate,
-      firstDate: DateTime(1970),
+      helpText: '发售时间'.tr,
+      initialDate: _dateWithinRange(_releaseDate, firstDate, lastDate),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
     if (!mounted) return;
     if (picked != null) {
       setState(() => _releaseDate = picked);
     }
+  }
+
+  DateTime _dateWithinRange(
+    DateTime? date,
+    DateTime firstDate,
+    DateTime lastDate,
+  ) {
+    final value = date ?? DateTime.now();
+    if (value.isBefore(firstDate)) return firstDate;
+    if (value.isAfter(lastDate)) return lastDate;
+    return value;
   }
 
   Future<void> _openCompletionsEditor() async {

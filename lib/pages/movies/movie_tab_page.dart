@@ -66,7 +66,9 @@ class _MovieTabPageState extends State<MovieTabPage> {
 
   int _pageCountFor(AppProvider p) => p.movieWallMode
       ? 1
-      : (p.movieDisplayMode == 1 ? MovieCategoryBar.count : 4);
+      : (p.movieDisplayMode == 1
+          ? MovieCategoryBar.count
+          : StatusLabels.visibleKeys('movie').length);
 
   int _activeIndexFor(AppProvider p) => p.movieWallMode
       ? 0
@@ -155,7 +157,7 @@ class _MovieTabPageState extends State<MovieTabPage> {
               // 模式切换时全部重建；状态模式额外带上状态 key，使自定义排序导致
               // index 对应的状态变化时子页重建并重新加载，避免标签与数据错位
               key: ValueKey(mode == 0
-                  ? '0-$index-${StatusLabels.orderedKeys('movie')[index]}'
+                  ? '0-$index-${StatusLabels.visibleKeys('movie')[index]}'
                   : '$mode-$index'),
               index: index,
               mode: mode,
@@ -267,7 +269,7 @@ class _MovieTabViewState extends State<_MovieTabView>
   bool? _wasTabActive;
 
   String? get _status =>
-      widget.mode == 0 ? StatusLabels.orderedKeys('movie')[widget.index] : null;
+      widget.mode == 0 ? StatusLabels.visibleKeys('movie')[widget.index] : null;
   String? get _category =>
       widget.mode == 1 ? MovieCategoryBar.categoryValue(widget.index) : null;
 
@@ -983,7 +985,7 @@ class _MovieTabViewState extends State<_MovieTabView>
     } else {
       emptyText = '暂无 {x} 的影片'.trf({
         'x': StatusLabels.label(
-            'movie', StatusLabels.orderedKeys('movie')[widget.index])
+            'movie', StatusLabels.visibleKeys('movie')[widget.index])
       });
     }
     return EmptyState(

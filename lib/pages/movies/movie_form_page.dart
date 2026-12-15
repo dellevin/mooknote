@@ -1281,13 +1281,16 @@ class _MovieFormPageState extends State<MovieFormPage> {
     await _downloadCoverFromUrl(url.trim());
   }
 
-  /// 选择上映日期
+  /// 选择上映日期。标准日期对话框支持日历选择和切换到手动输入。
   Future<void> _selectReleaseDate() async {
-    final picked = await showDatePickerSheet(
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime.now().add(const Duration(days: 365 * 5));
+    final picked = await showDatePicker(
       context: context,
-      title: '上映日期'.tr,
-      initial: _releaseDate,
-      lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
+      helpText: '上映日期'.tr,
+      initialDate: _dateWithinRange(_releaseDate, firstDate, lastDate),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
 
     if (!mounted) return;
@@ -1296,19 +1299,33 @@ class _MovieFormPageState extends State<MovieFormPage> {
     }
   }
 
-  /// 选择观看日期
+  /// 选择观看日期。标准日期对话框支持日历选择和切换到手动输入。
   Future<void> _selectWatchDate() async {
-    final picked = await showDatePickerSheet(
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime.now().add(const Duration(days: 365));
+    final picked = await showDatePicker(
       context: context,
-      title: '观看日期'.tr,
-      initial: _watchDate,
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      helpText: '观看日期'.tr,
+      initialDate: _dateWithinRange(_watchDate, firstDate, lastDate),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
 
     if (!mounted) return;
     if (picked != null) {
       setState(() => _watchDate = picked);
     }
+  }
+
+  DateTime _dateWithinRange(
+    DateTime? date,
+    DateTime firstDate,
+    DateTime lastDate,
+  ) {
+    final value = date ?? DateTime.now();
+    if (value.isBefore(firstDate)) return firstDate;
+    if (value.isAfter(lastDate)) return lastDate;
+    return value;
   }
 
   /// 检查表单是否有内容

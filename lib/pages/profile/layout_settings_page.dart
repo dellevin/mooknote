@@ -263,6 +263,11 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
                   },
                   colors: colors,
                 ),
+              _buildHomeModulePreview(
+                _homeModuleSwitchMode,
+                _homeLeadingStyle,
+                colors,
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
                 child: Text(
@@ -280,6 +285,210 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildHomeModulePreview(
+    int mode,
+    int leadingStyle,
+    ColorScheme colors,
+  ) {
+    final labels = mode == 2
+        ? const [('影视', Icons.movie_outlined), ('阅读', Icons.menu_book_outlined), ('游戏', Icons.sports_esports_outlined)]
+        : const [('影视', Icons.movie_outlined), ('阅读', Icons.menu_book_outlined), ('游戏', Icons.sports_esports_outlined), ('笔记', Icons.sticky_note_2_outlined)];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+      child: ExcludeSemantics(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 240),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.03, 0),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: Container(
+            key: ValueKey('home-module-preview-$mode-$leadingStyle'),
+            height: 138,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: colors.outlineVariant.withValues(alpha: 0.7),
+                width: 0.7,
+              ),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    border: Border(bottom: BorderSide(
+                      color: colors.outlineVariant.withValues(alpha: 0.45),
+                      width: 0.5,
+                    )),
+                  ),
+                  child: Row(children: [
+                    if (mode != 1)
+                      _buildPreviewLeading(leadingStyle, mode, colors)
+                    else ...[
+                      Icon(Icons.movie_outlined,
+                          size: 14, color: colors.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Text('影视'.tr,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: colors.onSurface,
+                          )),
+                      Icon(Icons.arrow_drop_down,
+                          size: 15, color: colors.onSurface),
+                    ],
+                    const Spacer(),
+                    Icon(Icons.cloud_outlined,
+                        size: 13,
+                        color: colors.onSurface.withValues(alpha: 0.4)),
+                    const SizedBox(width: 10),
+                    Icon(Icons.search,
+                        size: 14,
+                        color: colors.onSurface.withValues(alpha: 0.4)),
+                  ]),
+                ),
+                if (mode == 0)
+                  SizedBox(
+                    height: 25,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        for (final item in labels)
+                          Text(item.$1.tr,
+                              style: TextStyle(
+                                fontSize: 8,
+                                fontWeight: item == labels.first
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: item == labels.first
+                                    ? colors.primary
+                                    : colors.onSurface.withValues(alpha: 0.4),
+                              )),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                    child: Row(children: [
+                      for (var index = 0; index < labels.length; index++) ...[
+                        if (index > 0) const SizedBox(width: 7),
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: index == 0
+                                  ? colors.primaryContainer
+                                  : colors.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: mode == 2
+                                ? Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(labels[index].$2,
+                                          size: 14,
+                                          color: colors.onSurfaceVariant),
+                                      const Spacer(),
+                                      Text(labels[index].$1.tr,
+                                          style: TextStyle(
+                                            fontSize: 8,
+                                            fontWeight: FontWeight.w700,
+                                            color: colors.onSurface,
+                                          )),
+                                    ],
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ],
+                    ]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPreviewLeading(
+    int leadingStyle,
+    int mode,
+    ColorScheme colors,
+  ) {
+    final category = mode == 2 ? '主页'.tr : '影视'.tr;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 180),
+      child: leadingStyle == 1
+          ? Row(
+              key: const ValueKey('home-leading-preview-menu'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.menu, size: 15, color: colors.onSurface),
+                const SizedBox(width: 5),
+                Text(category,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurface,
+                    )),
+              ],
+            )
+          : Row(
+              key: const ValueKey('home-leading-preview-stamp'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('十二',
+                    style: TextStyle(
+                      fontSize: 6,
+                      height: 0.85,
+                      color: colors.onSurface.withValues(alpha: 0.45),
+                    )),
+                const SizedBox(width: 4),
+                Text('12',
+                    style: TextStyle(
+                      fontSize: 17,
+                      height: 1,
+                      fontWeight: FontWeight.w800,
+                      color: colors.onSurface,
+                    )),
+                const SizedBox(width: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: colors.primary, width: 0.8),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: Text(category,
+                      style: TextStyle(
+                        fontSize: 7,
+                        fontWeight: FontWeight.w700,
+                        color: colors.primary,
+                      )),
+                ),
+              ],
+            ),
     );
   }
 

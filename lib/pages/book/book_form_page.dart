@@ -1083,36 +1083,56 @@ class _BookFormPageState extends State<BookFormPage> {
   }
 
   Future<void> _selectPublishDate() async {
-    final picked = await showDatePickerSheet(
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime.now().add(const Duration(days: 365 * 5));
+    final picked = await showDatePicker(
       context: context,
-      title: '出版时间'.tr,
-      initial: _publishDate,
-      lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
+      helpText: '出版时间'.tr,
+      initialDate: _dateWithinRange(_publishDate, firstDate, lastDate),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
     if (!mounted) return;
     if (picked != null) setState(() => _publishDate = picked);
   }
 
   Future<void> _selectStartDate() async {
-    final picked = await showDatePickerSheet(
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime.now().add(const Duration(days: 365 * 5));
+    final picked = await showDatePicker(
       context: context,
-      title: '开始阅读'.tr,
-      initial: _startDate,
-      lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
+      helpText: '开始阅读'.tr,
+      initialDate: _dateWithinRange(_startDate, firstDate, lastDate),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
     if (!mounted) return;
     if (picked != null) setState(() => _startDate = picked);
   }
 
   Future<void> _selectFinishDate() async {
-    final picked = await showDatePickerSheet(
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime.now().add(const Duration(days: 365 * 5));
+    final picked = await showDatePicker(
       context: context,
-      title: '读完日期'.tr,
-      initial: _finishDate,
-      lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
+      helpText: '读完日期'.tr,
+      initialDate: _dateWithinRange(_finishDate, firstDate, lastDate),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
     if (!mounted) return;
     if (picked != null) setState(() => _finishDate = picked);
+  }
+
+  DateTime _dateWithinRange(
+    DateTime? date,
+    DateTime firstDate,
+    DateTime lastDate,
+  ) {
+    final value = date ?? DateTime.now();
+    if (value.isBefore(firstDate)) return firstDate;
+    if (value.isAfter(lastDate)) return lastDate;
+    return value;
   }
 
   /// 手动填写阅读时长（天/时/分，值存总分钟数）

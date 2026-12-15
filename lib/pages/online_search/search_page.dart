@@ -57,8 +57,6 @@ class _SearchPageBodyState extends State<SearchPageBody> {
   List<String> _matchingTags = [];
   String? _selectedTag;
 
-  // 各类型命中数（含自定义模块），由异步搜索统一算出供筛选栏展示
-  final Map<String, int> _counts = {'movie': 0, 'book': 0, 'note': 0, 'game': 0, 'custom': 0};
   // 模块激活设计缓存：moduleId -> design（null 表示无激活设计，仅匹配标题）
   final Map<String, CustomModuleDesign?> _designCache = {};
   final CustomModuleDesignDao _designDao = CustomModuleDesignDao();
@@ -179,7 +177,6 @@ class _SearchPageBodyState extends State<SearchPageBody> {
         _hasSearched = false;
         _matchingTags = [];
         _selectedTag = null;
-        _counts.updateAll((_, __) => 0);
       });
       return;
     }
@@ -277,22 +274,6 @@ class _SearchPageBodyState extends State<SearchPageBody> {
     }
 
     if (!mounted || token != _searchToken) return;
-    // 计数不受筛选开关影响，始终反映该关键词下各类型的总命中数
-    _counts['movie'] = cloudMode
-        ? cloudMovies.length
-        : provider.movies.where((m) => !m.isDeleted && movieHit(m)).length;
-    _counts['book'] = cloudBookMode
-        ? cloudBooks.length
-        : provider.books.where((b) => !b.isDeleted && bookHit(b)).length;
-    _counts['note'] = provider.notes.where((n) => !n.isDeleted && _noteMatch(n, kw)).length;
-    _counts['game'] = cloudGameMode
-        ? cloudGames.length
-        : provider.games.where((g) => !g.isDeleted && gameHit(g)).length;
-    var customCount = 0;
-    for (final item in customItems) {
-      if (_customItemMatch(item, kw, await _designFor(item.moduleId))) customCount++;
-    }
-    _counts['custom'] = customCount;
 
     setState(() {
       _results = results;
@@ -419,24 +400,23 @@ class _SearchPageBodyState extends State<SearchPageBody> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
         children: [
-          _filterChip('影视'.tr, Icons.movie_outlined, _showMovies, _counts['movie']!, () { setState(() { _showMovies = !_showMovies; _performSearch(); }); }),
+          _filterChip('影视'.tr, Icons.movie_outlined, _showMovies, () { setState(() { _showMovies = !_showMovies; _performSearch(); }); }),
           const SizedBox(width: 8),
-          _filterChip('书籍'.tr, Icons.menu_book_outlined, _showBooks, _counts['book']!, () { setState(() { _showBooks = !_showBooks; _performSearch(); }); }),
+          _filterChip('书籍'.tr, Icons.menu_book_outlined, _showBooks, () { setState(() { _showBooks = !_showBooks; _performSearch(); }); }),
           const SizedBox(width: 8),
-          _filterChip('笔记'.tr, Icons.sticky_note_2_outlined, _showNotes, _counts['note']!, () { setState(() { _showNotes = !_showNotes; _performSearch(); }); }),
+          _filterChip('笔记'.tr, Icons.sticky_note_2_outlined, _showNotes, () { setState(() { _showNotes = !_showNotes; _performSearch(); }); }),
           const SizedBox(width: 8),
-          _filterChip('游戏'.tr, Icons.sports_esports_outlined, _showGames, _counts['game']!, () { setState(() { _showGames = !_showGames; _performSearch(); }); }),
+          _filterChip('游戏'.tr, Icons.sports_esports_outlined, _showGames, () { setState(() { _showGames = !_showGames; _performSearch(); }); }),
           const SizedBox(width: 8),
-          _filterChip('自定义'.tr, Icons.dashboard_customize_outlined, _showCustom, _counts['custom']!, () { setState(() { _showCustom = !_showCustom; _performSearch(); }); }),
+          _filterChip('自定义'.tr, Icons.dashboard_customize_outlined, _showCustom, () { setState(() { _showCustom = !_showCustom; _performSearch(); }); }),
         ],
         ),
       ),
     );
   }
 
-  Widget _filterChip(String label, IconData icon, bool selected, int count, VoidCallback onTap) {
+  Widget _filterChip(String label, IconData icon, bool selected, VoidCallback onTap) {
     final colors = Theme.of(context).colorScheme;
-    final showCount = _searchController.text.trim().isNotEmpty;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -450,7 +430,6 @@ class _SearchPageBodyState extends State<SearchPageBody> {
           Icon(icon, size: 14, color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.4)),
           const SizedBox(width: 4),
           Flexible(child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.4)), overflow: TextOverflow.ellipsis)),
-          if (showCount) ...[const SizedBox(width: 3), Text('$count', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: selected ? colors.onPrimary.withValues(alpha: 0.7) : colors.onSurface.withValues(alpha: 0.25)))],
         ]),
       ),
     );

@@ -244,8 +244,11 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 主页模块状态自定义（命名/顺序）变更后通知 UI 重建（数据存于 UserPrefs）
+  /// 主页模块状态自定义变更后重置筛选索引并通知 UI 重建。
   void notifyStatusLabelsChanged() {
+    _movieStatusIndex = 0;
+    _bookStatusIndex = 0;
+    _gameStatusIndex = 0;
     notifyListeners();
   }
 

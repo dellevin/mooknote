@@ -44,6 +44,14 @@ class StatusLabels {
     return result;
   }
 
+  /// 主页中实际显示的状态 key；至少保留一个，兼容旧配置与异常数据。
+  static List<String> visibleKeys(String type) {
+    final ordered = orderedKeys(type);
+    final visibility = UserPrefs().customStatusVisibility(type);
+    final visible = ordered.where((key) => visibility[key] != false).toList();
+    return visible.isEmpty && ordered.isNotEmpty ? [ordered.first] : visible;
+  }
+
   /// 取状态显示名：优先用户自定义（原文展示，不多语言转换），否则默认文案走 .tr。
   static String label(String type, String key) {
     final override = UserPrefs().customStatusLabels(type)[key]?.trim();

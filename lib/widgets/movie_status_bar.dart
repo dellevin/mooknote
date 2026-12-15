@@ -19,7 +19,7 @@ class MovieStatusBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<AppProvider>(
       builder: (context, provider, _) {
-        final keys = StatusLabels.orderedKeys('movie');
+        final keys = StatusLabels.visibleKeys('movie');
         return StatusBarShell(
           tabs: [
             for (int i = 0; i < keys.length; i++)

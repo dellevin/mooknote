@@ -43,11 +43,14 @@ class StatusBarTab {
 
 // ---------- 0: 胶囊滑块 ----------
 
-/// 单个条目的固定宽度：条目不再均分整行，超出后在胶囊内横向滚动
+/// 单个条目的最小宽度；空间充足时均分整行，超出时横向滚动
 const double _kPillTabWidth = 72;
 
 class _PillBar extends StatelessWidget {
-  const _PillBar({required this.tabs, required this.currentIndex, required this.onChanged});
+  const _PillBar(
+      {required this.tabs,
+      required this.currentIndex,
+      required this.onChanged});
   final List<StatusBarTab> tabs;
   final int currentIndex;
   final ValueChanged<int> onChanged;
@@ -65,45 +68,59 @@ class _PillBar extends StatelessWidget {
           color: colors.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: _kPillTabWidth * tabs.length,
-            height: 32,
-            child: Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeInOut,
-                  left: currentIndex * _kPillTabWidth,
-                  top: 0, bottom: 0, width: _kPillTabWidth,
-                  child: Padding(
-                    padding: const EdgeInsets.all(2.5),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        borderRadius: BorderRadius.circular(13),
-                        boxShadow: [
-                          BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 6, offset: const Offset(0, 1)),
-                        ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final expandedTabWidth = constraints.maxWidth / tabs.length;
+            final tabWidth = expandedTabWidth > _kPillTabWidth
+                ? expandedTabWidth
+                : _kPillTabWidth;
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: tabWidth * tabs.length,
+                height: 32,
+                child: Stack(
+                  children: [
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeInOut,
+                      left: currentIndex * tabWidth,
+                      top: 0,
+                      bottom: 0,
+                      width: tabWidth,
+                      child: Padding(
+                        padding: const EdgeInsets.all(2.5),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: BorderRadius.circular(13),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.08),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 1)),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    for (int i = 0; i < tabs.length; i++)
-                      _PillItem(
-                        colors: colors,
-                        tab: tabs[i],
-                        isSelected: currentIndex == i,
-                        onTap: () => onChanged(i),
-                      ),
+                    Row(
+                      children: [
+                        for (int i = 0; i < tabs.length; i++)
+                          _PillItem(
+                            width: tabWidth,
+                            colors: colors,
+                            tab: tabs[i],
+                            isSelected: currentIndex == i,
+                            onTap: () => onChanged(i),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -111,7 +128,13 @@ class _PillBar extends StatelessWidget {
 }
 
 class _PillItem extends StatelessWidget {
-  const _PillItem({required this.colors, required this.tab, required this.isSelected, required this.onTap});
+  const _PillItem(
+      {required this.width,
+      required this.colors,
+      required this.tab,
+      required this.isSelected,
+      required this.onTap});
+  final double width;
   final ColorScheme colors;
   final StatusBarTab tab;
   final bool isSelected;
@@ -120,7 +143,7 @@ class _PillItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: _kPillTabWidth,
+      width: width,
       height: double.infinity,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -136,12 +159,15 @@ class _PillItem extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(tab.icon, size: 14, color: isSelected ? colors.onPrimary : colors.onSurface),
+                  Icon(tab.icon,
+                      size: 14,
+                      color: isSelected ? colors.onPrimary : colors.onSurface),
                   const SizedBox(width: 4),
                   Text(tab.label.tr,
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                        fontWeight:
+                            isSelected ? FontWeight.w600 : FontWeight.w500,
                         color: isSelected ? colors.onPrimary : colors.onSurface,
                       )),
                 ],
@@ -156,11 +182,14 @@ class _PillItem extends StatelessWidget {
 
 // ---------- 1: 下划线 ----------
 
-/// 下划线样式条目固定宽度，超出后横向滚动
+/// 下划线样式条目的最小宽度；空间充足时均分整行，超出时横向滚动
 const double _kUnderlineTabWidth = 76;
 
 class _UnderlineBar extends StatelessWidget {
-  const _UnderlineBar({required this.tabs, required this.currentIndex, required this.onChanged});
+  const _UnderlineBar(
+      {required this.tabs,
+      required this.currentIndex,
+      required this.onChanged});
   final List<StatusBarTab> tabs;
   final int currentIndex;
   final ValueChanged<int> onChanged;
@@ -171,65 +200,80 @@ class _UnderlineBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       color: colors.surface,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: _kUnderlineTabWidth * tabs.length,
-          child: Stack(
-            children: [
-              // 滑动下划线指示器
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeInOut,
-                left: currentIndex * _kUnderlineTabWidth,
-                bottom: 0,
-                width: _kUnderlineTabWidth,
-                height: 2,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: colors.primary,
-                      borderRadius: BorderRadius.circular(1),
-                    ),
-                  ),
-                ),
-              ),
-              Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final expandedTabWidth = constraints.maxWidth / tabs.length;
+          final tabWidth = expandedTabWidth > _kUnderlineTabWidth
+              ? expandedTabWidth
+              : _kUnderlineTabWidth;
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: tabWidth * tabs.length,
+              child: Stack(
                 children: [
-                  for (int i = 0; i < tabs.length; i++)
-                    SizedBox(
-                      width: _kUnderlineTabWidth,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onChanged(i),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(tabs[i].icon, size: 14,
-                                    color: currentIndex == i ? colors.primary : colors.onSurfaceVariant),
-                                const SizedBox(width: 4),
-                                Text(tabs[i].label.tr,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: currentIndex == i ? FontWeight.w600 : FontWeight.w500,
-                                      color: currentIndex == i ? colors.primary : colors.onSurfaceVariant,
-                                    )),
-                              ],
-                            ),
-                          ),
+                  // 滑动下划线指示器
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeInOut,
+                    left: currentIndex * tabWidth,
+                    bottom: 0,
+                    width: tabWidth,
+                    height: 2,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          borderRadius: BorderRadius.circular(1),
                         ),
                       ),
                     ),
+                  ),
+                  Row(
+                    children: [
+                      for (int i = 0; i < tabs.length; i++)
+                        SizedBox(
+                          width: tabWidth,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => onChanged(i),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(tabs[i].icon,
+                                        size: 14,
+                                        color: currentIndex == i
+                                            ? colors.primary
+                                            : colors.onSurfaceVariant),
+                                    const SizedBox(width: 4),
+                                    Text(tabs[i].label.tr,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: currentIndex == i
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: currentIndex == i
+                                              ? colors.primary
+                                              : colors.onSurfaceVariant,
+                                        )),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

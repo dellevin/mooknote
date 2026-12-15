@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 import '../../utils/image_path_helper.dart';
+import '../../utils/quick_add_url.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/douban_parser.dart';
 import '../../l10n/app_strings.dart';
@@ -109,49 +110,74 @@ class _QuickAddPageState extends State<QuickAddPage> {
                           const SizedBox(height: 10),
                           _buildLinkField(colors),
                           const SizedBox(height: 14),
-                          FilledButton(
-                            onPressed: _opening ? null : _openWebView,
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 180),
-                              child: _opening
-                                  ? Row(
-                                      key: const ValueKey('opening'),
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const SizedBox(
-                                          width: 17,
-                                          height: 17,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.2,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Text('正在打开...'.tr),
-                                      ],
-                                    )
-                                  : Row(
-                                      key: const ValueKey('start'),
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text('打开网页'.tr),
-                                        const SizedBox(width: 7),
-                                        const Icon(
-                                          Icons.arrow_forward_rounded,
-                                          size: 18,
-                                        ),
-                                      ],
+                          Row(
+                            children: [
+                              Expanded(
+                                child: FilledButton(
+                                  onPressed: _opening ? null : _openWebView,
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size.fromHeight(48),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
                                     ),
-                            ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 180),
+                                    child: _opening
+                                        ? Row(
+                                            key: const ValueKey('opening'),
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const SizedBox(
+                                                width: 17,
+                                                height: 17,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2.2,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Text('正在打开...'.tr),
+                                            ],
+                                          )
+                                        : Row(
+                                            key: const ValueKey('start'),
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text('打开网页'.tr),
+                                              const SizedBox(width: 7),
+                                              const Icon(
+                                                Icons.arrow_forward_rounded,
+                                                size: 18,
+                                              ),
+                                            ],
+                                          ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              SizedBox.square(
+                                dimension: 48,
+                                child: OutlinedButton(
+                                  key: const ValueKey('quick-add-paste'),
+                                  onPressed: _pasteInto,
+                                  style: OutlinedButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.content_paste_rounded,
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -203,14 +229,16 @@ class _QuickAddPageState extends State<QuickAddPage> {
     );
   }
 
-  /// 链接输入框。粘贴后可直接打开网页，有内容时显示清空按钮。
+  /// 多行链接输入框。长链接和分享文本可换行编辑。
   Widget _buildLinkField(ColorScheme colors) {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: _urlController,
       builder: (_, value, __) => TextField(
         controller: _urlController,
-        keyboardType: TextInputType.url,
-        textInputAction: TextInputAction.go,
+        keyboardType: TextInputType.multiline,
+        textInputAction: TextInputAction.newline,
+        minLines: 3,
+        maxLines: 6,
         autofocus: true,
         style: TextStyle(
           fontSize: 14,
@@ -222,24 +250,10 @@ class _QuickAddPageState extends State<QuickAddPage> {
           hintStyle: TextStyle(
             color: colors.onSurface.withValues(alpha: 0.35),
           ),
-          prefixIcon: Icon(
-            Icons.link_rounded,
-            size: 20,
-            color: colors.onSurface.withValues(alpha: 0.45),
-          ),
-          suffixIcon: IconButton(
-            onPressed: value.text.isEmpty ? _pasteInto : _urlController.clear,
-            tooltip: value.text.isEmpty ? '粘贴'.tr : '清空'.tr,
-            icon: Icon(
-              value.text.isEmpty
-                  ? Icons.content_paste_rounded
-                  : Icons.close_rounded,
-              size: 19,
-            ),
-          ),
           filled: true,
           fillColor: colors.surface,
-          contentPadding: const EdgeInsets.symmetric(vertical: 15),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide(color: colors.outlineVariant),
@@ -253,17 +267,28 @@ class _QuickAddPageState extends State<QuickAddPage> {
             borderSide: BorderSide(color: colors.primary, width: 1.4),
           ),
         ),
-        onSubmitted: _opening ? null : (_) => _openWebView(),
+        onChanged: _cleanSharedText,
       ),
     );
   }
 
-  /// 从剪贴板粘贴链接。
+  void _cleanSharedText(String text) {
+    final cleaned = cleanQuickAddInput(text);
+    if (cleaned == text) return;
+    _urlController.value = TextEditingValue(
+      text: cleaned,
+      selection: TextSelection.collapsed(offset: cleaned.length),
+    );
+  }
+
   Future<void> _pasteInto() async {
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
     if (text == null || text.isEmpty) return;
-    _urlController.text = text;
-    _urlController.selection = TextSelection.collapsed(offset: text.length);
+    final cleaned = cleanQuickAddInput(text);
+    _urlController.value = TextEditingValue(
+      text: cleaned,
+      selection: TextSelection.collapsed(offset: cleaned.length),
+    );
   }
 
   String _detectSource(String url) {
@@ -283,7 +308,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
   }
 
   Future<void> _openWebView() async {
-    final url = _urlController.text.trim();
+    final url = cleanQuickAddInput(_urlController.text).trim();
     if (url.isEmpty) {
       ToastUtil.show(context, '请输入链接地址'.tr);
       return;

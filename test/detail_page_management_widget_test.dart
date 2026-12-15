@@ -10,6 +10,7 @@ import 'package:mooknote/models/data_models.dart';
 import 'package:mooknote/pages/detail_page/detail_page_design_editor_page.dart';
 import 'package:mooknote/pages/detail_page/detail_page_design_list_page.dart';
 import 'package:mooknote/pages/detail_page/detail_page_manage_page.dart';
+import 'package:mooknote/pages/profile/module_layout_settings_page.dart';
 import 'package:mooknote/providers/app_provider.dart';
 import 'package:mooknote/utils/user_prefs.dart';
 import 'package:mooknote/widgets/app_back_button.dart';
@@ -158,6 +159,70 @@ void main() {
     await initPrefs();
     db = await DatabaseHelper.instance.database;
     await db.delete('detail_page_designs');
+  });
+
+  testWidgets('layout settings show the active custom detail style',
+      (tester) async {
+    for (final mediaType in DetailPageMediaType.values) {
+      await tester.runAsync(
+        () => dao.createDesign(design('active-$mediaType', mediaType)),
+      );
+
+      await pumpPage(
+        tester,
+        ModuleLayoutSettingsPage(type: mediaType),
+      );
+      await tester.scrollUntilVisible(
+        find.text('详情页样式'),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await pumpUntilFound(tester, find.text('自定义方案'));
+
+      expect(find.text('自定义方案'), findsOneWidget);
+    }
+  });
+
+  testWidgets('choosing a legacy style deactivates the custom design',
+      (tester) async {
+    await tester.runAsync(
+      () => dao.createDesign(
+        design('active-movie', DetailPageMediaType.movie),
+      ),
+    );
+
+    await pumpPage(
+      tester,
+      const ModuleLayoutSettingsPage(type: DetailPageMediaType.movie),
+    );
+    await tester.scrollUntilVisible(
+      find.text('详情页样式'),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await pumpUntilFound(tester, find.text('自定义方案'));
+
+    await tester.tap(find.text('详情页样式'));
+    await settleDialog(tester);
+    await tester.tap(find.text('豆瓣风格').last);
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 120)),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(
+      await runDb(
+        tester,
+        () => dao.getActiveDesign(DetailPageMediaType.movie),
+      ),
+      isNull,
+    );
+    expect(
+      UserPrefs().detailPageStyleForType(DetailPageMediaType.movie),
+      3,
+    );
+    expect(find.text('豆瓣风格'), findsOneWidget);
   });
 
   testWidgets('overview shows counts and refreshing after type activation',
