@@ -17,6 +17,7 @@ import '../detail_page/detail_page_design_list_page.dart';
 import '../detail_page/detail_page_labels.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/markdown_utils.dart';
+import '../../utils/person_name_matcher.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/work_people_section.dart';
 import '../../widgets/character_preview_section.dart';
@@ -66,8 +67,9 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   bool _movieCreditsExpanded = false;
   bool _movieSummaryExpanded = false;
 
-  // ─── 角色预览 ───
+  // ─── 角色预览 / 人物显示名 ───
   List<dynamic> _characters = [];
+  Map<String, List<Person>> _creditPeopleByRole = const {};
 
   // ─── 编辑模式 ───
   late TextEditingController _titleCtrl;
@@ -82,6 +84,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     _posterOffset.value = UserPrefs().getCoverOffset(widget.movie.id);
     _initEditControllers();
     _loadCharacters();
+    _loadCreditPeople();
     _designController.addListener(_onDesignChanged);
     _designController.start();
   }
@@ -99,6 +102,28 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         await context.read<AppProvider>().getMovieCharacters(widget.movie.id);
     if (!mounted) return;
     setState(() => _characters = list);
+  }
+
+  Future<void> _loadCreditPeople() async {
+    final provider = context.read<AppProvider>();
+    final relations = await provider.getMoviePeople(widget.movie.id);
+    final peopleById = {for (final person in provider.people) person.id: person};
+    final byRole = <String, List<Person>>{};
+    for (final relation in relations) {
+      final person = peopleById[relation.personId];
+      if (person == null) continue;
+      final role = relation.roleType == 'voiceActor' ? 'actor' : relation.roleType;
+      byRole.putIfAbsent(role, () => <Person>[]).add(person);
+    }
+    if (!mounted) return;
+    setState(() => _creditPeopleByRole = byRole);
+  }
+
+  List<String> _displayCreditNames(List<String> storedNames, String roleType) {
+    final linkedPeople = _creditPeopleByRole[roleType] ?? const <Person>[];
+    return storedNames
+        .map((name) => resolvePersonDisplayName(name, linkedPeople))
+        .toList();
   }
 
   void _initEditControllers() {
@@ -211,15 +236,15 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           if (moduleLayout == 2) {
             if (movie.directors.isNotEmpty) {
               result.add(_buildLayeredInfoRow(
-                  '导演', movie.directors.join('，'), colors));
+                  '导演', _displayCreditNames(movie.directors, 'director').join('，'), colors));
             }
             if (movie.writers.isNotEmpty) {
               result.add(
-                  _buildLayeredInfoRow('编剧', movie.writers.join('，'), colors));
+                  _buildLayeredInfoRow('编剧', _displayCreditNames(movie.writers, 'writer').join('，'), colors));
             }
             if (movie.actors.isNotEmpty) {
               result.add(
-                  _buildLayeredInfoRow('主演', movie.actors.join('，'), colors));
+                  _buildLayeredInfoRow('主演', _displayCreditNames(movie.actors, 'actor').join('，'), colors));
             }
           } else {
             if (movie.directors.isNotEmpty) {
@@ -1010,7 +1035,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     final hasPoster = movie.posterPath != null && movie.posterPath!.isNotEmpty;
     final year = movie.releaseDate?.year.toString() ?? '—';
     final meta = <String>[
-      if (movie.directors.isNotEmpty) movie.directors.first,
+      if (movie.directors.isNotEmpty) _displayCreditNames(movie.directors, 'director').first,
       ...movie.genres.take(2),
     ].join(' / ');
 
@@ -1291,7 +1316,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             ],
             if (movie.directors.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text('导演：{x}'.trf({'x': movie.directors.join(' / ')}),
+              Text('导演：{x}'.trf({'x': _displayCreditNames(movie.directors, 'director').join(' / ')}),
                   style: TextStyle(
                       fontSize: 13,
                       color: Colors.white.withValues(alpha: 0.65)),
@@ -1717,7 +1742,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     color: Colors.white)),
             if (movie.directors.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text('导演：{x}'.trf({'x': movie.directors.join(' / ')}),
+              Text('导演：{x}'.trf({'x': _displayCreditNames(movie.directors, 'director').join(' / ')}),
                   style: TextStyle(
                       fontSize: 14,
                       color: Colors.white.withValues(alpha: 0.6))),
@@ -2345,9 +2370,9 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
       return [(label: '类型', values: movie.genres)];
     }
     return [
-      if (movie.directors.isNotEmpty) (label: '导演', values: movie.directors),
-      if (movie.writers.isNotEmpty) (label: '编剧', values: movie.writers),
-      if (movie.actors.isNotEmpty) (label: '主演', values: movie.actors),
+      if (movie.directors.isNotEmpty) (label: '导演', values: _displayCreditNames(movie.directors, 'director')),
+      if (movie.writers.isNotEmpty) (label: '编剧', values: _displayCreditNames(movie.writers, 'writer')),
+      if (movie.actors.isNotEmpty) (label: '主演', values: _displayCreditNames(movie.actors, 'actor')),
     ];
   }
 
@@ -2805,7 +2830,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           ),
           Expanded(
             child: Text(
-              movie.directors.join('，'),
+              _displayCreditNames(movie.directors, 'director').join('，'),
               style: TextStyle(
                 fontSize: 15,
                 color: isOverlay ? Colors.white : colors.onSurface,
@@ -2841,7 +2866,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           ),
           Expanded(
             child: Text(
-              movie.writers.join('，'),
+              _displayCreditNames(movie.writers, 'writer').join('，'),
               style: TextStyle(
                 fontSize: 15,
                 color: isOverlay ? Colors.white : colors.onSurface,
@@ -2877,7 +2902,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           ),
           Expanded(
             child: Text(
-              movie.actors.join('，'),
+              _displayCreditNames(movie.actors, 'actor').join('，'),
               style: TextStyle(
                 fontSize: 15,
                 color: isOverlay ? Colors.white : colors.onSurface,

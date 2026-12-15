@@ -179,6 +179,75 @@ class PersonDao {
         return await db.transaction(run);
       });
 
+  /// 将指定人物合并到保留人物，迁移并去重全部作品关联。
+  Future<void> mergePeople(
+    String keeperId,
+    List<String> duplicateIds, {
+    DatabaseExecutor? txn,
+  }) =>
+      _wrap('mergePeople', () async {
+        final ids = duplicateIds.toSet()..remove(keeperId);
+        if (ids.isEmpty) return;
+
+        Future<void> run(DatabaseExecutor db) async {
+          final keeperRows = await db.query(
+            'people',
+            where: 'id = ? AND is_deleted = 0',
+            whereArgs: [keeperId],
+            limit: 1,
+          );
+          if (keeperRows.isEmpty) {
+            throw StateError('Keeper person does not exist: $keeperId');
+          }
+
+          final merged = Map<String, Object?>.from(keeperRows.first);
+          for (final duplicateId in ids) {
+            final duplicateRows = await db.query(
+              'people',
+              where: 'id = ? AND is_deleted = 0',
+              whereArgs: [duplicateId],
+              limit: 1,
+            );
+            if (duplicateRows.isEmpty) {
+              throw StateError('Duplicate person does not exist: $duplicateId');
+            }
+            final duplicate = duplicateRows.first;
+            _mergeFieldsInto(merged, duplicate);
+            merged['alternate_names'] = _unionListJson(
+              merged['alternate_names'],
+              jsonEncode([duplicate['name']]),
+            );
+          }
+
+          merged['alternate_names'] = _cleanAlternateNames(
+            merged['alternate_names'],
+            merged['name']?.toString() ?? '',
+          );
+          merged['updated_at'] = DateTime.now().toUtc().toIso8601String();
+          await db.update(
+            'people',
+            merged,
+            where: 'id = ?',
+            whereArgs: [keeperId],
+          );
+
+          for (final duplicateId in ids) {
+            await _migrateRelations(
+                db, duplicateId, keeperId, 'movie_people', 'movie_id');
+            await _migrateRelations(
+                db, duplicateId, keeperId, 'book_people', 'book_id');
+            await _migrateRelations(
+                db, duplicateId, keeperId, 'game_people', 'game_id');
+            await db
+                .delete('people', where: 'id = ?', whereArgs: [duplicateId]);
+          }
+        }
+
+        if (txn != null) return run(txn);
+        final db = await _dbHelper.database;
+        await db.transaction(run);
+      });
+
   /// 合并同名人物：每个名字组保留信息最全的一条，迁移关联并去重，删除冗余。
   /// 返回被删除的冗余人物数量。
   Future<int> mergeDuplicatePeople() => _wrap('mergeDuplicatePeople', () async {
@@ -281,6 +350,26 @@ class PersonDao {
         _unionListJson(merged['occupation'], dupe['occupation']);
     merged['photo_paths'] =
         _unionListJson(merged['photo_paths'], dupe['photo_paths']);
+  }
+
+  String _cleanAlternateNames(Object? raw, String primaryName) {
+    final names = <String>[];
+    final seen = <String>{};
+    final primaryKey =
+        primaryName.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    try {
+      final decoded = jsonDecode(raw?.toString() ?? '[]');
+      if (decoded is List) {
+        for (final value in decoded) {
+          final name = value?.toString().trim() ?? '';
+          final key = name.replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+          if (name.isNotEmpty && key != primaryKey && seen.add(key)) {
+            names.add(name);
+          }
+        }
+      }
+    } catch (_) {}
+    return jsonEncode(names);
   }
 
   String _unionListJson(Object? a, Object? b) {

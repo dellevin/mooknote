@@ -10,6 +10,7 @@ import '../../models/data_models.dart';
 import '../../providers/app_provider.dart';
 import '../../services/tmdb_service.dart';
 import '../../utils/image_path_helper.dart';
+import '../../utils/person_name_matcher.dart';
 import '../../utils/slide_up_page_route.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
@@ -705,16 +706,18 @@ class _TmdbPersonSheetState extends State<_TmdbPersonSheet> {
     }
   }
 
-  // ── 同步到本地人物库（有同名更新，无同名新增）───────────────────────
+  // ── 同步到本地人物库（主名或别名命中则更新，否则新增）──────────────
 
   Future<void> _syncLocalPerson() async {
     final p = _data!;
-    final name = (p['name'] ?? '').toString();
+    final name = (p['name'] ?? '').toString().trim();
     if (name.isEmpty) return;
     final provider = context.read<AppProvider>();
-    final matches = provider.people
-        .where((e) => !e.isDeleted && e.name == name)
-        .toList();
+    final sourceNames = <String>[
+      name,
+      ...(p['also_known_as'] as List? ?? []).map((e) => e.toString()),
+    ];
+    final matches = findPeopleByAnyName(provider.people, sourceNames);
 
     setState(() => _updating = true);
     if (matches.isEmpty) {

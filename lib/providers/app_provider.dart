@@ -33,6 +33,7 @@ import '../services/cloud/cloud_movie_data_service.dart';
 import '../services/cloud/cloud_domain_data_service.dart';
 import '../data/database_helper.dart';
 import '../utils/image_path_helper.dart';
+import '../utils/person_name_matcher.dart';
 import '../utils/user_prefs.dart';
 import '../utils/theme/app_theme.dart';
 import '../l10n/app_strings.dart';
@@ -4265,35 +4266,69 @@ class AppProvider extends ChangeNotifier {
     await _gamePersonDao.replaceForPerson(personId, relations);
   }
 
-  /// 扫描所有作品的人物字段，自动创建人物并建立关联
-  /// 返回 (新增人物数, 新增关联数, 合并去重数)
-  Future<({int newPersons, int newRelations, int merged})>
+  /// 扫描所有作品的人物字段，自动创建人物并建立关联。
+  /// 主名和别名共同参与匹配；多个人物命中同一名称时跳过并报告冲突。
+  /// 关联表一次性预读，新增数据在单个事务中批量写入。
+  /// 返回 (新增人物数, 新增关联数, 冲突名称数)
+  Future<({int newPersons, int newRelations, int conflicts})>
       refreshPersonRelations() async {
-    // 先合并已有的同名重复人物
-    final merged = await _personDao.mergeDuplicatePeople();
-    if (merged > 0) {
-      await loadPeople();
-    }
+    final db = await DatabaseHelper.instance.database;
+    final movieRows = await db.query(
+      'movie_people',
+      columns: ['movie_id', 'person_id', 'role_type'],
+    );
+    final bookRows = await db.query(
+      'book_people',
+      columns: ['book_id', 'person_id', 'role_type'],
+    );
+    final gameRows = await db.query(
+      'game_people',
+      columns: ['game_id', 'person_id', 'role_type'],
+    );
 
-    final nameIndex = <String, Person>{};
-    for (final p in _people) {
-      nameIndex[p.name] = p;
-    }
+    String relationKey(String workId, String personId, String roleType) =>
+        '$workId|$personId|$roleType';
 
-    int newPersons = 0;
-    int newRelations = 0;
+    final movieKeys = movieRows
+        .map((row) => relationKey(
+              row['movie_id'] as String,
+              row['person_id'] as String,
+              row['role_type'] as String,
+            ))
+        .toSet();
+    final bookKeys = bookRows
+        .map((row) => relationKey(
+              row['book_id'] as String,
+              row['person_id'] as String,
+              row['role_type'] as String,
+            ))
+        .toSet();
+    final gameKeys = gameRows
+        .map((row) => relationKey(
+              row['game_id'] as String,
+              row['person_id'] as String,
+              row['role_type'] as String,
+            ))
+        .toSet();
+
+    final nameIndex = buildPersonNameIndex(_people);
+    final conflictNames = <String>{};
+    final personsToInsert = <Person>[];
+    final movieRelationsToInsert = <MoviePerson>[];
+    final bookRelationsToInsert = <BookPerson>[];
+    final gameRelationsToInsert = <GamePerson>[];
     const uuid = Uuid();
     final now = DateTime.now();
 
-    Future<Person> findOrCreate(String name, String occupationLabel) async {
-      final existing = nameIndex[name];
-      if (existing != null) return existing;
-      // 内存索引未命中时回退查库，避免重复创建同名人物
-      final dbExisting = await _personDao.getPersonByName(name);
-      if (dbExisting != null) {
-        nameIndex[name] = dbExisting;
-        return dbExisting;
+    Person? findOrCreate(String name, String occupationLabel) {
+      final key = normalizePersonName(name);
+      final matches = nameIndex[key] ?? const <Person>[];
+      if (matches.length == 1) return matches.first;
+      if (matches.length > 1) {
+        conflictNames.add(key);
+        return null;
       }
+
       final person = Person(
         id: uuid.v4(),
         name: name,
@@ -4301,9 +4336,8 @@ class AppProvider extends ChangeNotifier {
         createdAt: now,
         updatedAt: now,
       );
-      await _personDao.insertPerson(person);
-      nameIndex[name] = person;
-      newPersons++;
+      personsToInsert.add(person);
+      addPersonToNameIndex(nameIndex, person);
       return person;
     }
 
@@ -4320,25 +4354,23 @@ class AppProvider extends ChangeNotifier {
         for (final name in names) {
           final trimmed = name.trim();
           if (trimmed.isEmpty || !seen.add(trimmed)) continue;
-          final person = await findOrCreate(trimmed, occupationLabel);
-          // 演员角色：若该影视已存在该人物的配音关联，则跳过添加演员关联
+          final person = findOrCreate(trimmed, occupationLabel);
+          if (person == null) continue;
           if (roleType == 'actor' &&
-              await _moviePersonDao.existsRelation(
-                  movie.id, person.id, 'voiceActor')) {
+              movieKeys.contains(
+                  relationKey(movie.id, person.id, 'voiceActor'))) {
             continue;
           }
-          if (!await _moviePersonDao.existsRelation(
-              movie.id, person.id, roleType)) {
-            await _moviePersonDao.insert(MoviePerson(
-              id: uuid.v4(),
-              movieId: movie.id,
-              personId: person.id,
-              roleType: roleType,
-              characterName: null,
-              sortOrder: 0,
-            ));
-            newRelations++;
-          }
+          final key = relationKey(movie.id, person.id, roleType);
+          if (!movieKeys.add(key)) continue;
+          movieRelationsToInsert.add(MoviePerson(
+            id: uuid.v4(),
+            movieId: movie.id,
+            personId: person.id,
+            roleType: roleType,
+            characterName: null,
+            sortOrder: 0,
+          ));
         }
       }
     }
@@ -4355,18 +4387,17 @@ class AppProvider extends ChangeNotifier {
         for (final name in names) {
           final trimmed = name.trim();
           if (trimmed.isEmpty || !seen.add(trimmed)) continue;
-          final person = await findOrCreate(trimmed, occupationLabel);
-          if (!await _bookPersonDao.existsRelation(
-              book.id, person.id, roleType)) {
-            await _bookPersonDao.insert(BookPerson(
-              id: uuid.v4(),
-              bookId: book.id,
-              personId: person.id,
-              roleType: roleType,
-              sortOrder: 0,
-            ));
-            newRelations++;
-          }
+          final person = findOrCreate(trimmed, occupationLabel);
+          if (person == null) continue;
+          final key = relationKey(book.id, person.id, roleType);
+          if (!bookKeys.add(key)) continue;
+          bookRelationsToInsert.add(BookPerson(
+            id: uuid.v4(),
+            bookId: book.id,
+            personId: person.id,
+            roleType: roleType,
+            sortOrder: 0,
+          ));
         }
       }
     }
@@ -4378,23 +4409,69 @@ class AppProvider extends ChangeNotifier {
       for (final name in game.developer) {
         final trimmed = name.trim();
         if (trimmed.isEmpty || !seen.add(trimmed)) continue;
-        final person = await findOrCreate(trimmed, '开发者');
-        if (!await _gamePersonDao.existsRelation(
-            game.id, person.id, 'developer')) {
-          await _gamePersonDao.insert(GamePerson(
-            id: uuid.v4(),
-            gameId: game.id,
-            personId: person.id,
-            roleType: 'developer',
-            sortOrder: 0,
-          ));
-          newRelations++;
-        }
+        final person = findOrCreate(trimmed, '开发者');
+        if (person == null) continue;
+        final key = relationKey(game.id, person.id, 'developer');
+        if (!gameKeys.add(key)) continue;
+        gameRelationsToInsert.add(GamePerson(
+          id: uuid.v4(),
+          gameId: game.id,
+          personId: person.id,
+          roleType: 'developer',
+          sortOrder: 0,
+        ));
       }
     }
 
+    final newRelations = movieRelationsToInsert.length +
+        bookRelationsToInsert.length +
+        gameRelationsToInsert.length;
+    if (personsToInsert.isNotEmpty || newRelations > 0) {
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final person in personsToInsert) {
+          batch.insert('people', person.toJson());
+        }
+        for (final relation in movieRelationsToInsert) {
+          batch.insert('movie_people', relation.toJson());
+        }
+        for (final relation in bookRelationsToInsert) {
+          batch.insert('book_people', relation.toJson());
+        }
+        for (final relation in gameRelationsToInsert) {
+          batch.insert('game_people', relation.toJson());
+        }
+        await batch.commit(noResult: true);
+      });
+    }
+
+    if (personsToInsert.isNotEmpty) await loadPeople();
+    return (
+      newPersons: personsToInsert.length,
+      newRelations: newRelations,
+      conflicts: conflictNames.length,
+    );
+  }
+
+  /// 查找主名或别名相交的疑似重复人物组。
+  List<List<Person>> findDuplicatePeople() => findPersonNameConflicts(_people);
+
+  /// 合并人物并记录被删除人物的同步墓碑。
+  Future<void> mergePeople(String keeperId, List<String> duplicateIds) async {
+    if (_cloudPeopleMode) {
+      throw UnsupportedError('云模式暂不支持合并人物');
+    }
+    final ids = duplicateIds.toSet()..remove(keeperId);
+    if (ids.isEmpty) return;
+
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      for (final id in ids) {
+        await SyncTombstones.record('people', id, txn);
+      }
+      await _personDao.mergePeople(keeperId, ids.toList(), txn: txn);
+    });
     await loadPeople();
-    return (newPersons: newPersons, newRelations: newRelations, merged: merged);
   }
 
   // ========== 角色相关方法 ==========

@@ -25,6 +25,21 @@ const Map<String, String> enPeople = {
   '合并 {n} 个重复人物': 'Merged {n} duplicate people',
   '新增 {n} 个人物': 'Added {n} people',
   '{n} 条关联': '{n} links',
+  '{n} 个同名冲突已跳过': 'Skipped {n} ambiguous names',
+  '检查重复人物': 'Check Duplicate People',
+  '疑似重复人物': 'Possible Duplicate People',
+  '{n} 个人物共享同一名称': '{n} people share the same name',
+  '别名：{names}': 'Aliases: {names}',
+  '稍后处理': 'Later',
+  '选择保留的人物': 'Choose Person to Keep',
+  '确认合并人物': 'Confirm Person Merge',
+  '将“{duplicates}”合并到“{keeper}”。作品关联和人物资料会一起迁移。':
+      'Merge “{duplicates}” into “{keeper}”. Work links and person details will be migrated.',
+  '合并': 'Merge',
+  '重复人物已处理': 'Duplicate people resolved',
+  '未发现疑似重复人物': 'No possible duplicate people found',
+  '已合并到“{name}”': 'Merged into “{name}”',
+  '合并失败：{e}': 'Merge failed: {e}',
   '刷新失败：{e}': 'Refresh failed: {e}',
 
   // 职业（存储中文值，仅显示翻译）
@@ -96,6 +111,11 @@ const Map<String, String> enPeople = {
   '添加成功': 'Added successfully',
   '更新成功': 'Updated successfully',
   '保存失败: {e}': 'Save failed: {e}',
+  '名称已被其他人物使用': 'Name Already Used by Another Person',
+  '与已有的人物“{names}”共享主名或别名，继续保存可能产生重复人物。':
+      'This shares a primary name or alias with “{names}”. Continuing may create a duplicate person.',
+  '返回检查': 'Review',
+  '仍然保存': 'Save Anyway',
   '下载失败: {e}': 'Download failed: {e}',
 
   // 角色列表

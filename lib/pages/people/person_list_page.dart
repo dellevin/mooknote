@@ -378,13 +378,19 @@ class _PersonListPageState extends State<PersonListPage> {
         leading: const AppBackButton(),
         title: Text('人物'.tr),
         actions: [
-          // 扫描关联是本地库维护操作，云模式数据源在服务端，不提供
-          if (!isCloud)
+          // 人物合并和扫描关联是本地库维护操作，云模式数据源在服务端，不提供
+          if (!isCloud) ...[
+            IconButton(
+              icon: const Icon(Icons.merge_type),
+              tooltip: '检查重复人物'.tr,
+              onPressed: () => _resolveDuplicatePeople(),
+            ),
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: '扫描作品自动关联'.tr,
               onPressed: () => _refreshRelations(),
             ),
+          ],
           IconButton(
             icon: const Icon(Icons.add_outlined),
             tooltip: '添加人物'.tr,
@@ -759,26 +765,163 @@ class _PersonListPageState extends State<PersonListPage> {
     );
   }
 
+  Future<void> _resolveDuplicatePeople({bool showEmptyMessage = true}) async {
+    final provider = context.read<AppProvider>();
+    var mergedAny = false;
+
+    while (true) {
+      if (!mounted) return;
+      final groups = provider.findDuplicatePeople();
+      if (groups.isEmpty) {
+        if (showEmptyMessage || mergedAny) {
+          ToastUtil.show(context,
+              mergedAny ? '重复人物已处理'.tr : '未发现疑似重复人物'.tr);
+        }
+        return;
+      }
+
+      final group = await appDialog<List<Person>>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('疑似重复人物'.tr),
+          content: SizedBox(
+            width: 520,
+            height: (groups.length * 72.0).clamp(72.0, 420.0),
+            child: ListView.separated(
+              itemCount: groups.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, index) {
+                final people = groups[index];
+                final aliases = people
+                    .expand((person) => person.alternateNames)
+                    .toSet()
+                    .take(4)
+                    .join(' / ');
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(people.map((person) => person.name).join(' / ')),
+                  subtitle: Text(aliases.isEmpty
+                      ? '{n} 个人物共享同一名称'.trf({'n': people.length})
+                      : '别名：{names}'.trf({'names': aliases})),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(ctx, people),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('稍后处理'.tr),
+            ),
+          ],
+        ),
+      );
+      if (group == null || !mounted) return;
+
+      final keeper = await appDialog<Person>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('选择保留的人物'.tr),
+          content: SizedBox(
+            width: 520,
+            height: (group.length * 72.0).clamp(72.0, 420.0),
+            child: ListView.builder(
+              itemCount: group.length,
+              itemBuilder: (_, index) {
+                final person = group[index];
+                final details = <String>[
+                  if (person.alternateNames.isNotEmpty)
+                    '别名：{names}'
+                        .trf({'names': person.alternateNames.join(' / ')}),
+                  if (person.occupation.isNotEmpty)
+                    person.occupation.map((item) => item.tr).join(' / '),
+                  if (person.birthDate != null) '${person.birthDate!.year}',
+                ];
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: PersonAvatar(
+                    photoPath: person.photoPath,
+                    name: person.name,
+                    size: 44,
+                    fontSize: 18,
+                  ),
+                  title: Text(person.name),
+                  subtitle: details.isEmpty ? null : Text(details.join(' · ')),
+                  onTap: () => Navigator.pop(ctx, person),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('取消'.tr),
+            ),
+          ],
+        ),
+      );
+      if (keeper == null || !mounted) continue;
+
+      final duplicateNames = group
+          .where((person) => person.id != keeper.id)
+          .map((person) => person.name)
+          .join('、');
+      final confirmed = await appDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('确认合并人物'.tr),
+          content: Text('将“{duplicates}”合并到“{keeper}”。作品关联和人物资料会一起迁移。'
+              .trf({'duplicates': duplicateNames, 'keeper': keeper.name})),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('取消'.tr),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text('合并'.tr),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) continue;
+
+      try {
+        await provider.mergePeople(
+          keeper.id,
+          group
+              .where((person) => person.id != keeper.id)
+              .map((person) => person.id)
+              .toList(),
+        );
+        await provider.refreshPersonRelations();
+        mergedAny = true;
+        if (mounted) {
+          ToastUtil.show(
+              context, '已合并到“{name}”'.trf({'name': keeper.name}));
+        }
+      } catch (e) {
+        if (!mounted) return;
+        ToastUtil.show(context, '合并失败：{e}'.trf({'e': e}));
+        return;
+      }
+    }
+  }
+
   Future<void> _refreshRelations() async {
     final provider = context.read<AppProvider>();
-    // 显示加载弹窗
-    appDialog(
+    // 使用透明加载层，只保留遮罩和进度环，不显示对话框卡片背景。
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => PopScope(
+      builder: (_) => const PopScope(
         canPop: false,
         child: Center(
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Theme.of(ctx).colorScheme.surface,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(strokeWidth: 3),
-            ),
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(strokeWidth: 3),
           ),
         ),
       ),
@@ -787,14 +930,21 @@ class _PersonListPageState extends State<PersonListPage> {
       final result = await provider.refreshPersonRelations();
       if (!mounted) return;
       Navigator.pop(context); // 关闭加载弹窗
-      if (result.newPersons == 0 && result.newRelations == 0 && result.merged == 0) {
+      if (result.newPersons == 0 &&
+          result.newRelations == 0 &&
+          result.conflicts == 0) {
         ToastUtil.show(context, '已是最新，无新增关联'.tr);
       } else {
         final parts = <String>[];
-        if (result.merged > 0) parts.add('合并 {n} 个重复人物'.trf({'n': result.merged}));
         if (result.newPersons > 0) parts.add('新增 {n} 个人物'.trf({'n': result.newPersons}));
         if (result.newRelations > 0) parts.add('{n} 条关联'.trf({'n': result.newRelations}));
+        if (result.conflicts > 0) {
+          parts.add('{n} 个同名冲突已跳过'.trf({'n': result.conflicts}));
+        }
         ToastUtil.show(context, parts.join('，'));
+        if (result.conflicts > 0) {
+          await _resolveDuplicatePeople(showEmptyMessage: false);
+        }
       }
     } catch (e) {
       if (!mounted) return;

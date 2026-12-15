@@ -13,6 +13,7 @@ import '../../l10n/app_strings.dart';
 import '../../services/cloud/cloud_image_upload.dart';
 import '../../utils/image_path_helper.dart';
 import '../../utils/image_normalizer.dart';
+import '../../utils/person_name_matcher.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/fade_in_local_image.dart';
@@ -884,12 +885,42 @@ class _PersonFormPageState extends State<PersonFormPage> {
     return result ?? false;
   }
 
+  Future<bool> _confirmNameConflict(AppProvider provider) async {
+    final matches = findPeopleByAnyName(
+      provider.people.where((person) => person.id != widget.person?.id),
+      [_nameCtrl.text, ..._alternateNames],
+    );
+    if (matches.isEmpty) return true;
+
+    final names = matches.map((person) => person.name).join('、');
+    return await appDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('名称已被其他人物使用'.tr),
+            content: Text('与已有的人物“{names}”共享主名或别名，继续保存可能产生重复人物。'
+                .trf({'names': names})),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text('返回检查'.tr),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text('仍然保存'.tr),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
     try {
       final now = DateTime.now();
       final provider = context.read<AppProvider>();
+      if (!await _confirmNameConflict(provider) || !mounted) return;
 
       if (widget.person == null) {
         // 新建

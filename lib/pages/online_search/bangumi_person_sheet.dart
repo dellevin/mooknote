@@ -10,6 +10,7 @@ import '../../models/data_models.dart';
 import '../../providers/app_provider.dart';
 import '../../services/bangumi_service.dart';
 import '../../utils/image_path_helper.dart';
+import '../../utils/person_name_matcher.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_overlay.dart';
@@ -219,7 +220,7 @@ Future<String?> downloadBangumiImage(String? url, String targetPath) async {
 
 // ── 人物写入 / 关联写入 ──────────────────────────────────────────────
 
-/// 按 name 查找本地人物；有则合并更新，无则新增。
+/// 按主名或别名查找本地人物；有则合并更新，无则新增。
 /// 返回对应的本地人物，失败返回 null。
 Future<Person?> upsertBangumiPerson(
   BuildContext context,
@@ -233,8 +234,10 @@ Future<Person?> upsertBangumiPerson(
   final cn = bangumiNameCn(detail);
   final displayName = (cn != null && cn.isNotEmpty ? cn : name).trim();
   final provider = context.read<AppProvider>();
-  final matches =
-      provider.people.where((e) => !e.isDeleted && e.name == displayName).toList();
+  final matches = findPeopleByAnyName(
+    provider.people,
+    [displayName, name],
+  );
 
   Person? target;
   if (matches.length > 1) {
