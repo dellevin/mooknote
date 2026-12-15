@@ -14,6 +14,7 @@ import '../../utils/slide_up_page_route.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/local_search_query.dart';
 
 /// 搜索页面（带 Scaffold + AppBar）
 class SearchPage extends StatelessWidget {
@@ -183,6 +184,44 @@ class _SearchPageBodyState extends State<SearchPageBody> {
     final provider = context.read<AppProvider>();
     final kw = keyword.toLowerCase();
     final results = <_SearchResult>[];
+
+    final searchTags = parseTagSearchQuery(keyword);
+
+    if (searchTags.isNotEmpty) {
+      if (_showMovies) {
+        for (final movie in provider.movies.where((m) =>
+            !m.isDeleted && matchesAllSearchTags(m.genres, searchTags))) {
+          results.add(_SearchResult(type: 'movie', data: movie));
+        }
+      }
+      if (_showBooks) {
+        for (final book in provider.books.where((b) =>
+            !b.isDeleted && matchesAllSearchTags(b.genres, searchTags))) {
+          results.add(_SearchResult(type: 'book', data: book));
+        }
+      }
+      if (_showNotes) {
+        for (final note in provider.notes.where(
+            (n) => !n.isDeleted && matchesAllSearchTags(n.tags, searchTags))) {
+          results.add(_SearchResult(type: 'note', data: note));
+        }
+      }
+      if (_showGames) {
+        for (final game in provider.games.where((g) =>
+            !g.isDeleted && matchesAllSearchTags(g.genres, searchTags))) {
+          results.add(_SearchResult(type: 'game', data: game));
+        }
+      }
+
+      if (!mounted || token != _searchToken) return;
+      setState(() {
+        _results = results;
+        _hasSearched = true;
+        _matchingTags = [];
+        _selectedTag = null;
+      });
+      return;
+    }
 
     // 云模式：影视/书籍/游戏在服务端，直接走服务器关键词搜索（标题/别名），
     // 不参与本地内存过滤与分集/章节/关卡命中；笔记为全量实体，仍走内存

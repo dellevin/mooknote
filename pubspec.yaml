@@ -1,7 +1,7 @@
 name: mooknote
 description: "app for tracking movies, books, and notes"
 publish_to: 'none'
-version: 0.5.6+2020
+version: 0.5.7+2021
 
 environment:
   sdk: ^3.5.0

@@ -1613,9 +1613,9 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
     }
   }
 
-  /// 选择单集时长（时:分滚轮，值存总分钟数）
+  /// 填写单集时长（小时、分钟，值存总分钟数）
   Future<void> _editDuration() async {
-    final result = await DurationPicker.show(
+    final result = await DurationPicker.showManual(
       context: context,
       initialMinutes: _duration,
       title: _cfg.durationLabel,
