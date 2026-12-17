@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../models/data_models.dart';
 import '../database_helper.dart';
 import '../like_util.dart';
+import '../../utils/work_title_sort.dart';
 import '../playlist/playlist_dao.dart';
 
 /// 游戏数据访问对象
@@ -27,7 +28,11 @@ class GameDao {
       whereArgs: [0],
       orderBy: _buildGameOrderBy(sortMode),
     );
-    return List.generate(maps.length, (i) => Game.fromJson(maps[i]));
+    final games = List.generate(maps.length, (i) => Game.fromJson(maps[i]));
+    if (sortMode == 6) {
+      sortWorksByTitle(games, titleOf: (w) => w.title, idOf: (w) => w.id);
+    }
+    return games;
   });
 
   // 根据ID获取游戏记录
@@ -52,8 +57,15 @@ class GameDao {
       whereArgs.add(status);
     }
     final maps = await db.query('games', where: where, whereArgs: whereArgs,
-        orderBy: _buildGameOrderBy(sortMode), limit: limit, offset: offset);
-    return List.generate(maps.length, (i) => Game.fromJson(maps[i]));
+        orderBy: _buildGameOrderBy(sortMode),
+        limit: sortMode == 6 ? null : limit,
+        offset: sortMode == 6 ? null : offset);
+    final games = List.generate(maps.length, (i) => Game.fromJson(maps[i]));
+    if (sortMode != 6) return games;
+    sortWorksByTitle(games, titleOf: (w) => w.title, idOf: (w) => w.id);
+    if (offset >= games.length) return [];
+    final end = offset + limit;
+    return games.sublist(offset, end > games.length ? games.length : end);
   });
 
   static String _buildGameOrderBy(int sortMode) {

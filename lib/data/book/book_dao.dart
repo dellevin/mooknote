@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../models/data_models.dart';
 import '../database_helper.dart';
 import '../like_util.dart';
+import '../../utils/work_title_sort.dart';
 import '../playlist/playlist_dao.dart';
 
 /// 书籍数据访问对象
@@ -27,7 +28,11 @@ class BookDao {
       whereArgs: [0],
       orderBy: _buildBookOrderBy(sortMode),
     );
-    return List.generate(maps.length, (i) => Book.fromJson(maps[i]));
+    final books = List.generate(maps.length, (i) => Book.fromJson(maps[i]));
+    if (sortMode == 6) {
+      sortWorksByTitle(books, titleOf: (w) => w.title, idOf: (w) => w.id);
+    }
+    return books;
   });
 
   // 分页查询书籍记录
@@ -44,8 +49,15 @@ class BookDao {
       whereArgs.add(category);
     }
     final maps = await db.query('books', where: where, whereArgs: whereArgs,
-        orderBy: _buildBookOrderBy(sortMode), limit: limit, offset: offset);
-    return List.generate(maps.length, (i) => Book.fromJson(maps[i]));
+        orderBy: _buildBookOrderBy(sortMode),
+        limit: sortMode == 6 ? null : limit,
+        offset: sortMode == 6 ? null : offset);
+    final books = List.generate(maps.length, (i) => Book.fromJson(maps[i]));
+    if (sortMode != 6) return books;
+    sortWorksByTitle(books, titleOf: (w) => w.title, idOf: (w) => w.id);
+    if (offset >= books.length) return [];
+    final end = offset + limit;
+    return books.sublist(offset, end > books.length ? books.length : end);
   });
 
   static String _buildBookOrderBy(int sortMode) {

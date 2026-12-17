@@ -1039,6 +1039,11 @@ class _MainContentPageState extends State<MainContentPage> {
                                           '按上映时间排序',
                                           Icons.movie_creation_outlined
                                         ),
+                                        (
+                                          5,
+                                          '按作品名称排序',
+                                          Icons.sort_by_alpha_rounded
+                                        ),
                                       ], (v) {
                                         UserPrefs().setMovieSortMode(v);
                                         context
@@ -1103,6 +1108,11 @@ class _MainContentPageState extends State<MainContentPage> {
                                                   4,
                                                   '按出版时间排序',
                                                   Icons.auto_stories_outlined
+                                                ),
+                                                (
+                                                  6,
+                                                  '按作品名称排序',
+                                                  Icons.sort_by_alpha_rounded
                                                 ),
                                               ], (v) {
                                             UserPrefs().setBookSortMode(v);
@@ -1194,6 +1204,12 @@ class _MainContentPageState extends State<MainContentPage> {
                                                           '按通关时间排序',
                                                           Icons
                                                               .emoji_events_outlined
+                                                        ),
+                                                        (
+                                                          6,
+                                                          '按作品名称排序',
+                                                          Icons
+                                                              .sort_by_alpha_rounded
                                                         ),
                                                       ], (v) {
                                                     UserPrefs()

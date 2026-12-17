@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../models/data_models.dart';
 import '../database_helper.dart';
 import '../like_util.dart';
+import '../../utils/work_title_sort.dart';
 import '../playlist/playlist_dao.dart';
 
 /// 影视数据访问对象
@@ -27,7 +28,11 @@ class MovieDao {
       whereArgs: [0],
       orderBy: _buildMovieOrderBy(sortMode),
     );
-    return List.generate(maps.length, (i) => Movie.fromJson(maps[i]));
+    final movies = List.generate(maps.length, (i) => Movie.fromJson(maps[i]));
+    if (sortMode == 5) {
+      sortWorksByTitle(movies, titleOf: (w) => w.title, idOf: (w) => w.id);
+    }
+    return movies;
   });
 
   // 根据ID获取影视记录
@@ -56,8 +61,15 @@ class MovieDao {
       whereArgs.add(category);
     }
     final maps = await db.query('movies', where: where, whereArgs: whereArgs,
-        orderBy: _buildMovieOrderBy(sortMode), limit: limit, offset: offset);
-    return List.generate(maps.length, (i) => Movie.fromJson(maps[i]));
+        orderBy: _buildMovieOrderBy(sortMode),
+        limit: sortMode == 5 ? null : limit,
+        offset: sortMode == 5 ? null : offset);
+    final movies = List.generate(maps.length, (i) => Movie.fromJson(maps[i]));
+    if (sortMode != 5) return movies;
+    sortWorksByTitle(movies, titleOf: (w) => w.title, idOf: (w) => w.id);
+    if (offset >= movies.length) return [];
+    final end = offset + limit;
+    return movies.sublist(offset, end > movies.length ? movies.length : end);
   });
 
   static String _buildMovieOrderBy(int sortMode) {

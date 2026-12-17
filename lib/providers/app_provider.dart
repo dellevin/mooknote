@@ -36,6 +36,7 @@ import '../data/database_helper.dart';
 import '../utils/image_path_helper.dart';
 import '../utils/person_name_matcher.dart';
 import '../utils/user_prefs.dart';
+import '../utils/work_title_sort.dart';
 import '../utils/theme/app_theme.dart';
 import '../l10n/app_strings.dart';
 import '../services/font_download_manager.dart';
@@ -639,6 +640,32 @@ class AppProvider extends ChangeNotifier {
   /// 首屏加载条数（一次多加载，减少首屏滚动触底次数）
   static const int firstPageSize = 50;
 
+  final _movieTitlePageCache = _TitlePageCache<Movie>();
+  final _bookTitlePageCache = _TitlePageCache<Book>();
+  final _gameTitlePageCache = _TitlePageCache<Game>();
+
+  /// 云端名称排序：拉取当前筛选结果后按拼音排序并缓存，触底翻页不重复拉全量。
+  Future<List<T>> _cloudTitlePage<T>({
+    required _TitlePageCache<T> cache,
+    required String query,
+    required int offset,
+    required int limit,
+    required Future<List<T>> Function() loadAll,
+    required String Function(T) titleOf,
+    required String Function(T) idOf,
+  }) async {
+    if (offset == 0 || cache.query != query) {
+      final items = await loadAll();
+      sortWorksByTitle(items, titleOf: titleOf, idOf: idOf);
+      cache.items = items;
+      cache.query = query;
+    }
+    if (offset >= cache.items.length) return [];
+    final end = offset + limit;
+    return cache.items.sublist(
+        offset, end > cache.items.length ? cache.items.length : end);
+  }
+
   Future<List<Movie>> loadMoviesPaged(
       {String? status,
       String? category,
@@ -646,6 +673,18 @@ class AppProvider extends ChangeNotifier {
       int sortMode = 0,
       int? limit}) async {
     if (_cloudMovieMode) {
+      if (sortMode == 5) {
+        return _cloudTitlePage(
+          cache: _movieTitlePageCache,
+          query: '${_movieSearchKeyword ?? ''}|${status ?? ''}|${category ?? ''}',
+          offset: offset,
+          limit: limit ?? pageSize,
+          loadAll: () => cloudAllMovies(
+              status: status, category: category, keyword: _movieSearchKeyword),
+          titleOf: (movie) => movie.title,
+          idOf: (movie) => movie.id,
+        );
+      }
       final page = await _cloudMovie.pageMovies(
         status: status,
         category: category,
@@ -693,13 +732,18 @@ class AppProvider extends ChangeNotifier {
   }
 
   /// 云模式聚合页用：分页拉全量影视（可按状态过滤），绕过内存首页 50 条分片
-  Future<List<Movie>> cloudAllMovies({String? status}) async {
+  Future<List<Movie>> cloudAllMovies(
+      {String? status, String? category, String? keyword}) async {
     const pageSize = 100;
     final result = <Movie>[];
     var offset = 0;
     while (true) {
       final page = await _cloudMovie.pageMovies(
-          status: status, offset: offset, limit: pageSize);
+          status: status,
+          category: category,
+          keyword: keyword,
+          offset: offset,
+          limit: pageSize);
       result.addAll(page.list);
       if (page.list.isEmpty || result.length >= page.total) break;
       offset += page.list.length;
@@ -736,6 +780,18 @@ class AppProvider extends ChangeNotifier {
       int sortMode = 0,
       int? limit}) async {
     if (_cloudBookMode) {
+      if (sortMode == 6) {
+        return _cloudTitlePage(
+          cache: _bookTitlePageCache,
+          query: '${_bookSearchKeyword ?? ''}|${status ?? ''}|${category ?? ''}',
+          offset: offset,
+          limit: limit ?? pageSize,
+          loadAll: () => _cloudAllMain('books', Book.fromJson,
+              status: status, category: category, keyword: _bookSearchKeyword),
+          titleOf: (book) => book.title,
+          idOf: (book) => book.id,
+        );
+      }
       final page = await _cloudDomain.pageMain(
         'books',
         Book.fromJson,
@@ -778,6 +834,18 @@ class AppProvider extends ChangeNotifier {
       int sortMode = 0,
       int? limit}) async {
     if (_cloudGameMode) {
+      if (sortMode == 6) {
+        return _cloudTitlePage(
+          cache: _gameTitlePageCache,
+          query: '${_gameSearchKeyword ?? ''}|${status ?? ''}',
+          offset: offset,
+          limit: limit ?? pageSize,
+          loadAll: () => _cloudAllMain('games', Game.fromJson,
+              status: status, keyword: _gameSearchKeyword),
+          titleOf: (game) => game.title,
+          idOf: (game) => game.id,
+        );
+      }
       final page = await _cloudDomain.pageMain(
         'games',
         Game.fromJson,
@@ -826,13 +894,19 @@ class AppProvider extends ChangeNotifier {
     String domain,
     T Function(Map<String, dynamic>) parser, {
     String? status,
+    String? category,
+    String? keyword,
   }) async {
     const size = 100;
     final result = <T>[];
     var offset = 0;
     while (true) {
       final page = await _cloudDomain.pageMain(domain, parser,
-          status: status, offset: offset, limit: size);
+          status: status,
+          category: category,
+          keyword: keyword,
+          offset: offset,
+          limit: size);
       result.addAll(page.list);
       if (page.list.isEmpty || result.length >= page.total) break;
       offset += page.list.length;
@@ -4854,4 +4928,10 @@ class AppProvider extends ChangeNotifier {
     }
     return await _gameCharacterDao.getDeleted();
   }
+}
+
+
+class _TitlePageCache<T> {
+  String? query;
+  List<T> items = const [];
 }

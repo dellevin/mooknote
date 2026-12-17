@@ -423,6 +423,7 @@ const Map<String, String> enProfile = {
   '按影视评分排序': 'Sort by movie rating',
   '按观看日期排序': 'Sort by watch date',
   '按上映时间排序': 'Sort by release date',
+  '按作品名称排序': 'Sort by title',
   '阅读布局': 'Reading layout',
   '封面显示日期': 'Show date on covers',
   '封面右下角显示出版日期': 'Show publication date at the bottom-right of covers',
