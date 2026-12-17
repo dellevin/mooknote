@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
 import '../../models/data_models.dart';
 import '../../services/cloud/cloud_domain_data_service.dart';
 import '../../utils/user_prefs.dart';
@@ -154,5 +155,89 @@ class CustomModuleDesignDao {
       await txn.update('custom_modules', {'active_design_id': null, 'updated_at': now},
           where: 'id = ? AND active_design_id = ?', whereArgs: [moduleId, designId]);
     });
+  });
+
+  Future<List<CustomModuleDesign>> getDeletedDesigns() => _wrap('getDeletedDesigns', () async {
+    if (_cloudMode) {
+      final rows = await _cloud.deletedEntities('custom_module_designs', CustomModuleDesign.fromJson);
+      rows.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      return rows;
+    }
+    final db = await _dbHelper.database;
+    final maps = await db.query('custom_module_designs', where: 'is_deleted = 1', orderBy: 'updated_at DESC');
+    return maps.map(CustomModuleDesign.fromJson).toList();
+  });
+
+  Future<List<CustomModuleDesign>> getDesignsRawForModule(String moduleId) => _wrap('getDesignsRawForModule', () async {
+    if (_cloudMode) {
+      final rows = <CustomModuleDesign>[
+        ...await _cloud.listEntities('custom_module_designs', CustomModuleDesign.fromJson),
+        ...await _cloud.deletedEntities('custom_module_designs', CustomModuleDesign.fromJson),
+      ];
+      return rows.where((d) => d.moduleId == moduleId).toList();
+    }
+    final db = await _dbHelper.database;
+    final maps = await db.query('custom_module_designs', where: 'module_id = ?', whereArgs: [moduleId]);
+    return maps.map(CustomModuleDesign.fromJson).toList();
+  });
+
+  Future<CustomModuleDesign?> getDesignRaw(String id) => _wrap('getDesignRaw', () async {
+    if (_cloudMode) {
+      final map = await _cloud.getEntity('custom_module_designs', id);
+      return map == null ? null : CustomModuleDesign.fromJson(map);
+    }
+    final db = await _dbHelper.database;
+    final maps = await db.query('custom_module_designs', where: 'id = ?', whereArgs: [id], limit: 1);
+    return maps.isEmpty ? null : CustomModuleDesign.fromJson(maps.first);
+  });
+
+  Future<void> restoreDesign(String id) => _wrap('restoreDesign', () async {
+    final design = await getDesignRaw(id);
+    if (design == null) return;
+    final now = DateTime.now().toUtc().toIso8601String();
+    if (_cloudMode) {
+      await _cloud.restoreEntity('custom_module_designs', id);
+      final module = await _cloud.getEntity('custom_modules', design.moduleId);
+      if (module != null && module['active_design_id'] == null) {
+        await setActiveDesign(design.moduleId, id);
+      }
+      return;
+    }
+    final db = await _dbHelper.database;
+    await db.transaction((txn) async {
+      await txn.update('custom_module_designs', {'is_deleted': 0, 'updated_at': now}, where: 'id = ?', whereArgs: [id]);
+      final modules = await txn.query('custom_modules', columns: ['active_design_id'],
+          where: 'id = ? AND is_deleted = 0', whereArgs: [design.moduleId], limit: 1);
+      if (modules.isNotEmpty && modules.first['active_design_id'] == null) {
+        await txn.update('custom_module_designs', {'is_active': 1}, where: 'id = ?', whereArgs: [id]);
+        await txn.update('custom_modules', {'active_design_id': id, 'updated_at': now},
+            where: 'id = ?', whereArgs: [design.moduleId]);
+      }
+    });
+  });
+
+  Future<int> permanentDeleteDesign(String id, {DatabaseExecutor? txn}) => _wrap('permanentDeleteDesign', () async {
+    if (_cloudMode) {
+      final design = await getDesignRaw(id);
+      if (design != null) {
+        final module = await _cloud.getEntity('custom_modules', design.moduleId);
+        if (module != null && module['active_design_id'] == id) {
+          await _cloud.updateEntity('custom_modules', design.moduleId, {
+            'active_design_id': null,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          });
+        }
+      }
+      await _cloud.permanentDeleteEntity('custom_module_designs', id);
+      return 1;
+    }
+    final db = txn ?? await _dbHelper.database;
+    final maps = await db.query('custom_module_designs', where: 'id = ?', whereArgs: [id], limit: 1);
+    final design = maps.isEmpty ? null : CustomModuleDesign.fromJson(maps.first);
+    if (design != null) {
+      await db.update('custom_modules', {'active_design_id': null},
+          where: 'id = ? AND active_design_id = ?', whereArgs: [design.moduleId, id]);
+    }
+    return db.delete('custom_module_designs', where: 'id = ?', whereArgs: [id]);
   });
 }

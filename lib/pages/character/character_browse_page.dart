@@ -6,6 +6,7 @@ import '../../models/data_models.dart';
 import '../../providers/app_provider.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/app_overlay.dart';
 import '../../widgets/fade_in_local_image.dart';
 import 'character_detail_page.dart';
 
@@ -22,12 +23,21 @@ class _CharacterBrowsePageState extends State<CharacterBrowsePage> {
   bool _loadError = false;
   List<CharacterAppearance> _items = const [];
   late int _layoutStyle;
+  bool _isSearching = false;
+  final _searchController = TextEditingController();
+  String _searchKeyword = '';
 
   @override
   void initState() {
     super.initState();
     _layoutStyle = UserPrefs().characterBrowseLayoutStyle;
     _loadItems();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadItems() async {
@@ -100,10 +110,113 @@ class _CharacterBrowsePageState extends State<CharacterBrowsePage> {
     }
   }
 
-  Future<void> _toggleLayout() async {
-    final next = _layoutStyle == 0 ? 1 : 0;
-    await UserPrefs().setCharacterBrowseLayoutStyle(next);
-    if (mounted) setState(() => _layoutStyle = next);
+  Future<void> _showLayoutSheet() async {
+    final colors = Theme.of(context).colorScheme;
+    final options = <(int, IconData, String)>[
+      (0, Icons.grid_view_rounded, '瀑布流'.tr),
+      (1, Icons.view_agenda_rounded, '列表'.tr),
+    ];
+    await appModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 4),
+                child: Container(
+                  width: 28,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: colors.onSurface.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Text('显示方式'.tr,
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface)),
+            ),
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (var i = 0; i < options.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 0.5,
+                        thickness: 0.5,
+                        indent: 56,
+                        color: colors.outlineVariant.withValues(alpha: 0.3),
+                      ),
+                    _buildLayoutOption(sheetContext, options[i], colors),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLayoutOption(
+    BuildContext sheetContext,
+    (int, IconData, String) option,
+    ColorScheme colors,
+  ) {
+    final selected = _layoutStyle == option.$1;
+    return InkWell(
+      onTap: () async {
+        final navigator = Navigator.of(sheetContext);
+        await UserPrefs().setCharacterBrowseLayoutStyle(option.$1);
+        if (!mounted) return;
+        setState(() => _layoutStyle = option.$1);
+        navigator.pop();
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(option.$2, size: 17, color: colors.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(option.$3,
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight:
+                        selected ? FontWeight.w600 : FontWeight.w400,
+                    color: colors.onSurface)),
+          ),
+          if (selected)
+            Icon(Icons.check_rounded, size: 19, color: colors.primary),
+        ]),
+      ),
+    );
   }
 
   String _typeLabel(String type) => switch (type) {
@@ -119,6 +232,16 @@ class _CharacterBrowsePageState extends State<CharacterBrowsePage> {
         'game' => Icons.sports_esports_outlined,
         _ => Icons.category_outlined,
       };
+
+  List<CharacterAppearance> get _filteredItems {
+    final keyword = _searchKeyword.trim().toLowerCase();
+    if (keyword.isEmpty) return _items;
+    return _items.where((item) {
+      final aliases = item.character.aliases as List<String>;
+      return item.name.toLowerCase().contains(keyword) ||
+          aliases.any((alias) => alias.toLowerCase().contains(keyword));
+    }).toList();
+  }
 
   void _openDetail(CharacterAppearance item) {
     Navigator.push(
@@ -138,26 +261,89 @@ class _CharacterBrowsePageState extends State<CharacterBrowsePage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final searchWidth =
+        (MediaQuery.of(context).size.width - 132).clamp(180.0, 320.0);
     return Scaffold(
       backgroundColor: colors.surface,
       appBar: AppBar(
         leading: const AppBackButton(),
         title: Text('角色'.tr),
         actions: [
-          IconButton(
-            onPressed: _toggleLayout,
-            tooltip: (_layoutStyle == 0 ? '列表' : '瀑布流').tr,
-            icon: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: Icon(
-                _layoutStyle == 0
-                    ? Icons.view_agenda_outlined
-                    : Icons.grid_view_outlined,
-                key: ValueKey(_layoutStyle),
-              ),
-            ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.centerRight,
+            child: _isSearching
+                ? Container(
+                    width: searchWidth,
+                    height: 40,
+                    margin: const EdgeInsets.only(left: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.search,
+                          size: 19,
+                          color: colors.onSurface.withValues(alpha: 0.4)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchController,
+                          autofocus: true,
+                          cursorColor: colors.primary,
+                          style:
+                              TextStyle(color: colors.onSurface, fontSize: 14),
+                          decoration: InputDecoration(
+                            hintText: '搜索角色名称或别名'.tr,
+                            hintStyle: TextStyle(
+                                fontSize: 13,
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.35)),
+                            isDense: true,
+                            contentPadding:
+                                const EdgeInsets.symmetric(vertical: 10),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
+                          ),
+                          onChanged: (value) =>
+                              setState(() => _searchKeyword = value),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          _searchController.clear();
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          setState(() {
+                            _searchKeyword = '';
+                            _isSearching = false;
+                          });
+                        },
+                        child: Icon(Icons.close,
+                            size: 17,
+                            color: colors.onSurface.withValues(alpha: 0.45)),
+                      ),
+                    ]),
+                  )
+                : IconButton(
+                    icon: const Icon(Icons.search),
+                    tooltip: '搜索'.tr,
+                    onPressed: () => setState(() => _isSearching = true),
+                  ),
           ),
-          const SizedBox(width: 4),
+          if (!_isSearching)
+            IconButton(
+              icon: const Icon(Icons.more_vert),
+              tooltip: '显示方式'.tr,
+              onPressed: _showLayoutSheet,
+            ),
+          const SizedBox(width: 8),
         ],
       ),
       body: _buildBody(colors),
@@ -207,13 +393,30 @@ class _CharacterBrowsePageState extends State<CharacterBrowsePage> {
       );
     }
 
+    final filteredItems = _filteredItems;
+    if (filteredItems.isEmpty) return _buildSearchEmptyState(colors);
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 220),
-      child: _layoutStyle == 0 ? _buildMasonry(colors) : _buildList(colors),
+      child: _layoutStyle == 0
+          ? _buildMasonry(colors, filteredItems)
+          : _buildList(colors, filteredItems),
     );
   }
 
-  Widget _buildMasonry(ColorScheme colors) {
+  Widget _buildSearchEmptyState(ColorScheme colors) {
+    return Center(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.search_off_rounded,
+            size: 42, color: colors.onSurface.withValues(alpha: 0.25)),
+        const SizedBox(height: 12),
+        Text('未找到匹配的角色'.tr,
+            style: TextStyle(color: colors.onSurfaceVariant)),
+      ]),
+    );
+  }
+
+  Widget _buildMasonry(
+      ColorScheme colors, List<CharacterAppearance> items) {
     return LayoutBuilder(
       key: const ValueKey('masonry'),
       builder: (context, constraints) {
@@ -227,20 +430,20 @@ class _CharacterBrowsePageState extends State<CharacterBrowsePage> {
           crossAxisCount: columns,
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
-          itemCount: _items.length,
-          itemBuilder: (_, index) => _buildGridCard(_items[index], colors),
+          itemCount: items.length,
+          itemBuilder: (_, index) => _buildGridCard(items[index], colors),
         );
       },
     );
   }
 
-  Widget _buildList(ColorScheme colors) {
+  Widget _buildList(ColorScheme colors, List<CharacterAppearance> items) {
     return ListView.separated(
       key: const ValueKey('list'),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
-      itemCount: _items.length,
+      itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: 5),
-      itemBuilder: (_, index) => _buildListCard(_items[index], colors),
+      itemBuilder: (_, index) => _buildListCard(items[index], colors),
     );
   }
 

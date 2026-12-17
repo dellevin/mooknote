@@ -25,6 +25,9 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
   // 正在添加/移除的条目，防止 await 期间连点造成重复插入
   final Set<String> _busyItemIds = {};
   String _keyword = '';
+  final Set<String> _selectedItemIds = {};
+  bool _batchMode = false;
+  bool _batchAdding = false;
   bool _loading = true;
   // 云模式内存只有首页分片，候选列表需要全量作品
   List<Movie> _cloudMovies = const [];
@@ -94,6 +97,8 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
                     ? m.directors.take(2).join(' / ')
                     : '',
                 type: 'movie',
+                tags: m.genres,
+                searchValues: [...m.alternateTitles, ...m.directors, ...m.writers, ...m.actors],
               ))
           .toList();
     } else {
@@ -107,6 +112,8 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
             rating: b.rating,
             subtitle: b.authors.isNotEmpty ? b.authors.take(2).join(' / ') : '',
             type: 'book',
+            tags: b.genres,
+            searchValues: [...b.alternateTitles, ...b.authors, ...b.translators, if (b.publisher != null) b.publisher!],
           )));
     }
     if (type == 'game' || type == 'all') {
@@ -118,15 +125,22 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
             subtitle:
                 g.developer.isNotEmpty ? g.developer.take(2).join(' / ') : '',
             type: 'game',
+            tags: g.genres,
+            searchValues: [...g.developer, ...g.platforms],
           )));
     }
 
-    // 搜索过滤
-    if (_keyword.isNotEmpty) {
-      items = items
-          .where((i) => i.title.toLowerCase().contains(_keyword.toLowerCase()))
-          .toList();
-    }
+    // #标签可连续输入，也可用空格与普通关键词混合；多个标签取交集。
+    final tagPattern = RegExp(r'#([^#\s]+)');
+    final tags = tagPattern.allMatches(_keyword).map((m) => m.group(1)!.toLowerCase()).toSet();
+    final keywords = _keyword.replaceAll(tagPattern, ' ').replaceAll('#', ' ')
+        .trim().toLowerCase().split(RegExp(r'\s+')).where((k) => k.isNotEmpty).toList();
+    items = items.where((item) {
+      final text = [item.title, ...item.tags, ...item.searchValues].join('\n').toLowerCase();
+      final itemTags = item.tags.map((t) => t.toLowerCase()).toSet();
+      return keywords.every(text.contains) && tags.every(itemTags.contains);
+    }).toList();
+    final selectableIds = items.where((i) => !_existingItemIds.contains(i.id)).map((i) => i.id).toSet();
 
     return Scaffold(
       appBar: AppBar(
@@ -134,7 +148,29 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
         title: Text(type == 'all'
             ? '添加条目'.tr
             : '添加{type}'.trf({'type': widget.playlist.typeLabel.tr})),
+        actions: [
+          TextButton(
+            onPressed: _batchAdding || _loading || _busyItemIds.isNotEmpty ? null : () => setState(() {
+              _batchMode = !_batchMode;
+              _selectedItemIds.clear();
+            }),
+            child: Text((_batchMode ? '取消' : '批量添加').tr),
+          ),
+        ],
       ),
+      bottomNavigationBar: _batchMode
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: FilledButton(
+                  onPressed: _batchAdding || _selectedItemIds.isEmpty ? null : _addSelectedItems,
+                  child: _batchAdding
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text('添加所选（{n}）'.trf({'n': _selectedItemIds.length})),
+                ),
+              ),
+            )
+          : null,
       body: Column(
         children: [
           // 搜索框
@@ -144,9 +180,9 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
               controller: _searchController,
               style: TextStyle(fontSize: 15, color: colors.onSurface),
               decoration: InputDecoration(
-                hintText: type == 'all'
-                    ? '搜索影视/书籍/游戏'.tr
-                    : '搜索{type}名称'.trf({'type': widget.playlist.typeLabel.tr}),
+                hintText: '搜索名称、标签、作者、导演、演员…'.tr,
+                helperText: '输入 #科幻#冒险 可组合筛选标签，也可混合关键词'.tr,
+                helperMaxLines: 2,
                 hintStyle: TextStyle(
                     color: colors.onSurface.withValues(alpha: 0.3),
                     fontSize: 15),
@@ -187,6 +223,26 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
               onChanged: (v) => setState(() => _keyword = v),
             ),
           ),
+          if (_batchMode)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(child: Text('已选 {n} 项'.trf({'n': _selectedItemIds.length}))),
+                  TextButton(
+                    onPressed: _batchAdding || selectableIds.isEmpty ? null : () => setState(() {
+                      if (_selectedItemIds.containsAll(selectableIds)) {
+                        _selectedItemIds.removeAll(selectableIds);
+                      } else {
+                        _selectedItemIds.addAll(selectableIds);
+                      }
+                    }),
+                    child: Text((_selectedItemIds.containsAll(selectableIds) && selectableIds.isNotEmpty
+                        ? '取消选择当前结果' : '全选当前结果').tr),
+                  ),
+                ],
+              ),
+            ),
           // 列表
           Expanded(
             child: _loading
@@ -220,6 +276,38 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
     );
   }
 
+  Future<void> _addSelectedItems() async {
+    final provider = context.read<AppProvider>();
+    final selected = Set<String>.from(_selectedItemIds);
+    setState(() => _batchAdding = true);
+    try {
+      final existing = (await provider.getPlaylistItemIds(widget.playlist.id)).toSet();
+      for (final id in selected) {
+        if (!existing.contains(id)) {
+          await provider.addPlaylistItem(PlaylistItem(
+            id: const Uuid().v4(),
+            playlistId: widget.playlist.id,
+            itemId: id,
+            addedAt: DateTime.now(),
+          ));
+          existing.add(id);
+        }
+        if (mounted) {
+          setState(() {
+            if (!_existingItemIds.contains(id)) _existingItemIds.add(id);
+            _selectedItemIds.remove(id);
+          });
+        }
+      }
+      if (mounted) ToastUtil.show(context, '所选作品已添加'.tr);
+    } catch (error) {
+      // 已成功的项目保留，未成功的继续选中，便于重试且不会重复添加。
+      if (mounted) ToastUtil.show(context, databaseWriteErrorMessage(error).tr);
+    } finally {
+      if (mounted) setState(() => _batchAdding = false);
+    }
+  }
+
   Widget _buildItem(
       BuildContext context, _SelectableItem item, AppProvider provider) {
     final colors = Theme.of(context).colorScheme;
@@ -228,6 +316,14 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
 
     return GestureDetector(
       onTap: () async {
+        if (_batchAdding) return;
+        if (_batchMode) {
+          if (isAdded) return;
+          setState(() {
+            if (!_selectedItemIds.add(item.id)) _selectedItemIds.remove(item.id);
+          });
+          return;
+        }
         // 防止快速连点：await 期间集合尚未更新，会重复插入/删除
         if (_busyItemIds.contains(item.id)) return;
         _busyItemIds.add(item.id);
@@ -353,7 +449,13 @@ class _PlaylistAddItemPageState extends State<PlaylistAddItemPage> {
               const SizedBox(width: 40),
             if (isAdded) ...[
               const SizedBox(width: 6),
+              Text('已添加'.tr, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.45))),
+              const SizedBox(width: 4),
               Icon(Icons.check_circle, size: 18, color: colors.primary),
+            ] else if (_batchMode) ...[
+              const SizedBox(width: 8),
+              Icon(_selectedItemIds.contains(item.id) ? Icons.check_box : Icons.check_box_outline_blank,
+                  color: _selectedItemIds.contains(item.id) ? colors.primary : colors.outline),
             ],
           ],
         ),
@@ -403,6 +505,8 @@ class _SelectableItem {
   final double? rating;
   final String subtitle;
   final String type;
+  final List<String> tags;
+  final List<String> searchValues;
 
   _SelectableItem({
     required this.id,
@@ -411,5 +515,7 @@ class _SelectableItem {
     this.rating,
     this.subtitle = '',
     required this.type,
+    this.tags = const [],
+    this.searchValues = const [],
   });
 }

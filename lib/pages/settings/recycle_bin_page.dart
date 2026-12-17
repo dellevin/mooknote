@@ -7,6 +7,8 @@ import '../../models/data_models.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/custom_module_icon.dart';
+import '../../widgets/fade_in_local_image.dart';
 
 /// 回收站页面
 class RecycleBinPage extends StatefulWidget {
@@ -29,11 +31,14 @@ enum _ItemType {
   movieCharacter,
   bookCharacter,
   gameCharacter,
+  customModule,
+  customModuleDesign,
   customModuleItem,
   playlist
 }
 
 class _DeletedItem {
+  final Object source;
   final _ItemType type;
   final String id;
   final String title;
@@ -42,7 +47,8 @@ class _DeletedItem {
   final String typeLabel;
 
   _DeletedItem.movie(Movie m)
-      : type = _ItemType.movie,
+      : source = m,
+        type = _ItemType.movie,
         id = m.id,
         title = m.title,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(m.updatedAt)}),
@@ -50,7 +56,8 @@ class _DeletedItem {
         typeLabel = '影视'.tr;
 
   _DeletedItem.book(Book b)
-      : type = _ItemType.book,
+      : source = b,
+        type = _ItemType.book,
         id = b.id,
         title = b.title,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(b.updatedAt)}),
@@ -58,7 +65,8 @@ class _DeletedItem {
         typeLabel = '书籍'.tr;
 
   _DeletedItem.note(Note n)
-      : type = _ItemType.note,
+      : source = n,
+        type = _ItemType.note,
         id = n.id,
         title = n.title.isNotEmpty ? n.title : n.summary,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(n.updatedAt)}),
@@ -66,7 +74,8 @@ class _DeletedItem {
         typeLabel = '笔记'.tr;
 
   _DeletedItem.movieReview(MovieReview r)
-      : type = _ItemType.movieReview,
+      : source = r,
+        type = _ItemType.movieReview,
         id = r.id,
         title = r.content.isNotEmpty ? markdownToPlainText(r.content) : '影评'.tr,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(r.updatedAt)}),
@@ -74,7 +83,8 @@ class _DeletedItem {
         typeLabel = '影评'.tr;
 
   _DeletedItem.bookReview(BookReview r)
-      : type = _ItemType.bookReview,
+      : source = r,
+        type = _ItemType.bookReview,
         id = r.id,
         title = r.content.isNotEmpty ? markdownToPlainText(r.content) : '书评'.tr,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(r.updatedAt)}),
@@ -82,7 +92,8 @@ class _DeletedItem {
         typeLabel = '书评'.tr;
 
   _DeletedItem.bookExcerpt(BookExcerpt e)
-      : type = _ItemType.bookExcerpt,
+      : source = e,
+        type = _ItemType.bookExcerpt,
         id = e.id,
         title = e.content.isNotEmpty ? e.content : '摘抄'.tr,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(e.updatedAt)}),
@@ -90,7 +101,8 @@ class _DeletedItem {
         typeLabel = '书摘'.tr;
 
   _DeletedItem.game(Game g)
-      : type = _ItemType.game,
+      : source = g,
+        type = _ItemType.game,
         id = g.id,
         title = g.title,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(g.updatedAt)}),
@@ -98,7 +110,8 @@ class _DeletedItem {
         typeLabel = '游戏'.tr;
 
   _DeletedItem.gameReview(GameReview r)
-      : type = _ItemType.gameReview,
+      : source = r,
+        type = _ItemType.gameReview,
         id = r.id,
         title =
             r.content.isNotEmpty ? markdownToPlainText(r.content) : '游戏评价'.tr,
@@ -107,7 +120,8 @@ class _DeletedItem {
         typeLabel = '游戏评价'.tr;
 
   _DeletedItem.person(Person p)
-      : type = _ItemType.person,
+      : source = p,
+        type = _ItemType.person,
         id = p.id,
         title = p.name,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(p.updatedAt)}),
@@ -115,7 +129,8 @@ class _DeletedItem {
         typeLabel = '人物'.tr;
 
   _DeletedItem.movieCharacter(MovieCharacter c)
-      : type = _ItemType.movieCharacter,
+      : source = c,
+        type = _ItemType.movieCharacter,
         id = c.id,
         title = c.name,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(c.updatedAt)}),
@@ -123,7 +138,8 @@ class _DeletedItem {
         typeLabel = '影视角色'.tr;
 
   _DeletedItem.bookCharacter(BookCharacter c)
-      : type = _ItemType.bookCharacter,
+      : source = c,
+        type = _ItemType.bookCharacter,
         id = c.id,
         title = c.name,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(c.updatedAt)}),
@@ -131,15 +147,35 @@ class _DeletedItem {
         typeLabel = '书籍角色'.tr;
 
   _DeletedItem.gameCharacter(GameCharacter c)
-      : type = _ItemType.gameCharacter,
+      : source = c,
+        type = _ItemType.gameCharacter,
         id = c.id,
         title = c.name,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(c.updatedAt)}),
         icon = Icons.sports_esports_outlined,
         typeLabel = '游戏角色'.tr;
 
+  _DeletedItem.customModule(CustomModule module)
+      : source = module,
+        type = _ItemType.customModule,
+        id = module.id,
+        title = module.name,
+        subtitle = '删除于 {date}'.trf({'date': _fmtDate(module.updatedAt)}),
+        icon = Icons.dashboard_customize_outlined,
+        typeLabel = '自定义分类'.tr;
+
+  _DeletedItem.customModuleDesign(CustomModuleDesign design, String moduleName)
+      : source = design,
+        type = _ItemType.customModuleDesign,
+        id = design.id,
+        title = design.name,
+        subtitle = '删除于 {date}'.trf({'date': _fmtDate(design.updatedAt)}),
+        icon = Icons.article_outlined,
+        typeLabel = '{name} · 表单设计'.trf({'name': moduleName});
+
   _DeletedItem.customModuleItem(CustomModuleItem i, String moduleName)
-      : type = _ItemType.customModuleItem,
+      : source = i,
+        type = _ItemType.customModuleItem,
         id = i.id,
         title = i.title,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(i.updatedAt)}),
@@ -147,12 +183,31 @@ class _DeletedItem {
         typeLabel = moduleName;
 
   _DeletedItem.playlist(Playlist p)
-      : type = _ItemType.playlist,
+      : source = p,
+        type = _ItemType.playlist,
         id = p.id,
         title = p.name,
         subtitle = '删除于 {date}'.trf({'date': _fmtDate(p.updatedAt)}),
         icon = Icons.playlist_play_outlined,
         typeLabel = '片单'.tr;
+
+  String? get imagePath {
+    final value = source;
+    if (value is Movie) return value.posterPath;
+    if (value is Book) return value.coverPath;
+    if (value is Note) return value.images.isEmpty ? null : value.images.first;
+    if (value is Game) return value.coverPath;
+    if (value is MovieReview) return value.images.isEmpty ? null : value.images.first;
+    if (value is BookReview) return value.images.isEmpty ? null : value.images.first;
+    if (value is GameReview) return value.images.isEmpty ? null : value.images.first;
+    if (value is Person) return value.photoPath;
+    if (value is MovieCharacter) return value.imagePath;
+    if (value is BookCharacter) return value.imagePath;
+    if (value is GameCharacter) return value.imagePath;
+    if (value is CustomModuleItem) return value.coverPath;
+    if (value is Playlist) return value.coverPath;
+    return null;
+  }
 
   static String _fmtDate(DateTime dt) =>
       '${dt.year}.${dt.month.toString().padLeft(2, '0')}.${dt.day.toString().padLeft(2, '0')}';
@@ -162,6 +217,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
   List<_DeletedItem> _allItems = [];
   _ItemType? _filterType;
   bool _isLoading = true;
+  bool _isClearing = false;
 
   List<_DeletedItem> get _filteredItems => _filterType == null
       ? _allItems
@@ -173,9 +229,9 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
     _loadDeletedItems();
   }
 
-  Future<void> _loadDeletedItems() async {
+  Future<void> _loadDeletedItems({bool showLoading = true, bool finishClearing = false}) async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    if (showLoading) setState(() => _isLoading = true);
     final provider = context.read<AppProvider>();
     final movies = await provider.getDeletedMovies();
     final books = await provider.getDeletedBooks();
@@ -189,10 +245,15 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
     final movieCharacters = await provider.getDeletedMovieCharacters();
     final bookCharacters = await provider.getDeletedBookCharacters();
     final gameCharacters = await provider.getDeletedGameCharacters();
+    final customModules = await provider.getDeletedCustomModules();
+    final customDesigns = await provider.getDeletedCustomModuleDesigns();
     final customItems = await provider.getDeletedCustomModuleItems();
     final playlists = await provider.getDeletedPlaylists();
-    // 仅显示所属模块仍存在的条目；模块整体删除时其条目随之隐藏
-    final moduleNames = {for (final m in provider.customModules) m.id: m.name};
+    // 只显示删除树根：分类删除时隐藏其级联删除的设计和条目，避免重复恢复/彻底删除。
+    final activeModuleNames = {for (final m in provider.customModules) m.id: m.name};
+    final deletedModuleNames = {for (final m in customModules) m.id: m.name};
+    final moduleNames = {...activeModuleNames, ...deletedModuleNames};
+    final deletedModuleIds = deletedModuleNames.keys.toSet();
     if (!mounted) return;
     setState(() {
       _allItems = [
@@ -208,12 +269,17 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         for (final c in movieCharacters) _DeletedItem.movieCharacter(c),
         for (final c in bookCharacters) _DeletedItem.bookCharacter(c),
         for (final c in gameCharacters) _DeletedItem.gameCharacter(c),
+        for (final m in customModules) _DeletedItem.customModule(m),
+        for (final d in customDesigns)
+          if (!deletedModuleIds.contains(d.moduleId) && moduleNames.containsKey(d.moduleId))
+            _DeletedItem.customModuleDesign(d, moduleNames[d.moduleId]!),
         for (final i in customItems)
-          if (moduleNames.containsKey(i.moduleId))
-            _DeletedItem.customModuleItem(i, moduleNames[i.moduleId]!),
+          if (!deletedModuleIds.contains(i.moduleId) && activeModuleNames.containsKey(i.moduleId))
+            _DeletedItem.customModuleItem(i, activeModuleNames[i.moduleId]!),
         for (final p in playlists) _DeletedItem.playlist(p),
       ];
       _isLoading = false;
+      if (finishClearing) _isClearing = false;
     });
   }
 
@@ -230,7 +296,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: TextButton(
-                onPressed: _showClearAllDialog,
+                onPressed: _isClearing ? null : _showClearAllDialog,
                 style: TextButton.styleFrom(
                   backgroundColor: colors.surface,
                   foregroundColor: Colors.red,
@@ -244,9 +310,14 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                   ),
                   minimumSize: Size.zero,
                 ),
-                child: Text('清空'.tr,
-                    style: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.w500)),
+                child: _isClearing
+                    ? SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: colors.error),
+                      )
+                    : Text('清空'.tr,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
               ),
             ),
         ],
@@ -257,7 +328,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                   strokeWidth: 2, color: colors.primary))
           : Column(
               children: [
-                if (_allItems.isNotEmpty) _buildFilterRow(),
+                _buildFilterRow(),
+                if (_isClearing) const LinearProgressIndicator(minHeight: 2),
                 Expanded(
                   child: _filteredItems.isEmpty
                       ? _buildEmptyState()
@@ -293,6 +365,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       _filterChip('影视角色'.tr, _ItemType.movieCharacter),
       _filterChip('书籍角色'.tr, _ItemType.bookCharacter),
       _filterChip('游戏角色'.tr, _ItemType.gameCharacter),
+      _filterChip('自定义分类'.tr, _ItemType.customModule),
+      _filterChip('表单设计'.tr, _ItemType.customModuleDesign),
       _filterChip('自定义条目'.tr, _ItemType.customModuleItem),
       _filterChip('片单'.tr, _ItemType.playlist),
     ];
@@ -341,7 +415,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         ? _allItems.length
         : _allItems.where((i) => i.type == type).length;
     return GestureDetector(
-      onTap: () => setState(() => _filterType = type),
+      onTap: _isClearing ? null : () => setState(() => _filterType = type),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
@@ -375,8 +449,10 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
             .removeWhere((e) => e.id == item.id && e.type == item.type));
         _doPermanentDelete(item);
       },
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: GestureDetector(
+        onTap: () => _showPreview(item),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: BoxDecoration(
           color: colors.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(8),
@@ -394,8 +470,18 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: colors.outlineVariant, width: 0.5),
                 ),
-                child: Icon(item.icon,
-                    size: 20, color: colors.onSurface.withValues(alpha: 0.5)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: item.imagePath != null && item.imagePath!.isNotEmpty
+                      ? FadeInLocalImage(
+                          path: item.imagePath,
+                          width: 40,
+                          height: 40,
+                          fit: BoxFit.cover,
+                          errorWidget: _buildFallbackVisual(item, colors),
+                        )
+                      : _buildFallbackVisual(item, colors),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -454,6 +540,205 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
               _actionBtn(Icons.delete_outline, '删除'.tr, colors.error,
                   () => _permanentDelete(item)),
             ],
+          ),
+        ),
+      ),
+      ),
+    );
+  }
+
+  Widget _buildFallbackVisual(_DeletedItem item, ColorScheme colors) {
+    final source = item.source;
+    if (source is CustomModule) {
+      return Center(
+        child: buildCustomModuleIcon(
+          source.icon,
+          size: 18,
+          color: colors.onSurface.withValues(alpha: 0.5),
+          fallback: item.icon,
+        ),
+      );
+    }
+    return Center(
+      child: Icon(item.icon, size: 20, color: colors.onSurface.withValues(alpha: 0.5)),
+    );
+  }
+
+  List<(String, String)> _previewDetails(_DeletedItem item) {
+    final value = item.source;
+    final details = <(String, String)>[];
+    void add(String label, Object? content) {
+      final text = content?.toString().trim() ?? '';
+      if (text.isNotEmpty) details.add((label, text));
+    }
+
+    if (value is Movie) {
+      add('导演'.tr, value.directors.join(' / '));
+      add('类型'.tr, value.genres.join(' / '));
+      add('评分'.tr, value.rating);
+      add('简介'.tr, value.summary);
+    } else if (value is Book) {
+      add('作者'.tr, value.authors.join(' / '));
+      add('出版社'.tr, value.publisher);
+      add('类型'.tr, value.genres.join(' / '));
+      add('评分'.tr, value.rating);
+      add('简介'.tr, value.summary);
+    } else if (value is Note) {
+      add('标签'.tr, value.tags.join(' / '));
+      add('内容'.tr, markdownToPlainText(value.content));
+    } else if (value is Game) {
+      add('平台'.tr, value.platforms.join(' / '));
+      add('开发者'.tr, value.developer.join(' / '));
+      add('类型'.tr, value.genres.join(' / '));
+      add('评分'.tr, value.rating);
+      add('简介'.tr, value.summary);
+    } else if (value is MovieReview) {
+      add('作者'.tr, value.reviewer);
+      add('来源'.tr, value.source);
+      add('内容'.tr, markdownToPlainText(value.content));
+    } else if (value is BookReview) {
+      add('作者'.tr, value.reviewer);
+      add('来源'.tr, value.source);
+      add('内容'.tr, markdownToPlainText(value.content));
+    } else if (value is GameReview) {
+      add('内容'.tr, markdownToPlainText(value.content));
+    } else if (value is BookExcerpt) {
+      add('章节'.tr, value.chapter);
+      add('摘抄'.tr, value.content);
+      add('感想'.tr, value.comment);
+    } else if (value is Person) {
+      add('职业'.tr, value.occupation.join(' / '));
+      add('出生地'.tr, value.birthPlace);
+      add('简介'.tr, value.summary);
+    } else if (value is MovieCharacter) {
+      add('角色'.tr, value.role);
+      add('标签'.tr, value.tags.join(' / '));
+      add('简介'.tr, value.description);
+    } else if (value is BookCharacter) {
+      add('角色'.tr, value.role);
+      add('标签'.tr, value.tags.join(' / '));
+      add('简介'.tr, value.description);
+    } else if (value is GameCharacter) {
+      add('角色'.tr, value.role);
+      add('标签'.tr, value.tags.join(' / '));
+      add('简介'.tr, value.description);
+    } else if (value is CustomModule) {
+      add('状态'.tr, value.isEnabled ? '已启用'.tr : '已停用'.tr);
+    } else if (value is CustomModuleDesign) {
+      add('字段'.tr, value.fields.map((f) => f.label).join(' / '));
+    } else if (value is CustomModuleItem) {
+      for (final entry in value.data.entries) {
+        add(entry.key, entry.value is List ? (entry.value as List).join(' / ') : entry.value);
+      }
+    } else if (value is Playlist) {
+      add('类型'.tr, value.typeLabel.tr);
+      add('条目数量'.tr, value.itemCount);
+      add('简介'.tr, value.description);
+    }
+    return details;
+  }
+
+  void _showPreview(_DeletedItem item) {
+    final colors = Theme.of(context).colorScheme;
+    final details = _previewDetails(item);
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(color: colors.onSurface.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 88,
+                      height: 112,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: colors.outlineVariant),
+                      ),
+                      child: item.imagePath != null && item.imagePath!.isNotEmpty
+                          ? FadeInLocalImage(
+                              path: item.imagePath,
+                              width: 88,
+                              height: 112,
+                              fit: BoxFit.cover,
+                              errorWidget: _buildFallbackVisual(item, colors),
+                            )
+                          : _buildFallbackVisual(item, colors),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(item.title,
+                              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: colors.onSurface)),
+                          const SizedBox(height: 8),
+                          Text(item.typeLabel,
+                              style: TextStyle(fontSize: 13, color: colors.primary, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 6),
+                          Text(item.subtitle,
+                              style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.45))),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (details.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Divider(height: 1, color: colors.outlineVariant),
+                  const SizedBox(height: 8),
+                  for (final detail in details)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 64,
+                            child: Text(detail.$1,
+                                style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.45))),
+                          ),
+                          Expanded(
+                            child: Text(detail.$2,
+                                style: TextStyle(fontSize: 13, height: 1.45, color: colors.onSurface.withValues(alpha: 0.8))),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _restore(item);
+                    },
+                    icon: const Icon(Icons.restore, size: 18),
+                    label: Text('恢复'.tr),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -632,6 +917,14 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         await provider.restoreGameCharacter(item.id);
         if (mounted)
           ToastUtil.show(context, '{type}已恢复'.trf({'type': '游戏角色'.tr}));
+      case _ItemType.customModule:
+        await provider.restoreCustomModule(item.id);
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '自定义分类'.tr}));
+      case _ItemType.customModuleDesign:
+        await provider.restoreCustomModuleDesign(item.id);
+        if (mounted)
+          ToastUtil.show(context, '{type}已恢复'.trf({'type': '表单设计'.tr}));
       case _ItemType.customModuleItem:
         await provider.restoreCustomModuleItem(item.id);
         if (mounted)
@@ -683,6 +976,10 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         await provider.permanentDeleteBookCharacter(item.id);
       case _ItemType.gameCharacter:
         await provider.permanentDeleteGameCharacter(item.id);
+      case _ItemType.customModule:
+        await provider.permanentDeleteCustomModule(item.id);
+      case _ItemType.customModuleDesign:
+        await provider.permanentDeleteCustomModuleDesign(item.id);
       case _ItemType.customModuleItem:
         await provider.permanentDeleteCustomModuleItem(item.id);
       case _ItemType.playlist:
@@ -774,9 +1071,15 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              await pageContext.read<AppProvider>().clearRecycleBin();
-              _loadDeletedItems();
-              if (pageContext.mounted) ToastUtil.show(pageContext, '回收站已清空'.tr);
+              if (!pageContext.mounted) return;
+              setState(() => _isClearing = true);
+              try {
+                await pageContext.read<AppProvider>().clearRecycleBin();
+                await _loadDeletedItems(showLoading: false, finishClearing: true);
+                if (pageContext.mounted) ToastUtil.show(pageContext, '回收站已清空'.tr);
+              } finally {
+                if (mounted && _isClearing) setState(() => _isClearing = false);
+              }
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: colors.error,

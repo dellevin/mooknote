@@ -21,7 +21,8 @@ import '../../utils/user_prefs.dart';
 
 class PlaylistDetailPage extends StatefulWidget {
   final Playlist playlist;
-  const PlaylistDetailPage({super.key, required this.playlist});
+  final int? initialLayoutStyle;
+  const PlaylistDetailPage({super.key, required this.playlist, this.initialLayoutStyle});
 
   @override
   State<PlaylistDetailPage> createState() => _PlaylistDetailPageState();
@@ -37,6 +38,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
   List<Game> _cloudGames = const [];
   String _statusFilter = 'all'; // all / 具体状态 / none
   int _layoutStyle = UserPrefs().playlistDetailLayoutStyle; // 0:列表 1:海报墙
+  String _sortMode = UserPrefs().playlistDetailSortMode;
+  bool _sortAscending = UserPrefs().playlistDetailSortAscending;
   final Map<String, double> _slideOffsets = {};
   static const _actionWidth = 56.0;
   // 拖拽排序期间冻结可见条目，避免 provider 通知导致 itemCount 变化触发框架崩溃
@@ -68,6 +71,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
   @override
   void initState() {
     super.initState();
+    _layoutStyle = widget.initialLayoutStyle ?? _layoutStyle;
     _wallCtrl = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 80),
@@ -96,6 +100,64 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
             r.title.toLowerCase().contains(kw) ||
             r.subtitle.toLowerCase().contains(kw))
         .toList();
+  }
+
+  DateTime? _releaseDate(_ResolvedItem item) => switch (item.entity) {
+        Movie movie => movie.releaseDate,
+        Book book => book.publishDate,
+        Game game => game.releaseDate,
+        _ => null,
+      };
+
+  DateTime? _activityDate(_ResolvedItem item) => switch (item.entity) {
+        Movie movie => movie.watchDate,
+        Book book => book.finishDate ?? book.startDate,
+        Game game => game.purchaseDate,
+        _ => null,
+      };
+
+  int _compareNullable(Comparable<dynamic>? a, Comparable<dynamic>? b) {
+    if (a == null && b == null) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    final result = a.compareTo(b);
+    return _sortAscending ? result : -result;
+  }
+
+  List<_ResolvedItem> _sortItems(List<_ResolvedItem> items) {
+    if (_sortMode == 'manual') return items;
+    final sorted = List<_ResolvedItem>.from(items);
+    sorted.sort((a, b) => switch (_sortMode) {
+          'releaseDate' => _compareNullable(_releaseDate(a), _releaseDate(b)),
+          'activityDate' => _compareNullable(_activityDate(a), _activityDate(b)),
+          'rating' => _compareNullable(a.rating, b.rating),
+          'title' => _compareNullable(a.title.toLowerCase(), b.title.toLowerCase()),
+          'addedAt' => _compareNullable(a.playlistItem.addedAt, b.playlistItem.addedAt),
+          _ => 0,
+        });
+    return sorted;
+  }
+
+  String _activitySortLabel(String playlistType) => switch (playlistType) {
+        'movie' => '观看时间'.tr,
+        'book' => '阅读时间'.tr,
+        'game' => '购买时间'.tr,
+        _ => '观看/阅读时间'.tr,
+      };
+
+  Future<void> _setLayoutStyle(int value) async {
+    setState(() => _layoutStyle = value);
+    await UserPrefs().setPlaylistDetailLayoutStyle(value);
+  }
+
+  Future<void> _setSortMode(String value) async {
+    setState(() => _sortMode = value);
+    await UserPrefs().setPlaylistDetailSortMode(value);
+  }
+
+  Future<void> _setSortAscending(bool value) async {
+    setState(() => _sortAscending = value);
+    await UserPrefs().setPlaylistDetailSortAscending(value);
   }
 
   Future<void> _loadItems() async {
@@ -498,6 +560,168 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
     );
   }
 
+  void _showDisplayAndSortSheet(Playlist playlist) {
+    final colors = Theme.of(context).colorScheme;
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Widget option({
+            required String label,
+            required IconData icon,
+            required bool selected,
+            required VoidCallback onTap,
+          }) {
+            return ChoiceChip(
+              selected: selected,
+              showCheckmark: false,
+              avatar: Icon(icon, size: 17, color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.55)),
+              label: Text(label),
+              labelStyle: TextStyle(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.75),
+              ),
+              selectedColor: colors.primary,
+              backgroundColor: colors.surfaceContainerHighest,
+              side: BorderSide.none,
+              onSelected: (_) => onTap(),
+            );
+          }
+
+          void refresh(Future<void> Function() change) {
+            change();
+            setSheetState(() {});
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(color: colors.onSurface.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(2)),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text('显示与排序'.tr,
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colors.onSurface)),
+                    const SizedBox(height: 20),
+                    Text('显示方式'.tr,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.5))),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        option(
+                          label: '列表'.tr,
+                          icon: Icons.view_list_outlined,
+                          selected: _layoutStyle == 0,
+                          onTap: () => refresh(() => _setLayoutStyle(0)),
+                        ),
+                        option(
+                          label: '海报墙'.tr,
+                          icon: Icons.grid_view_outlined,
+                          selected: _layoutStyle == 1,
+                          onTap: () => refresh(() => _setLayoutStyle(1)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    Text('排序方式'.tr,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.5))),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        option(
+                          label: '手动排序'.tr,
+                          icon: Icons.drag_indicator,
+                          selected: _sortMode == 'manual',
+                          onTap: () => refresh(() => _setSortMode('manual')),
+                        ),
+                        option(
+                          label: '出版/上映时间'.tr,
+                          icon: Icons.event_outlined,
+                          selected: _sortMode == 'releaseDate',
+                          onTap: () => refresh(() => _setSortMode('releaseDate')),
+                        ),
+                        option(
+                          label: _activitySortLabel(playlist.type),
+                          icon: Icons.history_outlined,
+                          selected: _sortMode == 'activityDate',
+                          onTap: () => refresh(() => _setSortMode('activityDate')),
+                        ),
+                        option(
+                          label: '评分'.tr,
+                          icon: Icons.star_outline,
+                          selected: _sortMode == 'rating',
+                          onTap: () => refresh(() => _setSortMode('rating')),
+                        ),
+                        option(
+                          label: '名称'.tr,
+                          icon: Icons.sort_by_alpha,
+                          selected: _sortMode == 'title',
+                          onTap: () => refresh(() => _setSortMode('title')),
+                        ),
+                        option(
+                          label: '加入片单时间'.tr,
+                          icon: Icons.playlist_add_check_outlined,
+                          selected: _sortMode == 'addedAt',
+                          onTap: () => refresh(() => _setSortMode('addedAt')),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    Text('排序方向'.tr,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurface.withValues(alpha: 0.5))),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        option(
+                          label: '升序'.tr,
+                          icon: Icons.arrow_upward,
+                          selected: _sortAscending,
+                          onTap: () => refresh(() => _setSortAscending(true)),
+                        ),
+                        option(
+                          label: '降序'.tr,
+                          icon: Icons.arrow_downward,
+                          selected: !_sortAscending,
+                          onTap: () => refresh(() => _setSortAscending(false)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        child: Text('完成'.tr),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
@@ -549,18 +773,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
         }
       },
     );
-    final layoutToggle = IconButton(
-      icon: Icon(
-          _layoutStyle == 0
-              ? Icons.grid_view_outlined
-              : Icons.view_list_outlined,
-          size: 22),
-      tooltip: _layoutStyle == 0 ? '海报墙'.tr : '列表'.tr,
-      onPressed: () {
-        final next = _layoutStyle == 0 ? 1 : 0;
-        setState(() => _layoutStyle = next);
-        UserPrefs().setPlaylistDetailLayoutStyle(next);
-      },
+    final moreAction = IconButton(
+      icon: const Icon(Icons.more_vert, size: 22),
+      tooltip: '显示与排序'.tr,
+      onPressed: () => _showDisplayAndSortSheet(playlist),
     );
     // 搜索按钮向左展开为药丸输入框（与已阅页同款交互）
     final searchWidth =
@@ -631,10 +847,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
               onPressed: () => setState(() => _isSearching = true),
             ),
     );
-    // 搜索展开时隐藏布局切换与添加按钮，避免窄屏溢出
+    // 搜索展开时隐藏其他按钮，避免窄屏溢出
     final actions = _isSearching
         ? <Widget>[searchAction]
-        : <Widget>[shareAction, searchAction, layoutToggle, addAction];
+        : <Widget>[shareAction, searchAction, addAction, moreAction];
 
     // 海报墙未滚出视野时用透明 AppBar + 白色图标；滚出后或搜索中切回实色
     final transparentBar = showWall && !_collapsed && !_isSearching;
@@ -709,7 +925,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
                 ? r.status.isEmpty
                 : r.status == _statusFilter)
             .toList();
-    final visible = _searchItems(statusVisible);
+    final visible = _sortItems(_searchItems(statusVisible));
 
     // 拖拽中使用冻结快照，保证 SliverReorderableList 的 itemCount 不变
     final dragItems = _frozenVisible ?? visible;
@@ -757,6 +973,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
                     if (mounted) setState(() => _frozenVisible = null);
                   },
                   onReorder: (oldIndex, newIndex) async {
+                    if (_sortMode != 'manual') {
+                      _sortMode = 'manual';
+                      await UserPrefs().setPlaylistDetailSortMode('manual');
+                    }
                     if (newIndex > oldIndex) newIndex--;
                     final original = List<PlaylistItem>.from(_items);
                     final moved = visible[oldIndex].playlistItem;

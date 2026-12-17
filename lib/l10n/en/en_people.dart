@@ -122,6 +122,8 @@ const Map<String, String> enPeople = {
   '浏览影视、书籍和游戏中的全部角色':
       'Browse every character from movies, books, and games',
   '暂无角色': 'No characters yet',
+  '搜索角色名称或别名': 'Search character names or aliases',
+  '未找到匹配的角色': 'No matching characters found',
   '在影视、书籍或游戏详情中添加角色':
       'Add characters from a movie, book, or game detail page',
   '同名角色的其他作品': 'Other works featuring a character with this name',
@@ -186,7 +188,26 @@ const Map<String, String> enPeople = {
   '描述一下这个片单（选填）': 'Describe this playlist (optional)',
 
   // 片单详情
+  '搜索名称、标签、作者、导演、演员…': 'Search titles, tags, authors, directors, cast…',
+  '批量添加': 'Add Multiple',
+  '添加所选（{n}）': 'Add Selected ({n})',
+  '输入 #科幻#冒险 可组合筛选标签，也可混合关键词':
+      'Use #Sci-Fi#Adventure to match all tags; combine with keywords.',
+  '已选 {n} 项': '{n} selected',
+  '取消选择当前结果': 'Deselect Results',
+  '全选当前结果': 'Select All Results',
+  '所选作品已添加': 'Selected works added',
   '搜索片名、导演或作者': 'Search title, director or author',
+  '显示与排序': 'Display & Sort',
+  '排序方式': 'Sort By',
+  '排序方向': 'Sort Direction',
+  '手动排序': 'Manual',
+  '出版/上映时间': 'Publish / Release Date',
+  '观看时间': 'Watch Date',
+  '阅读时间': 'Reading Date',
+  '购买时间': 'Purchase Date',
+  '观看/阅读时间': 'Watch / Reading Date',
+  '加入片单时间': 'Date Added',
   '还没有添加条目': 'No items added yet',
   '该分类下暂无条目': 'No items in this category',
   '点击右上角 + 添加': 'Tap + in the top right to add',

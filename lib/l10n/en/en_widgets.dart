@@ -20,6 +20,14 @@ const Map<String, String> enWidgets = {
   '{n} 小时': '{n} h',
   '{n} 分': '{n} m',
 
+  // ── detail_action_menu ──
+  '收起操作': 'Collapse Actions',
+  '更多操作': 'More Actions',
+  '添加到片单': 'Add to Playlist',
+  '搜索片单名称': 'Search playlist names',
+  '暂无可添加的片单': 'No compatible playlists available',
+  '没有匹配的片单': 'No matching playlists',
+
   // ── detail_placeholder ──
   '选择一条记录查看详情': 'Select an entry to view details',
   '详情': 'Details',

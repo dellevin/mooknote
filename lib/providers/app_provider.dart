@@ -27,6 +27,7 @@ import '../data/character/movie_character_dao.dart';
 import '../data/character/book_character_dao.dart';
 import '../data/character/game_character_dao.dart';
 import '../data/custom_module/custom_module_dao.dart';
+import '../data/custom_module/custom_module_design_dao.dart';
 import '../data/custom_module/custom_module_item_dao.dart';
 import '../services/sync/incremental/sync_tombstones.dart';
 import '../services/cloud/cloud_movie_data_service.dart';
@@ -71,6 +72,7 @@ class AppProvider extends ChangeNotifier {
   final BookCharacterDao _bookCharacterDao = BookCharacterDao();
   final GameCharacterDao _gameCharacterDao = GameCharacterDao();
   final CustomModuleDao _customModuleDao = CustomModuleDao();
+  final CustomModuleDesignDao _customModuleDesignDao = CustomModuleDesignDao();
   final CustomModuleItemDao _customModuleItemDao = CustomModuleItemDao();
 
   /// 云模式（纯实时）影视数据通道；仅在 UserPrefs.cloudMovieMode 下分流使用
@@ -1056,6 +1058,55 @@ class AppProvider extends ChangeNotifier {
   Future<List<CustomModuleItem>> ensureCustomItemsLoaded() async {
     return _allCustomItemsCache ??=
         await _customModuleItemDao.getAllActiveItems();
+  }
+
+  // ========== 自定义模块回收站 ==========
+
+  Future<List<CustomModule>> getDeletedCustomModules() => _customModuleDao.getDeletedModules();
+
+  Future<List<CustomModuleDesign>> getDeletedCustomModuleDesigns() =>
+      _customModuleDesignDao.getDeletedDesigns();
+
+  Future<void> restoreCustomModule(String id) async {
+    await _customModuleDao.restoreModule(id);
+    await loadCustomModules();
+    bumpCustomModuleItemsVersion();
+  }
+
+  Future<void> restoreCustomModuleDesign(String id) async {
+    await _customModuleDesignDao.restoreDesign(id);
+    await loadCustomModules();
+    bumpCustomModuleItemsVersion();
+  }
+
+  Future<void> permanentDeleteCustomModule(String id) async {
+    final designs = await _customModuleDesignDao.getDesignsRawForModule(id);
+    final items = await _customModuleItemDao.getItemsRawForModule(id);
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      await SyncTombstones.record('custom_modules', id, txn);
+      for (final design in designs) {
+        await SyncTombstones.record('custom_module_designs', design.id, txn);
+      }
+      for (final item in items) {
+        await SyncTombstones.record('custom_module_items', item.id, txn);
+      }
+      await _customModuleDao.permanentDeleteModule(id, txn: txn);
+    });
+    for (final item in items) {
+      await ImagePathHelper.instance.deleteCustomModuleItemImages(id, item.id);
+    }
+    await loadCustomModules();
+    bumpCustomModuleItemsVersion();
+  }
+
+  Future<void> permanentDeleteCustomModuleDesign(String id) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      await SyncTombstones.record('custom_module_designs', id, txn);
+      await _customModuleDesignDao.permanentDeleteDesign(id, txn: txn);
+    });
+    bumpCustomModuleItemsVersion();
   }
 
   // ========== 自定义模块条目回收站 ==========
@@ -3205,6 +3256,14 @@ class AppProvider extends ChangeNotifier {
         await _cloudDomain.permanentDeleteEntity(
             'custom_module_items', item.id);
       }
+      for (final design in await _cloudDomain.deletedEntities(
+          'custom_module_designs', CustomModuleDesign.fromJson)) {
+        await _cloudDomain.permanentDeleteEntity('custom_module_designs', design.id);
+      }
+      for (final module in await _cloudDomain.deletedEntities(
+          'custom_modules', CustomModule.fromJson)) {
+        await _cloudDomain.permanentDeleteEntity('custom_modules', module.id);
+      }
     }
   }
 
@@ -3228,6 +3287,8 @@ class AppProvider extends ChangeNotifier {
       final deletedMovieCharacters = await getDeletedMovieCharacters();
       final deletedBookCharacters = await getDeletedBookCharacters();
       final deletedGameCharacters = await getDeletedGameCharacters();
+      final deletedCustomModules = await getDeletedCustomModules();
+      final deletedCustomModuleDesigns = await getDeletedCustomModuleDesigns();
       final deletedCustomModuleItems = await getDeletedCustomModuleItems();
       final deletedPlaylists = await getDeletedPlaylists();
 
@@ -3316,6 +3377,12 @@ class AppProvider extends ChangeNotifier {
         }
         for (final id in gameCharacterIds) {
           await SyncTombstones.record('game_characters', id, txn);
+        }
+        for (final module in deletedCustomModules) {
+          await SyncTombstones.record('custom_modules', module.id, txn);
+        }
+        for (final design in deletedCustomModuleDesigns) {
+          await SyncTombstones.record('custom_module_designs', design.id, txn);
         }
         for (final item in deletedCustomModuleItems) {
           await SyncTombstones.record('custom_module_items', item.id, txn);
@@ -3410,6 +3477,14 @@ class AppProvider extends ChangeNotifier {
           await txn.delete('custom_module_items',
               where: 'id = ?', whereArgs: [item.id]);
         }
+        for (final design in deletedCustomModuleDesigns) {
+          await txn.delete('custom_module_designs', where: 'id = ?', whereArgs: [design.id]);
+        }
+        for (final module in deletedCustomModules) {
+          await txn.delete('custom_module_items', where: 'module_id = ?', whereArgs: [module.id]);
+          await txn.delete('custom_module_designs', where: 'module_id = ?', whereArgs: [module.id]);
+          await txn.delete('custom_modules', where: 'id = ?', whereArgs: [module.id]);
+        }
         for (final playlist in deletedPlaylists) {
           await _playlistDao.permanentDeletePlaylist(playlist.id, txn: txn);
         }
@@ -3454,6 +3529,7 @@ class AppProvider extends ChangeNotifier {
       await loadGames();
       await loadPlaylists();
       await loadPeople();
+      await loadCustomModules();
       bumpCustomModuleItemsVersion();
     } finally {
       _isClearingRecycleBin = false;

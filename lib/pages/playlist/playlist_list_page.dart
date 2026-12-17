@@ -125,6 +125,7 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
             actions: [
               IconButton(
                 icon: const Icon(Icons.add, size: 22),
+                tooltip: '创建片单'.tr,
                 onPressed: () async {
                   final result = await Navigator.push<bool>(
                     context,
@@ -138,7 +139,11 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
                 },
               ),
               IconButton(
-                icon: const Icon(Icons.more_vert, size: 22),
+                icon: Icon(
+                    _layoutStyle == 0
+                        ? Icons.view_list_outlined
+                        : Icons.grid_view_outlined,
+                    size: 22),
                 tooltip: '显示方式'.tr,
                 onPressed: _showLayoutSheet,
               ),
@@ -183,18 +188,14 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
                 color: colors.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(18)),
             child: Icon(Icons.playlist_play,
-                size: 36, color: colors.onSurface.withValues(alpha: 0.25)),
+                size: 36, color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
           Text('还没有片单'.tr,
-              style: TextStyle(
-                  fontSize: 15,
-                  color: colors.onSurface.withValues(alpha: 0.4))),
+              style: TextStyle(fontSize: 15, color: colors.onSurfaceVariant)),
           const SizedBox(height: 6),
           Text('点击右上角 + 创建一个片单吧'.tr,
-              style: TextStyle(
-                  fontSize: 12,
-                  color: colors.onSurface.withValues(alpha: 0.3))),
+              style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
         ],
       ),
     );
@@ -205,7 +206,7 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
   Widget _buildListView(
       BuildContext context, List<Playlist> playlists, AppProvider provider) {
     return ReorderableListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: playlists.length,
       onReorderStart: (_) => _frozenPlaylists = List.of(playlists),
@@ -278,182 +279,172 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
   Widget _buildSlidableCard(BuildContext context, Playlist playlist, int index,
       AppProvider provider) {
     final colors = Theme.of(context).colorScheme;
-    final typeColor = _typeColor(playlist.type, colors);
     final covers = _getCoverPaths(playlist, provider);
     const actionWidth = 56.0;
 
     return Padding(
       key: Key(playlist.id),
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Stack(
-        clipBehavior: Clip.hardEdge,
-        children: [
-          // 底层：操作按钮
-          Positioned(
-            right: 0,
-            top: 0,
-            bottom: 0,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Row(
-                  children: [
-                    _buildSlideAction(
-                      icon: Icons.edit_outlined,
-                      color: colors.primary,
-                      iconColor: colors.onPrimary,
-                      onTap: () async {
-                        setState(() => _slideOffsets[playlist.id] = 0.0);
-                        final result = await Navigator.push<bool>(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) =>
-                                  PlaylistCreatePage(playlist: playlist)),
-                        );
-                        if (result == true && mounted) {
-                          provider.loadPlaylists();
-                          _loadAllItemIds();
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    _buildSlideAction(
-                      icon: Icons.delete_outline,
-                      color: colors.error,
-                      iconColor: colors.onError,
-                      onTap: () async {
-                        setState(() => _slideOffsets[playlist.id] = 0.0);
-                        await _showDeleteDialog(context, playlist, provider);
-                      },
-                    ),
-                  ],
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TapRegion(
+        onTapOutside: (_) {
+          if ((_slideOffsets[playlist.id] ?? 0) != 0) {
+            setState(() => _slideOffsets[playlist.id] = 0.0);
+          }
+        },
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            // 底层：操作按钮
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Row(
+                    children: [
+                      _buildSlideAction(
+                        icon: Icons.edit_outlined,
+                        color: colors.primary,
+                        iconColor: colors.onPrimary,
+                        onTap: () async {
+                          setState(() => _slideOffsets[playlist.id] = 0.0);
+                          final result = await Navigator.push<bool>(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) =>
+                                    PlaylistCreatePage(playlist: playlist)),
+                          );
+                          if (result == true && mounted) {
+                            provider.loadPlaylists();
+                            _loadAllItemIds();
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _buildSlideAction(
+                        icon: Icons.delete_outline,
+                        color: colors.error,
+                        iconColor: colors.onError,
+                        onTap: () async {
+                          setState(() => _slideOffsets[playlist.id] = 0.0);
+                          await _showDeleteDialog(context, playlist, provider);
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          // 上层：卡片内容（左滑 + 长按1秒拖动排序）
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            curve: Curves.easeOut,
-            transform: Matrix4.translationValues(
-                _slideOffsets[playlist.id] ?? 0, 0, 0),
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (event) {
-                _dragStartX = event.position.dx;
-                _dragStartOffset = _slideOffsets[playlist.id] ?? 0;
-                _isHorizontalDrag = false;
-              },
-              onPointerMove: (event) {
-                final dx = event.position.dx - _dragStartX;
-                if (!_isHorizontalDrag && dx.abs() > 10) {
-                  if (dx < 0 || _dragStartOffset < 0) {
-                    _isHorizontalDrag = true;
+            // 上层：卡片内容（左滑 + 长按1秒拖动排序）
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+              transform: Matrix4.translationValues(
+                  _slideOffsets[playlist.id] ?? 0, 0, 0),
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (event) {
+                  _dragStartX = event.position.dx;
+                  _dragStartOffset = _slideOffsets[playlist.id] ?? 0;
+                  _isHorizontalDrag = false;
+                },
+                onPointerMove: (event) {
+                  final dx = event.position.dx - _dragStartX;
+                  if (!_isHorizontalDrag && dx.abs() > 10) {
+                    if (dx < 0 || _dragStartOffset < 0) {
+                      _isHorizontalDrag = true;
+                    }
                   }
-                }
-                if (_isHorizontalDrag) {
-                  setState(() {
-                    _slideOffsets[playlist.id] =
-                        (_dragStartOffset + dx).clamp(-actionWidth * 2, 0.0);
-                  });
-                }
-              },
-              onPointerUp: (_) {
-                if (_isHorizontalDrag) {
-                  final offset = _slideOffsets[playlist.id] ?? 0.0;
-                  final target = offset < -actionWidth ? -actionWidth * 2 : 0.0;
-                  setState(() => _slideOffsets[playlist.id] = target);
-                }
-                _isHorizontalDrag = false;
-              },
-              child: GestureDetector(
-                onTap: () async {
-                  if ((_slideOffsets[playlist.id] ?? 0) < 0) {
-                    setState(() => _slideOffsets[playlist.id] = 0.0);
-                    return;
-                  }
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => PlaylistDetailPage(playlist: playlist)),
-                  );
-                  if (mounted) {
-                    provider.loadPlaylists();
-                    _loadAllItemIds();
+                  if (_isHorizontalDrag) {
+                    setState(() {
+                      _slideOffsets[playlist.id] =
+                          (_dragStartOffset + dx).clamp(-actionWidth * 2, 0.0);
+                    });
                   }
                 },
-                // 长按1秒后可拖动排序
-                child: ReorderableDelayedDragStartListener(
-                  index: index,
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: _cardDecoration(colors),
-                    child: Row(
-                      children: [
-                        _buildCoverWall(context, playlist, covers, typeColor),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(playlist.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w600,
-                                            color: colors.onSurface)),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _buildTypeTag(playlist.typeLabel, typeColor),
-                                ],
-                              ),
-                              if (playlist.description.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(playlist.description,
-                                    maxLines: 1,
+                onPointerUp: (_) {
+                  if (_isHorizontalDrag) {
+                    final offset = _slideOffsets[playlist.id] ?? 0.0;
+                    final target =
+                        offset < -actionWidth ? -actionWidth * 2 : 0.0;
+                    setState(() => _slideOffsets[playlist.id] = target);
+                  }
+                  _isHorizontalDrag = false;
+                },
+                child: GestureDetector(
+                  onTap: () async {
+                    if ((_slideOffsets[playlist.id] ?? 0) < 0) {
+                      setState(() => _slideOffsets[playlist.id] = 0.0);
+                      return;
+                    }
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) =>
+                              PlaylistDetailPage(playlist: playlist)),
+                    );
+                    if (mounted) {
+                      provider.loadPlaylists();
+                      _loadAllItemIds();
+                    }
+                  },
+                  // 长按1秒后可拖动排序
+                  child: ReorderableDelayedDragStartListener(
+                    index: index,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: _cardDecoration(colors),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: SizedBox(
+                              width: 72,
+                              height: 80,
+                              child: _buildCoverWall(context, playlist, covers),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(playlist.name,
+                                    maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                        fontSize: 12,
-                                        color: colors.onSurface
-                                            .withValues(alpha: 0.4))),
-                              ],
-                              const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Icon(Icons.collections_outlined,
-                                      size: 13,
-                                      color: colors.onSurface
-                                          .withValues(alpha: 0.3)),
-                                  const SizedBox(width: 4),
-                                  Text('{n} 个条目'.trf({'n': playlist.itemCount}),
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        color: colors.onSurface)),
+                                if (playlist.description.isNotEmpty) ...[
+                                  const SizedBox(height: 5),
+                                  Text(playlist.description,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                          fontSize: 11,
-                                          color: colors.onSurface
-                                              .withValues(alpha: 0.3))),
-                                  const Spacer(),
-                                  Text(_formatDate(playlist.updatedAt),
-                                      style: TextStyle(
-                                          fontSize: 10,
-                                          color: colors.onSurface
-                                              .withValues(alpha: 0.25))),
+                                          fontSize: 12,
+                                          color: colors.onSurfaceVariant)),
                                 ],
-                              ),
-                            ],
+                                const SizedBox(height: 8),
+                                _buildMetadata(playlist, colors),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 18, color: colors.onSurfaceVariant),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -464,72 +455,66 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
       BuildContext context, List<Playlist> playlists, AppProvider provider) {
     final colors = Theme.of(context).colorScheme;
     return GridView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       physics: const AlwaysScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        childAspectRatio: 0.62,
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 240,
+        mainAxisExtent:
+            240 + (MediaQuery.textScalerOf(context).scale(14) - 14) * 3,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
       ),
       itemCount: playlists.length,
       itemBuilder: (context, index) {
         final playlist = playlists[index];
-        final typeColor = _typeColor(playlist.type, colors);
         final covers = _getCoverPaths(playlist, provider, limit: 4);
 
-        return GestureDetector(
-          onTap: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (_) => PlaylistDetailPage(playlist: playlist)),
-            );
-            if (mounted) {
-              provider.loadPlaylists();
-              _loadAllItemIds();
-            }
-          },
-          onLongPress: () => _showActionSheet(context, playlist, provider),
-          child: Container(
-            decoration: _cardDecoration(colors, radius: 12),
-            clipBehavior: Clip.antiAlias,
+        return Material(
+          color: colors.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: colors.outlineVariant, width: 0.6),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => PlaylistDetailPage(playlist: playlist)),
+              );
+              if (mounted) {
+                provider.loadPlaylists();
+                _loadAllItemIds();
+              }
+            },
+            onLongPress: () => _showActionSheet(context, playlist, provider),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child:
-                      _buildGridCoverWall(context, playlist, covers, typeColor),
+                  child: _buildCoverWall(context, playlist, covers),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                  padding: const EdgeInsets.all(12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(playlist.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: colors.onSurface)),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          _buildTypeTag(playlist.typeLabel, typeColor,
-                              compact: true),
-                          const Spacer(),
-                          Icon(Icons.collections_outlined,
-                              size: 10,
-                              color: colors.onSurface.withValues(alpha: 0.3)),
-                          const SizedBox(width: 2),
-                          Text('${playlist.itemCount}',
-                              style: TextStyle(
-                                  fontSize: 10,
-                                  color: colors.onSurface
-                                      .withValues(alpha: 0.35))),
-                        ],
+                      SizedBox(
+                        height: MediaQuery.textScalerOf(context).scale(14) *
+                            1.3 *
+                            2,
+                        child: Text(playlist.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 14,
+                                height: 1.3,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface)),
                       ),
+                      const SizedBox(height: 6),
+                      _buildMetadata(playlist, colors),
                     ],
                   ),
                 ),
@@ -543,266 +528,74 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
 
   // ─── 通用组件 ──────────────────────────────────────────────────────
 
-  /// 卡片装饰 — 背景接近页面底色，靠清晰描边 + 轻投影做出分隔
-  BoxDecoration _cardDecoration(ColorScheme colors, {double radius = 14}) {
+  BoxDecoration _cardDecoration(ColorScheme colors) {
     return BoxDecoration(
       color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: colors.outlineVariant, width: 0.8),
-      boxShadow: [
-        BoxShadow(
-          color: colors.shadow.withValues(alpha: 0.06),
-          blurRadius: 8,
-          offset: const Offset(0, 2),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTypeTag(String label, Color color, {bool compact = false}) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-          horizontal: compact ? 4 : 6, vertical: compact ? 1 : 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(compact ? 3 : 4),
-      ),
-      child: Text(label.tr,
-          style: TextStyle(
-            fontSize: compact ? 9 : 10,
-            fontWeight: FontWeight.w500,
-            color: color,
-          )),
-    );
-  }
-
-  Color _typeColor(String type, ColorScheme colors) {
-    return switch (type) {
-      'movie' => Colors.blue,
-      'book' => Colors.teal,
-      'game' => Colors.orange,
-      'all' => Colors.purple,
-      _ => colors.onSurface,
-    };
-  }
-
-  String _formatDate(DateTime dt) {
-    final now = DateTime.now();
-    final diff = now.difference(dt);
-    if (diff.inDays == 0) return '今天'.tr;
-    if (diff.inDays == 1) return '昨天'.tr;
-    if (diff.inDays < 7) return '{n}天前'.trf({'n': diff.inDays});
-    return '${dt.month}/${dt.day}';
-  }
-
-  Widget _buildGridCoverWall(BuildContext context, Playlist playlist,
-      List<String?> covers, Color typeColor) {
-    final colors = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final typeIcon = switch (playlist.type) {
-      'movie' => Icons.movie_outlined,
-      'book' => Icons.menu_book_outlined,
-      'game' => Icons.sports_esports_outlined,
-      'all' => Icons.all_inclusive,
-      _ => Icons.list_outlined,
-    };
-    final valid =
-        covers.whereType<String>().where((p) => p.isNotEmpty).toList();
-
-    // 空片单：类型色渐变 + 大图标（与新增页预览卡回退样式一致）
-    if (valid.isEmpty) {
-      return Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              typeColor.withValues(alpha: isDark ? 0.22 : 0.10),
-              typeColor.withValues(alpha: isDark ? 0.40 : 0.24),
-            ],
-          ),
-        ),
-        child: Center(
-            child: Icon(typeIcon,
-                size: 36,
-                color: typeColor.withValues(alpha: isDark ? 0.7 : 0.5))),
-      );
-    }
-
-    // 拼贴封面墙：1张铺满 / 2张左右 / 3张上二下一 / ≥4张四角2×2
-    final count = valid.length;
-    const hGap = SizedBox(width: 2);
-    const vGap = SizedBox(height: 2);
-
-    // 显式 ClipRRect 硬裁剪：横图也严格切在各自格子内，不依赖父级隐式裁剪
-    Widget cell(String path) => Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: FadeInLocalImage(
-              path: path,
-              fit: BoxFit.cover,
-              errorWidget: Container(
-                color: colors.surfaceContainerHighest,
-                child: Icon(typeIcon,
-                    size: 18, color: colors.onSurface.withValues(alpha: 0.2)),
-              ),
-            ),
-          ),
-        );
-
-    // stretch：让单元格拿到紧高度约束，横图才能填满格子后由 cover 裁切，
-    // 否则 Image 在松高度下按自身比例收缩，横图上下会留大片白
-    Widget row2(List<String> paths) => Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            cell(paths[0]),
-            hGap,
-            cell(paths[1]),
-          ],
-        );
-
-    if (count == 1) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: FadeInLocalImage(path: valid.first, fit: BoxFit.cover),
-      );
-    }
-    if (count == 2) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [cell(valid[0]), hGap, cell(valid[1])],
-      );
-    }
-    if (count == 3) {
-      return Column(
-        children: [
-          Expanded(child: row2(valid.sublist(0, 2))),
-          vGap,
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                cell(valid[2]),
-                hGap,
-                const Expanded(child: SizedBox.shrink()),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-    return Column(
-      children: [
-        Expanded(child: row2(valid.sublist(0, 2))),
-        vGap,
-        Expanded(child: row2(valid.sublist(2, 4))),
-      ],
-    );
-  }
-
-  Widget _buildCoverWall(BuildContext context, Playlist playlist,
-      List<String?> covers, Color typeColor) {
-    final typeIcon = switch (playlist.type) {
-      'movie' => Icons.movie_outlined,
-      'book' => Icons.menu_book_outlined,
-      'game' => Icons.sports_esports_outlined,
-      'all' => Icons.all_inclusive,
-      _ => Icons.list_outlined,
-    };
-
-    if (covers.isEmpty) {
-      return Container(
-        width: 64,
-        height: 64,
-        decoration: BoxDecoration(
-          color: typeColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Icon(typeIcon, size: 28, color: typeColor),
-      );
-    }
-
-    final valid =
-        covers.whereType<String>().where((p) => p.isNotEmpty).toList();
-    if (valid.isEmpty) {
-      return Container(
-        width: 64,
-        height: 64,
-        decoration: BoxDecoration(
-          color: typeColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Icon(typeIcon, size: 28, color: typeColor),
-      );
-    }
-
-    const wallSize = 64.0;
-    const gap = 2.0;
-
-    Widget cell(String path) => Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: FadeInLocalImage(
-              path: path,
-              fit: BoxFit.cover,
-              errorWidget: Container(
-                color: typeColor.withValues(alpha: 0.08),
-                child: Icon(typeIcon,
-                    size: 14, color: typeColor.withValues(alpha: 0.3)),
-              ),
-            ),
-          ),
-        );
-
-    // stretch：横图单元格也拿紧高度，填满后由 cover 裁切，避免上下留白
-    Widget row2(List<String> paths) => Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            cell(paths[0]),
-            const SizedBox(width: gap),
-            cell(paths[1])
-          ],
-        );
-
-    Widget wall;
-    final count = valid.length;
-    if (count == 1) {
-      wall = FadeInLocalImage(path: valid.first, fit: BoxFit.cover);
-    } else if (count == 2) {
-      wall = Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [cell(valid[0]), const SizedBox(width: gap), cell(valid[1])],
-      );
-    } else if (count == 3) {
-      wall = Column(
-        children: [
-          Expanded(child: row2(valid.sublist(0, 2))),
-          const SizedBox(height: gap),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                cell(valid[2]),
-                const SizedBox(width: gap),
-                const Expanded(child: SizedBox.shrink()),
-              ],
-            ),
-          ),
-        ],
-      );
-    } else {
-      wall = Column(
-        children: [
-          Expanded(child: row2(valid.sublist(0, 2))),
-          const SizedBox(height: gap),
-          Expanded(child: row2(valid.sublist(2, 4))),
-        ],
-      );
-    }
-
-    return ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: SizedBox(width: wallSize, height: wallSize, child: wall),
+      border: Border.all(color: colors.outlineVariant, width: 0.6),
+    );
+  }
+
+  Widget _buildMetadata(Playlist playlist, ColorScheme colors) {
+    return Text(
+      '${playlist.typeLabel.tr} · ${'{n} 个条目'.trf({'n': playlist.itemCount})}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+    );
+  }
+
+  /// 两种布局共用封面：三张时左一右二，避免四宫格缺角。
+  Widget _buildCoverWall(
+      BuildContext context, Playlist playlist, List<String?> covers) {
+    final colors = Theme.of(context).colorScheme;
+    final typeIcon = switch (playlist.type) {
+      'movie' => Icons.movie_outlined,
+      'book' => Icons.menu_book_outlined,
+      'game' => Icons.sports_esports_outlined,
+      _ => Icons.collections_bookmark_outlined,
+    };
+    final valid =
+        covers.whereType<String>().where((p) => p.isNotEmpty).take(4).toList();
+
+    Widget placeholder() => ColoredBox(
+          color: colors.surfaceContainerHighest,
+          child: Center(
+            child: Icon(typeIcon, size: 28, color: colors.onSurfaceVariant),
+          ),
+        );
+
+    Widget image(String path) => ClipRect(
+          child: FadeInLocalImage(
+            path: path,
+            fit: BoxFit.cover,
+            placeholder: placeholder(),
+            errorWidget: placeholder(),
+          ),
+        );
+
+    if (valid.isEmpty) return placeholder();
+    if (valid.length == 1) return image(valid.first);
+
+    Widget column(List<String> paths) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: image(paths.first)),
+            if (paths.length > 1) ...[
+              const SizedBox(height: 2),
+              Expanded(child: image(paths.last)),
+            ],
+          ],
+        );
+
+    final split = valid.length == 4 ? 2 : 1;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: column(valid.sublist(0, split))),
+        const SizedBox(width: 2),
+        Expanded(child: column(valid.sublist(split))),
+      ],
     );
   }
 
@@ -932,7 +725,6 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
   void _showActionSheet(
       BuildContext context, Playlist playlist, AppProvider provider) {
     final colors = Theme.of(context).colorScheme;
-    final typeColor = _typeColor(playlist.type, colors);
     appModalBottomSheet(
       context: context,
       backgroundColor: colors.surface,
@@ -970,21 +762,7 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
                           fontWeight: FontWeight.w600,
                           color: colors.onSurface)),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _buildTypeTag(playlist.typeLabel, typeColor,
-                          compact: true),
-                      const SizedBox(width: 8),
-                      Icon(Icons.collections_outlined,
-                          size: 11,
-                          color: colors.onSurface.withValues(alpha: 0.3)),
-                      const SizedBox(width: 3),
-                      Text('{n} 个条目'.trf({'n': playlist.itemCount}),
-                          style: TextStyle(
-                              fontSize: 11,
-                              color: colors.onSurface.withValues(alpha: 0.35))),
-                    ],
-                  ),
+                  _buildMetadata(playlist, colors),
                 ],
               ),
             ),
@@ -1115,7 +893,7 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8)),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             ),
             child: Text('删除'.tr),
           ),

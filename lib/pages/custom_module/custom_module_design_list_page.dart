@@ -438,7 +438,7 @@ class _CustomModuleDesignListPageState
                 fontWeight: FontWeight.w600,
                 color: colors.onSurface)),
         content: Text(
-          '删除「{name}」？已录入条目的数据会保留，但不再按此表单显示。'.trf({'name': design.name}),
+          '删除「{name}」？表单设计会移入回收站；已录入条目的数据会保留，但不再按此表单显示。'.trf({'name': design.name}),
           style: TextStyle(
               fontSize: 14, color: colors.onSurface.withValues(alpha: 0.7)),
         ),

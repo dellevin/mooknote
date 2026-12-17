@@ -85,7 +85,7 @@ class _CustomModuleDetailPageState extends State<CustomModuleDetailPage> {
         backgroundColor: colors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text('删除条目'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
-        content: Text('确定删除「{title}」吗？'.trf({'title': _item!.title.isEmpty ? '未命名'.tr : _item!.title}),
+        content: Text('确定删除「{title}」吗？删除后可在回收站恢复。'.trf({'title': _item!.title.isEmpty ? '未命名'.tr : _item!.title}),
             style: TextStyle(fontSize: 14, color: colors.onSurface.withValues(alpha: 0.7))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text('取消'.tr)),

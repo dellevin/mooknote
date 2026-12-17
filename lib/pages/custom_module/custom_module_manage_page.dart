@@ -537,7 +537,7 @@ class _CustomModuleManagePageState extends State<CustomModuleManagePage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text('删除模块'.tr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.onSurface)),
         content: Text(
-          '删除「{name}」后，其下的{items}表单设计将一并删除。'.trf({
+          '删除「{name}」后，其下的{items}表单设计将一并移入回收站，可一起恢复。'.trf({
             'name': module.name,
             'items': count > 0 ? ' {n} 个条目和所有'.trf({'n': count}) : '',
           }),

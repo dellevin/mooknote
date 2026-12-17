@@ -831,6 +831,18 @@ class UserPrefs extends ChangeNotifier {
   Future<bool> setPlaylistDetailLayoutStyle(int value) =>
       _setInt('playlistDetailLayoutStyle', value);
 
+  /// 片单详情页排序方式：manual/releaseDate/activityDate/rating/title/addedAt
+  String get playlistDetailSortMode =>
+      prefs.getString('playlistDetailSortMode') ?? 'manual';
+  Future<bool> setPlaylistDetailSortMode(String value) =>
+      _setString('playlistDetailSortMode', value);
+
+  /// 片单详情页排序方向
+  bool get playlistDetailSortAscending =>
+      prefs.getBool('playlistDetailSortAscending') ?? true;
+  Future<bool> setPlaylistDetailSortAscending(bool value) =>
+      _setBool('playlistDetailSortAscending', value);
+
   // ========== 应用图标设置 ==========
 
   /// 当前选中的应用图标名称（对应 assets/icon/ 下的文件名，不含扩展名）

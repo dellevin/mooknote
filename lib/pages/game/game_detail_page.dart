@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/markdown_link.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/detail_action_menu.dart';
+import '../../widgets/add_to_playlist_sheet.dart';
 import '../../providers/app_provider.dart';
 import '../../models/data_models.dart';
 import '../../data/detail_page/active_detail_page_design_controller.dart';
@@ -1946,73 +1948,11 @@ class _GameDetailPageState extends State<GameDetailPage> {
   }
 
   Widget _buildFloatingActionButtons(Game game) {
-    final colors = Theme.of(context).colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildFloatingButton(
-          icon: Icons.edit_outlined,
-          onPressed: () => _navigateToEdit(context),
-          tooltip: '编辑',
-          backgroundColor: colors.primary,
-          foregroundColor: colors.onPrimary,
-        ),
-        const SizedBox(height: 12),
-        _buildFloatingButton(
-          icon: Icons.people_outline,
-          onPressed: () => _navigateToCharacters(game),
-          tooltip: '角色',
-          backgroundColor: colors.secondaryContainer,
-          foregroundColor: colors.onSecondaryContainer,
-        ),
-        const SizedBox(height: 12),
-        _buildFloatingButton(
-          icon: Icons.delete_outline,
-          onPressed: () => _showDeleteDialog(context),
-          tooltip: '删除',
-          backgroundColor: colors.error,
-          foregroundColor: colors.onError,
-        ),
-        const SizedBox(height: 12),
-        _buildFloatingButton(
-          icon: Icons.share_outlined,
-          onPressed: () => _showSharePoster(game),
-          tooltip: '分享海报',
-          backgroundColor: const Color(0xFF4CAF50),
-          foregroundColor: Colors.white,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFloatingButton({
-    required IconData icon,
-    required VoidCallback onPressed,
-    required String tooltip,
-    required Color backgroundColor,
-    required Color foregroundColor,
-  }) {
-    return Tooltip(
-      message: tooltip.tr,
-      child: GestureDetector(
-        onTap: onPressed,
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: backgroundColor.withValues(alpha: 0.3),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Icon(icon, size: 18, color: foregroundColor),
-        ),
-      ),
+    return DetailActionMenu(
+      onEdit: () => _navigateToEdit(context),
+      onDelete: () => _showDeleteDialog(context),
+      onShare: () => _showSharePoster(game),
+      onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: game.id, mediaType: 'game'),
     );
   }
 

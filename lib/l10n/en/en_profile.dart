@@ -469,6 +469,10 @@ const Map<String, String> enProfile = {
   '确定要清空回收站吗？所有项目将被彻底删除，此操作不可恢复。':
       'Empty the recycle bin? All items will be permanently deleted. This action cannot be undone.',
   '回收站已清空': 'Recycle bin emptied',
+  '字段': 'Fields',
+  '条目数量': 'Items',
+  '已启用': 'Enabled',
+  '感想': 'Comment',
 
   // ─── 标签管理页 ───────────────────────────────────────
   '影视类型': 'Movie Genres',

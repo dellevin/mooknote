@@ -19,8 +19,8 @@ const Map<String, String> enCustomModule = {
   '模块名称（如：追剧、播客）': 'Category name (e.g. TV Shows, Podcasts)',
   '请输入模块名称': 'Please enter a category name',
   '删除模块': 'Delete Category',
-  '删除「{name}」后，其下的{items}表单设计将一并删除。':
-      'Deleting "{name}" will also delete its{items} form designs.',
+  '删除「{name}」后，其下的{items}表单设计将一并移入回收站，可一起恢复。':
+      'Deleting "{name}" moves its{items} form designs to the Recycle Bin, where they can be restored together.',
   ' {n} 个条目和所有': ' {n} entries and all',
 
   // ── tab_page（主标签页） ──
@@ -43,15 +43,16 @@ const Map<String, String> enCustomModule = {
   '设计名称': 'Design Name',
   '重命名设计': 'Rename Design',
   '删除设计': 'Delete Design',
-  '删除「{name}」？已录入条目的数据会保留，但不再按此表单显示。':
-      'Delete "{name}"? Existing entries keep their data but will no longer use this form.',
+  '删除「{name}」？表单设计会移入回收站；已录入条目的数据会保留，但不再按此表单显示。':
+      'Move form design "{name}" to the Recycle Bin? Existing entries keep their data but will no longer use this form.',
 
   // ── design_page（设计编辑） ──
   '请至少添加一个字段': 'Add at least one field',
   '添加字段': 'Add Field',
   '设计不存在或已删除': 'Design no longer exists',
   '还没有字段': 'No fields yet',
-  '点击右上角 + 添加表单字段': 'Tap + at the top right to add fields',
+  '点击右下角 + 添加表单字段': 'Tap + at the bottom right to add fields',
+  '长按拖动排序': 'Long press and drag to reorder',
   '删除字段': 'Delete Field',
   '删除「{label}」字段？已录入条目中该字段的内容会被保留，但不再显示。':
       'Delete field "{label}"? Existing entries keep its content, but it will no longer be shown.',
@@ -95,8 +96,10 @@ const Map<String, String> enCustomModule = {
   // ── form_page（条目录入） ──
   '新增': 'New',
   '该模块还没有启用中的表单设计': 'This category has no active form design',
-  '请先到 侧边栏 → 自定义分类 中设计表单': 'Design a form first via Sidebar → Custom Categories',
-  '当前设计还没有字段，请先到设计页添加': 'The current design has no fields yet — add them in the design page',
+  '请先到 侧边栏 → 自定义分类 中设计表单':
+      'Design a form first via Sidebar → Custom Categories',
+  '当前设计还没有字段，请先到设计页添加':
+      'The current design has no fields yet — add them in the design page',
   '请输入 {x}': 'Please enter {x}',
   '当前进度': 'Current',
   '如 12': 'e.g. 12',
@@ -109,7 +112,8 @@ const Map<String, String> enCustomModule = {
   // ── detail_page（条目详情） ──
   '条目不存在': 'Entry no longer exists',
   '删除条目': 'Delete Entry',
-  '确定删除「{title}」吗？': 'Delete "{title}"?',
+  '确定删除「{title}」吗？删除后可在回收站恢复。':
+      'Delete "{title}"? You can restore it from the Recycle Bin later.',
   '已删除': 'Deleted',
   '表单设计已被删除': 'The form design has been deleted',
   '创建于 {created} · 更新于 {updated}': 'Created {created} · Updated {updated}',

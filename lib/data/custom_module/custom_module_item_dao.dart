@@ -180,6 +180,20 @@ class CustomModuleItemDao {
     return maps.map((m) => CustomModuleItem.fromJson(m)).toList();
   });
 
+  /// 某分类的全部条目，包含已删除数据（父分类彻底删除时清理资源用）。
+  Future<List<CustomModuleItem>> getItemsRawForModule(String moduleId) => _wrap('getItemsRawForModule', () async {
+    if (_cloudMode) {
+      final rows = <CustomModuleItem>[
+        ...await _cloud.listEntities('custom_module_items', CustomModuleItem.fromJson),
+        ...await _cloud.deletedEntities('custom_module_items', CustomModuleItem.fromJson),
+      ];
+      return rows.where((i) => i.moduleId == moduleId).toList();
+    }
+    final db = await _dbHelper.database;
+    final maps = await db.query('custom_module_items', where: 'module_id = ?', whereArgs: [moduleId]);
+    return maps.map(CustomModuleItem.fromJson).toList();
+  });
+
   /// 含已删除的按 id 查询（彻底删除前取 moduleId 清理图片用）
   Future<CustomModuleItem?> getItemRaw(String id) => _wrap('getItemRaw', () async {
     if (_cloudMode) {
