@@ -81,7 +81,8 @@ class ImageGridEditor extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: [
-            for (int i = 0; i < images.length; i++) _buildImageItem(context, i, size),
+            for (int i = 0; i < images.length; i++)
+              _buildImageItem(context, i, size),
             if (!readOnly && onAdd != null) _buildAddButton(context, size),
           ],
         );
@@ -93,7 +94,8 @@ class ImageGridEditor extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return InkWell(
       onTap: () => _showImagePreview(context, index),
-      onLongPress: readOnly ? null : () => _showDeleteImageDialog(context, index),
+      onLongPress:
+          readOnly ? null : () => _showDeleteImageDialog(context, index),
       borderRadius: BorderRadius.circular(10),
       child: Container(
         width: size,
@@ -131,33 +133,10 @@ class ImageGridEditor extends StatelessWidget {
   }
 
   void _showImagePreview(BuildContext context, int index) {
-    appDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (context) => GestureDetector(
-        onTap: () => Navigator.pop(context),
-        onLongPress: () =>
-            ImageSaver.showSaveFromFileSheet(
-              images[index],
-              context: context,
-              extraAction: (
-                icon: Icons.edit_outlined,
-                label: '重命名'.tr,
-                onTap: () => ImageRenameDialog.show(context, images[index]),
-              ),
-            ),
-        child: Container(
-          color: Colors.black.withValues(alpha: 0.9),
-          child: Center(
-            child: InteractiveViewer(
-              panEnabled: true,
-              boundaryMargin: const EdgeInsets.all(20),
-              minScale: 0.5,
-              maxScale: 4,
-              child: FadeInLocalImage(path: images[index], fit: BoxFit.contain),
-            ),
-          ),
-        ),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _ImagePreviewPage(images: images, initialIndex: index),
       ),
     );
   }
@@ -215,6 +194,101 @@ class ImageGridEditor extends StatelessWidget {
               const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         );
       },
+    );
+  }
+}
+
+/// 全屏图片预览：与图库一致，左右切换、双指缩放，长按保存或重命名。
+class _ImagePreviewPage extends StatefulWidget {
+  final List<String> images;
+  final int initialIndex;
+
+  const _ImagePreviewPage({required this.images, required this.initialIndex});
+
+  @override
+  State<_ImagePreviewPage> createState() => _ImagePreviewPageState();
+}
+
+class _ImagePreviewPageState extends State<_ImagePreviewPage> {
+  late final PageController _controller =
+      PageController(initialPage: widget.initialIndex);
+  late int _index = widget.initialIndex;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _showActions(String path) {
+    ImageSaver.showSaveFromFileSheet(
+      path,
+      context: context,
+      extraAction: (
+        icon: Icons.edit_outlined,
+        label: '重命名'.tr,
+        onTap: () => ImageRenameDialog.show(context, path),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          PageView.builder(
+            controller: _controller,
+            itemCount: widget.images.length,
+            onPageChanged: (index) => setState(() => _index = index),
+            itemBuilder: (context, index) {
+              final path = widget.images[index];
+              return GestureDetector(
+                onTap: () => Navigator.pop(context),
+                onLongPress: () => _showActions(path),
+                child: InteractiveViewer(
+                  minScale: 0.5,
+                  maxScale: 4,
+                  boundaryMargin: const EdgeInsets.all(20),
+                  child: Center(
+                    child: FadeInLocalImage(path: path, fit: BoxFit.contain),
+                  ),
+                ),
+              );
+            },
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      tooltip: '关闭'.tr,
+                      icon: const Icon(Icons.close, color: Colors.white),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${_index + 1} / ${widget.images.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(width: 48),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

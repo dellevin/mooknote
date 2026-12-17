@@ -212,13 +212,19 @@ class _MediaExtraTabContentState extends State<MediaExtraTabContent> {
       GameLevel level => level.levelNo,
       _ => index + 1,
     };
-    final title = switch (item) {
-      BookChapter chapter when chapter.title.isNotEmpty => chapter.title,
-      GameLevel level when level.title.isNotEmpty => level.title,
-      _ => widget.mediaType == DetailPageMediaType.book
-          ? '第{n}章'.trf({'n': number})
-          : '第{n}关'.trf({'n': number}),
+    final numberLabel = widget.mediaType == DetailPageMediaType.book
+        ? '第{n}章'.trf({'n': number})
+        : '第{n}关'.trf({'n': number});
+    final name = switch (item) {
+      BookChapter chapter => chapter.title,
+      GameLevel level => level.title,
+      _ => '',
     };
+    final title = name.isEmpty
+        ? numberLabel
+        : widget.style == DetailPageModuleStyle.cardDouble
+            ? '$numberLabel $name'
+            : name;
     final done = switch (item) {
       BookChapter chapter => chapter.read,
       GameLevel level => level.cleared,

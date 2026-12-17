@@ -353,8 +353,10 @@ class _MovieExtraTabContentState extends State<MovieExtraTabContent> {
   }
 
   String _episodeTitle(MovieEpisode episode) {
-    return episode.title.isEmpty
-        ? '第{n}集'.trf({'n': episode.episodeNo})
+    final numberLabel = '第{n}集'.trf({'n': episode.episodeNo});
+    if (episode.title.isEmpty) return numberLabel;
+    return widget.style == DetailPageModuleStyle.cardDouble
+        ? '$numberLabel ${episode.title}'
         : episode.title;
   }
 
