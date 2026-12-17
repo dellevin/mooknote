@@ -820,6 +820,12 @@ class UserPrefs extends ChangeNotifier {
   Future<bool> setReviewedSortAscending(bool value) =>
       _setBool('reviewedSortAscending', value);
 
+  /// 人物详情关联作品排序：manual/releaseDate/createdAt/title
+  String get personWorksSortMode =>
+      prefs.getString('personWorksSortMode') ?? 'manual';
+  Future<bool> setPersonWorksSortMode(String value) =>
+      _setString('personWorksSortMode', value);
+
   /// 片单页布局样式 (0: 列表, 1: 网格)
   int get playlistLayoutStyle => prefs.getInt('playlistLayoutStyle') ?? 0;
   Future<bool> setPlaylistLayoutStyle(int value) =>

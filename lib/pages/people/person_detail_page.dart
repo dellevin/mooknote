@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lpinyin/lpinyin.dart';
 import 'package:provider/provider.dart';
 import '../../models/data_models.dart';
 import '../../providers/app_provider.dart';
@@ -34,6 +35,8 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
   List<Game> _cloudGames = const [];
   bool _loading = true;
   bool _summaryExpanded = false;
+  String _worksSortMode = UserPrefs().personWorksSortMode;
+  final Map<String, String> _titlePinyinCache = {};
 
   @override
   void initState() {
@@ -159,6 +162,19 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: colors.onSurface)),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: _showWorksSortSheet,
+                      icon: const Icon(Icons.sort_rounded, size: 16),
+                      label: Text(_worksSortLabel),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.onSurfaceVariant,
+                        textStyle: const TextStyle(fontSize: 12),
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
                   ]),
                   const SizedBox(height: 12),
                   _buildWorksSection(colors),
@@ -426,6 +442,35 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
       );
     }
 
+    final movieSource =
+        UserPrefs().cloudMovieMode ? _cloudMovies : provider.movies;
+    final bookSource = UserPrefs().cloudBookMode ? _cloudBooks : provider.books;
+    final gameSource = UserPrefs().cloudGameMode ? _cloudGames : provider.games;
+    final movieById = {for (final movie in movieSource) movie.id: movie};
+    final bookById = {for (final book in bookSource) book.id: book};
+    final gameById = {for (final game in gameSource) game.id: game};
+    final movieEntries = movieGroups.entries.toList();
+    final bookEntries = bookGroups.entries.toList();
+    final gameEntries = gameGroups.entries.toList();
+    _sortEntries(
+      movieEntries,
+      releaseDateOf: (id) => movieById[id]?.releaseDate,
+      createdAtOf: (id) => movieById[id]?.createdAt,
+      titleOf: (id) => movieById[id]?.title,
+    );
+    _sortEntries(
+      bookEntries,
+      releaseDateOf: (id) => bookById[id]?.publishDate,
+      createdAtOf: (id) => bookById[id]?.createdAt,
+      titleOf: (id) => bookById[id]?.title,
+    );
+    _sortEntries(
+      gameEntries,
+      releaseDateOf: (id) => gameById[id]?.releaseDate,
+      createdAtOf: (id) => gameById[id]?.createdAt,
+      titleOf: (id) => gameById[id]?.title,
+    );
+
     String joinRoles(List<String> roles) => roles.join(' / ');
 
     return Column(
@@ -438,11 +483,8 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
                   fontSize: 13,
                   color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 8),
-          ...movieGroups.entries.map((entry) {
-            final movieSource =
-                UserPrefs().cloudMovieMode ? _cloudMovies : provider.movies;
-            final movie =
-                movieSource.where((m) => m.id == entry.key).firstOrNull;
+          ...movieEntries.map((entry) {
+            final movie = movieById[entry.key];
             if (movie == null) return const SizedBox.shrink();
             // 按 (roleType, characterName) 去重
             final seen = <String>{};
@@ -479,10 +521,8 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
                   fontSize: 13,
                   color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 8),
-          ...bookGroups.entries.map((entry) {
-            final bookSource =
-                UserPrefs().cloudBookMode ? _cloudBooks : provider.books;
-            final book = bookSource.where((b) => b.id == entry.key).firstOrNull;
+          ...bookEntries.map((entry) {
+            final book = bookById[entry.key];
             if (book == null) return const SizedBox.shrink();
             final seen = <String>{};
             final roles = <String>[];
@@ -511,10 +551,8 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
                   fontSize: 13,
                   color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 8),
-          ...gameGroups.entries.map((entry) {
-            final gameSource =
-                UserPrefs().cloudGameMode ? _cloudGames : provider.games;
-            final game = gameSource.where((g) => g.id == entry.key).firstOrNull;
+          ...gameEntries.map((entry) {
+            final game = gameById[entry.key];
             if (game == null) return const SizedBox.shrink();
             final seen = <String>{};
             final roles = <String>[];
@@ -536,6 +574,180 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
           }),
         ],
       ],
+    );
+  }
+
+  String get _worksSortLabel => switch (_worksSortMode) {
+        'releaseDate' => '上映/出版/发售时间'.tr,
+        'createdAt' => '创建时间'.tr,
+        'title' => '作品名称'.tr,
+        _ => '默认排序'.tr,
+      };
+
+  void _sortEntries<R>(
+    List<MapEntry<String, List<R>>> entries, {
+    required DateTime? Function(String id) releaseDateOf,
+    required DateTime? Function(String id) createdAtOf,
+    required String? Function(String id) titleOf,
+  }) {
+    if (_worksSortMode == 'manual') return;
+    entries.sort((a, b) {
+      final aTitle = titleOf(a.key);
+      final bTitle = titleOf(b.key);
+      if (aTitle == null || bTitle == null) {
+        if (aTitle == null && bTitle != null) return 1;
+        if (aTitle != null && bTitle == null) return -1;
+        return a.key.compareTo(b.key);
+      }
+      if (_worksSortMode == 'title') {
+        return _compareWorkTitles(aTitle, bTitle);
+      }
+
+      final aDate = _worksSortMode == 'createdAt'
+          ? createdAtOf(a.key)
+          : releaseDateOf(a.key);
+      final bDate = _worksSortMode == 'createdAt'
+          ? createdAtOf(b.key)
+          : releaseDateOf(b.key);
+      if (aDate == null || bDate == null) {
+        if (aDate == null && bDate != null) return 1;
+        if (aDate != null && bDate == null) return -1;
+      } else {
+        final result = bDate.compareTo(aDate);
+        if (result != 0) return result;
+      }
+      return _compareWorkTitles(aTitle, bTitle);
+    });
+  }
+
+  int _compareWorkTitles(String a, String b) {
+    String sortKey(String title) => _titlePinyinCache.putIfAbsent(
+          title,
+          () => PinyinHelper.getPinyinE(title, separator: '').toLowerCase(),
+        );
+    final result = sortKey(a).compareTo(sortKey(b));
+    return result != 0 ? result : a.compareTo(b);
+  }
+
+  void _showWorksSortSheet() {
+    final colors = Theme.of(context).colorScheme;
+    const options = [
+      ('manual', '默认排序', Icons.reorder_rounded),
+      ('releaseDate', '上映/出版/发售时间', Icons.event_outlined),
+      ('createdAt', '创建时间', Icons.schedule_outlined),
+      ('title', '作品名称', Icons.sort_by_alpha_rounded),
+    ];
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 4),
+                child: Container(
+                  width: 28,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: colors.onSurface.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Text('作品排序'.tr,
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface)),
+            ),
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (var i = 0; i < options.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 0.5,
+                        thickness: 0.5,
+                        indent: 56,
+                        color: colors.outlineVariant.withValues(alpha: 0.3),
+                      ),
+                    _buildWorksSortOption(
+                      ctx,
+                      value: options[i].$1,
+                      label: options[i].$2,
+                      icon: options[i].$3,
+                      colors: colors,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWorksSortOption(
+    BuildContext ctx, {
+    required String value,
+    required String label,
+    required IconData icon,
+    required ColorScheme colors,
+  }) {
+    final selected = _worksSortMode == value;
+    return InkWell(
+      onTap: () {
+        Navigator.pop(ctx);
+        if (selected) return;
+        setState(() => _worksSortMode = value);
+        UserPrefs().setPersonWorksSortMode(value);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, size: 17, color: colors.primary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label.tr,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: colors.onSurface,
+                ),
+              ),
+            ),
+            if (selected)
+              Icon(Icons.check_rounded, size: 19, color: colors.primary),
+          ],
+        ),
+      ),
     );
   }
 
