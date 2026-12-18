@@ -103,6 +103,22 @@ class AppProvider extends ChangeNotifier {
   List<Person> _people = [];
   List<CustomModule> _customModules = [];
 
+  bool _moviesLoaded = false;
+  bool _booksLoaded = false;
+  bool _notesLoaded = false;
+  bool _gamesLoaded = false;
+  bool _peopleLoaded = false;
+  Future<void>? _moviesLoadFuture;
+  Future<void>? _booksLoadFuture;
+  Future<void>? _notesLoadFuture;
+  Future<void>? _gamesLoadFuture;
+  Future<void>? _peopleLoadFuture;
+
+  int _localMovieTotal = 0;
+  int _localBookTotal = 0;
+  int _localNoteTotal = 0;
+  int _localGameTotal = 0;
+
   // 当前主界面选中的标签 (0: 观影，1: 阅读，2: 笔记)
   int _mainTabIndex = 0;
 
@@ -275,14 +291,20 @@ class AppProvider extends ChangeNotifier {
     }
   }
 
-  // 初始化数据库
-  Future<void> initDatabase() async {
-    debugPrint('[AppProvider] initDatabase');
+  // 初始化数据库。普通启动可只读取计数与配置，主表由功能页按需加载。
+  Future<void> initDatabase({bool preloadMedia = true}) async {
+    debugPrint('[AppProvider] initDatabase preloadMedia=$preloadMedia');
+    if (!preloadMedia) {
+      await _initDatabaseLightweight();
+      return;
+    }
     // 独立加载每个 DAO，避免一个失败导致全部中断
     final failedTables = <String>[];
     try {
       _movies = await _movieDao.getAllMovies(
           sortMode: UserPrefs().effectiveMovieSortMode);
+      _moviesLoaded = !_cloudMovieMode;
+      _localMovieTotal = _movies.length;
     } catch (e) {
       debugPrint('[AppProvider] 加载影视数据失败: $e');
       failedTables.add('movies');
@@ -290,12 +312,16 @@ class AppProvider extends ChangeNotifier {
     try {
       _books = await _bookDao.getAllBooks(
           sortMode: UserPrefs().effectiveBookSortMode);
+      _booksLoaded = !_cloudBookMode;
+      _localBookTotal = _books.length;
     } catch (e) {
       debugPrint('[AppProvider] 加载书籍数据失败: $e');
       failedTables.add('books');
     }
     try {
       _notes = await _noteDao.getAllNotes(sortMode: UserPrefs().noteSortMode);
+      _notesLoaded = !_cloudNoteMode;
+      _localNoteTotal = _notes.length;
     } catch (e) {
       debugPrint('[AppProvider] 加载笔记数据失败: $e');
       failedTables.add('notes');
@@ -303,12 +329,15 @@ class AppProvider extends ChangeNotifier {
     try {
       _games = await _gameDao.getAllGames(
           sortMode: UserPrefs().effectiveGameSortMode);
+      _gamesLoaded = !_cloudGameMode;
+      _localGameTotal = _games.length;
     } catch (e) {
       debugPrint('[AppProvider] 加载游戏数据失败: $e');
       failedTables.add('games');
     }
     try {
       _people = await _personDao.getAllPeople();
+      _peopleLoaded = !_cloudPeopleMode;
     } catch (e) {
       debugPrint('[AppProvider] 加载人物数据失败: $e');
       failedTables.add('people');
@@ -339,6 +368,31 @@ class AppProvider extends ChangeNotifier {
     debugPrint(
         '[AppProvider] 本地数据: movies=${_movies.length}, books=${_books.length}, notes=${_notes.length}, games=${_games.length}, people=${_people.length}');
     notifyListeners();
+  }
+
+  Future<void> _initDatabaseLightweight() async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+      Future<int> count(String table) async {
+        final rows = await db.rawQuery(
+            'SELECT COUNT(*) AS count FROM $table WHERE is_deleted = 0');
+        return (rows.first['count'] as int?) ?? 0;
+      }
+
+      _localMovieTotal = await count('movies');
+      _localBookTotal = await count('books');
+      _localNoteTotal = await count('notes');
+      _localGameTotal = await count('games');
+      _customModules = await _customModuleDao.getAllModules();
+      _mediaInitialized = true;
+      await refreshFrostedCover();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[AppProvider] 轻量数据库初始化失败: $e');
+      _dbInitFailed = true;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   void _loadCachedPreferences() {
@@ -458,6 +512,8 @@ class AppProvider extends ChangeNotifier {
     }
     _movies = await _movieDao.getAllMovies(
         sortMode: UserPrefs().effectiveMovieSortMode);
+    _moviesLoaded = true;
+    _localMovieTotal = _movies.length;
     debugPrint(
         '[AppProvider] 影视加载完成: ${_movies.length} 条, ${sw.elapsedMilliseconds}ms');
     if (_frostedActive && _frostedCoverPath == null) await refreshFrostedCover();
@@ -486,6 +542,8 @@ class AppProvider extends ChangeNotifier {
     }
     _books =
         await _bookDao.getAllBooks(sortMode: UserPrefs().effectiveBookSortMode);
+    _booksLoaded = true;
+    _localBookTotal = _books.length;
     debugPrint(
         '[AppProvider] 书籍加载完成: ${_books.length} 条, ${sw.elapsedMilliseconds}ms');
     if (_frostedActive && _frostedCoverPath == null) await refreshFrostedCover();
@@ -498,6 +556,7 @@ class AppProvider extends ChangeNotifier {
     if (_cloudNoteMode) {
       _notes = await cloudAllNotes(
           sortMode: sortMode ?? UserPrefs().noteSortMode);
+      _notesLoaded = true;
       debugPrint(
           '[AppProvider] 云端笔记加载完成: ${_notes.length} 条, ${sw.elapsedMilliseconds}ms');
       notifyListeners();
@@ -505,6 +564,8 @@ class AppProvider extends ChangeNotifier {
     }
     _notes = await _noteDao.getAllNotes(
         sortMode: sortMode ?? UserPrefs().noteSortMode);
+    _notesLoaded = true;
+    _localNoteTotal = _notes.length;
     debugPrint(
         '[AppProvider] 笔记加载完成: ${_notes.length} 条, ${sw.elapsedMilliseconds}ms');
     notifyListeners();
@@ -532,6 +593,8 @@ class AppProvider extends ChangeNotifier {
     }
     _games =
         await _gameDao.getAllGames(sortMode: UserPrefs().effectiveGameSortMode);
+    _gamesLoaded = true;
+    _localGameTotal = _games.length;
     debugPrint(
         '[AppProvider] 游戏加载完成: ${_games.length} 条, ${sw.elapsedMilliseconds}ms');
     if (_frostedActive && _frostedCoverPath == null) await refreshFrostedCover();
@@ -560,16 +623,79 @@ class AppProvider extends ChangeNotifier {
     final sw = Stopwatch()..start();
     if (_cloudPeopleMode) {
       _people = await _cloudMovie.listEntities('people', Person.fromJson);
+      _peopleLoaded = true;
       debugPrint(
           '[AppProvider] 云端人物加载完成: ${_people.length} 条, ${sw.elapsedMilliseconds}ms');
       notifyListeners();
       return;
     }
     _people = await _personDao.getAllPeople();
+    _peopleLoaded = true;
     debugPrint(
         '[AppProvider] 人物加载完成: ${_people.length} 条, ${sw.elapsedMilliseconds}ms');
     notifyListeners();
   }
+
+  Future<void> ensureMoviesLoaded() {
+    if (_moviesLoaded) return Future.value();
+    return _moviesLoadFuture ??= (_cloudMovieMode
+            ? cloudAllMovies().then((items) {
+                _movies = items;
+                _moviesLoaded = true;
+                _cloudMainCountCache['movies'] = items.length;
+                notifyListeners();
+              })
+            : loadMovies())
+        .whenComplete(() => _moviesLoadFuture = null);
+  }
+
+  Future<void> ensureBooksLoaded() {
+    if (_booksLoaded) return Future.value();
+    return _booksLoadFuture ??= (_cloudBookMode
+            ? cloudAllBooks().then((items) {
+                _books = items;
+                _booksLoaded = true;
+                _cloudMainCountCache['books'] = items.length;
+                notifyListeners();
+              })
+            : loadBooks())
+        .whenComplete(() => _booksLoadFuture = null);
+  }
+
+  Future<void> ensureNotesLoaded() {
+    if (_notesLoaded) return Future.value();
+    return _notesLoadFuture ??= loadNotes().whenComplete(() {
+      _notesLoadFuture = null;
+    });
+  }
+
+  Future<void> ensureGamesLoaded() {
+    if (_gamesLoaded) return Future.value();
+    return _gamesLoadFuture ??= (_cloudGameMode
+            ? cloudAllGames().then((items) {
+                _games = items;
+                _gamesLoaded = true;
+                _cloudMainCountCache['games'] = items.length;
+                notifyListeners();
+              })
+            : loadGames())
+        .whenComplete(() => _gamesLoadFuture = null);
+  }
+
+  Future<void> ensurePeopleLoaded() {
+    if (_peopleLoaded) return Future.value();
+    return _peopleLoadFuture ??= loadPeople().whenComplete(() {
+      _peopleLoadFuture = null;
+    });
+  }
+
+  Future<void> ensureAllMediaLoaded() => Future.wait([
+        ensureMoviesLoaded(),
+        ensureBooksLoaded(),
+        ensureNotesLoaded(),
+        ensureGamesLoaded(),
+        ensurePeopleLoaded(),
+      ]);
 
   // ─── 云端主表计数（服务端独立 COUNT(*)，禁止用首屏 50 条分片的 length）────
   /// key：domain（总数）或 domain|status（状态分类数）
@@ -581,6 +707,17 @@ class AppProvider extends ChangeNotifier {
   void _invalidateCloudMainCounts(String domain) {
     _cloudMainCountCache
         .removeWhere((k, _) => k == domain || k.startsWith('$domain|'));
+  }
+
+  /// Releases data that can be rebuilt from SQLite or the cloud after Android
+  /// reports memory pressure. User-visible page state and primary media lists
+  /// remain untouched.
+  void trimRecreatableCaches() {
+    _movieTitlePageCache.clear();
+    _bookTitlePageCache.clear();
+    _gameTitlePageCache.clear();
+    _allCustomItemsCache = null;
+    _cloudPlaylistItemsCache = null;
   }
 
   /// 同步读计数缓存，未命中返回 null（调用方回退本地 length 或调 fetch 后重建）
@@ -631,6 +768,12 @@ class AppProvider extends ChangeNotifier {
       _cloudBookMode ? cachedCloudMainCount('books') : null;
   int? get cloudGameTotal =>
       _cloudGameMode ? cachedCloudMainCount('games') : null;
+  int get movieTotal => cloudMovieTotal ?? _localMovieTotal;
+  int get bookTotal => cloudBookTotal ?? _localBookTotal;
+  int get noteTotal => _cloudNoteMode && _notesLoaded
+      ? _notes.where((note) => !note.isDeleted).length
+      : _localNoteTotal;
+  int get gameTotal => cloudGameTotal ?? _localGameTotal;
 
   /// 编辑返回后触发列表页重载
   /// [itemId] 被编辑条目的 ID，用于就地更新而非重置分页
@@ -1424,8 +1567,27 @@ class AppProvider extends ChangeNotifier {
         ..._movies.map((m) => m.posterPath).whereType<String>(),
         ..._books.map((b) => b.coverPath).whereType<String>(),
         ..._games.map((g) => g.coverPath).whereType<String>(),
-      }.where((path) => path.isNotEmpty).toList()
-        ..shuffle(Random());
+      }.where((path) => path.isNotEmpty).toList();
+      if (paths.isEmpty &&
+          (!_moviesLoaded || !_booksLoaded || !_gamesLoaded)) {
+        final db = await DatabaseHelper.instance.database;
+        for (final source in const [
+          ('movies', 'poster_path'),
+          ('books', 'cover_path'),
+          ('games', 'cover_path'),
+        ]) {
+          final rows = await db.query(
+            source.$1,
+            columns: [source.$2],
+            where: 'is_deleted = 0 AND ${source.$2} IS NOT NULL AND ${source.$2} != ?',
+            whereArgs: [''],
+            orderBy: 'RANDOM()',
+            limit: 20,
+          );
+          paths.addAll(rows.map((row) => row[source.$2] as String));
+        }
+      }
+      paths.shuffle(Random());
       for (final path in paths) {
         final uri = Uri.tryParse(path);
         final remote = uri != null &&
@@ -1800,13 +1962,14 @@ class AppProvider extends ChangeNotifier {
     if (_cloudMovieMode) {
       await _cloudMovie.createMovie(movie);
       _invalidateCloudMainCounts('movies');
-      _movies.add(movie);
+      if (_moviesLoaded) _movies.add(movie);
       debugPrint('[云端] 新增影视《${_logTitle(movie.title)}》');
       notifyListeners();
       return;
     }
     await _movieDao.insertMovie(movie);
-    _movies.add(movie);
+    if (_moviesLoaded) _movies.add(movie);
+    _localMovieTotal++;
     debugPrint('[数据] 新增影视《${_logTitle(movie.title)}》');
     notifyListeners();
   }
@@ -1881,6 +2044,7 @@ class AppProvider extends ChangeNotifier {
     final idx = _movies.indexWhere((m) => m.id == id);
     final title = idx != -1 ? _movies[idx].title : '';
     if (idx != -1) _movies.removeAt(idx);
+    if (_localMovieTotal > 0) _localMovieTotal--;
     debugPrint('[数据] 删除影视《${_logTitle(title)}》');
     notifyListeners();
   }
@@ -1889,13 +2053,14 @@ class AppProvider extends ChangeNotifier {
     if (_cloudBookMode) {
       await _cloudDomain.createMain('books', book.toJson());
       _invalidateCloudMainCounts('books');
-      _books.add(book);
+      if (_booksLoaded) _books.add(book);
       debugPrint('[云端] 新增书籍《${_logTitle(book.title)}》');
       notifyListeners();
       return;
     }
     await _bookDao.insertBook(book);
-    _books.add(book);
+    if (_booksLoaded) _books.add(book);
+    _localBookTotal++;
     debugPrint('[数据] 新增书籍《${_logTitle(book.title)}》');
     notifyListeners();
   }
@@ -1932,6 +2097,7 @@ class AppProvider extends ChangeNotifier {
     final idx = _books.indexWhere((b) => b.id == id);
     final title = idx != -1 ? _books[idx].title : '';
     if (idx != -1) _books.removeAt(idx);
+    if (_localBookTotal > 0) _localBookTotal--;
     debugPrint('[数据] 删除书籍《${_logTitle(title)}》');
     notifyListeners();
   }
@@ -1939,13 +2105,14 @@ class AppProvider extends ChangeNotifier {
   Future<void> addNote(Note note) async {
     if (_cloudNoteMode) {
       await _cloudDomain.createEntity('notes', note.toJson());
-      _notes.add(note);
+      if (_notesLoaded) _notes.add(note);
       debugPrint('[云端] 新增笔记《${_logTitle(note.title)}》');
       notifyListeners();
       return;
     }
     await _noteDao.insertNote(note);
-    _notes.add(note);
+    if (_notesLoaded) _notes.add(note);
+    _localNoteTotal++;
     debugPrint('[数据] 新增笔记《${_logTitle(note.title)}》');
     notifyListeners();
   }
@@ -1980,6 +2147,7 @@ class AppProvider extends ChangeNotifier {
     final idx = _notes.indexWhere((n) => n.id == id);
     final title = idx != -1 ? _notes[idx].title : '';
     if (idx != -1) _notes.removeAt(idx);
+    if (_localNoteTotal > 0) _localNoteTotal--;
     debugPrint('[数据] 删除笔记《${_logTitle(title)}》');
     notifyListeners();
   }
@@ -1988,13 +2156,14 @@ class AppProvider extends ChangeNotifier {
     if (_cloudGameMode) {
       await _cloudDomain.createMain('games', game.toJson());
       _invalidateCloudMainCounts('games');
-      _games.add(game);
+      if (_gamesLoaded) _games.add(game);
       debugPrint('[云端] 新增游戏《${_logTitle(game.title)}》');
       notifyListeners();
       return;
     }
     await _gameDao.insertGame(game);
-    _games.add(game);
+    if (_gamesLoaded) _games.add(game);
+    _localGameTotal++;
     debugPrint('[数据] 新增游戏《${_logTitle(game.title)}》');
     notifyListeners();
   }
@@ -2082,7 +2251,9 @@ class AppProvider extends ChangeNotifier {
     debugPrint(
         '[${_cloudGameMode ? '云端' : '数据'}] ${isNew ? '新增' : '更新'}游戏《${_logTitle(game.title)}》');
     if (isNew) {
-      await loadGames();
+      if (_gamesLoaded) _games.add(game);
+      if (!_cloudGameMode) _localGameTotal++;
+      notifyListeners();
     } else {
       final index = _games.indexWhere((existing) => existing.id == game.id);
       if (index != -1) _games[index] = game;
@@ -2122,6 +2293,7 @@ class AppProvider extends ChangeNotifier {
     final idx = _games.indexWhere((g) => g.id == id);
     final title = idx != -1 ? _games[idx].title : '';
     if (idx != -1) _games.removeAt(idx);
+    if (_localGameTotal > 0) _localGameTotal--;
     debugPrint('[数据] 删除游戏《${_logTitle(title)}》');
     notifyListeners();
   }
@@ -4977,4 +5149,9 @@ class AppProvider extends ChangeNotifier {
 class _TitlePageCache<T> {
   String? query;
   List<T> items = const [];
+
+  void clear() {
+    query = null;
+    items = const [];
+  }
 }

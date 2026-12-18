@@ -82,13 +82,13 @@ class _NoteTabPageState extends State<NoteTabPage> {
     }
 
     // 仅在数据实际变化时刷新列表，避免底部导航栏显隐等UI变化误触发重载
-    final countChanged = provider.notes.length != _prevNoteCount;
+    final countChanged = provider.noteTotal != _prevNoteCount;
     final sortModeChanged = UserPrefs().noteSortMode != _prevSortMode;
     final editRefreshed = provider.editRefreshCounter > _lastEditRefreshCounter;
     if (editRefreshed && provider.lastEditedItemId != null) {
       // 就地更新被编辑的条目，不重置分页
       _lastEditRefreshCounter = provider.editRefreshCounter;
-      _prevNoteCount = provider.notes.length;
+      _prevNoteCount = provider.noteTotal;
       final editedId = provider.lastEditedItemId!;
       final idx = _items.indexWhere((n) => n.id == editedId);
       if (idx != -1) {
@@ -101,7 +101,7 @@ class _NoteTabPageState extends State<NoteTabPage> {
     }
     if (countChanged || sortModeChanged || editRefreshed) {
       _prevSortMode = UserPrefs().noteSortMode;
-      _prevNoteCount = provider.notes.length;
+      _prevNoteCount = provider.noteTotal;
       _loadFirst();
     }
     if (editRefreshed) {

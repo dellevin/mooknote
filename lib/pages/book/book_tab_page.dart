@@ -188,8 +188,9 @@ class _BookTabPageState extends State<BookTabPage> {
     final renderObject = _repaintKey.currentContext?.findRenderObject();
     if (renderObject is RenderRepaintBoundary) {
       try {
+        final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
         image = await renderObject.toImage(
-            pixelRatio: MediaQuery.devicePixelRatioOf(context));
+            pixelRatio: devicePixelRatio > 2.0 ? 2.0 : devicePixelRatio);
       } catch (_) {
         image = null;
       }
@@ -284,7 +285,7 @@ class _BookTabViewState extends State<_BookTabView>
       _provider = p;
       _lastEditRefreshCounter = p.editRefreshCounter;
       _lastScrollSignal = p.scrollToTopSignal;
-      _prevBookCount = p.books.length;
+      _prevBookCount = p.bookTotal;
       _prevSortMode = UserPrefs().effectiveBookSortMode;
       p.addListener(_onDataChanged);
       _wasTabActive = p.mainTabIndex == 1;
@@ -318,7 +319,7 @@ class _BookTabViewState extends State<_BookTabView>
     if (p.editRefreshCounter > _lastEditRefreshCounter &&
         p.lastEditedItemId != null) {
       _lastEditRefreshCounter = p.editRefreshCounter;
-      _prevBookCount = p.books.length;
+      _prevBookCount = p.bookTotal;
       final id = p.lastEditedItemId!;
       final i = _items.indexWhere((b) => b.id == id);
       final u = p.books.where((b) => b.id == id).firstOrNull;
@@ -344,10 +345,10 @@ class _BookTabViewState extends State<_BookTabView>
 
     // 排序/数量变化才重新拉取（布局变化由 context.select 原地重渲染）
     final sortChanged = UserPrefs().effectiveBookSortMode != _prevSortMode;
-    final countChanged = p.books.length != _prevBookCount;
+    final countChanged = p.bookTotal != _prevBookCount;
     if (sortChanged || countChanged) {
       _prevSortMode = UserPrefs().effectiveBookSortMode;
-      _prevBookCount = p.books.length;
+      _prevBookCount = p.bookTotal;
       _loadFirst();
     }
   }

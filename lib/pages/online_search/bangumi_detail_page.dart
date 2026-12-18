@@ -527,10 +527,20 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
     }
   }
 
+  Future<void> _ensureTargetLoaded() {
+    final provider = context.read<AppProvider>();
+    return switch (_target) {
+      'book' => provider.ensureBooksLoaded(),
+      'game' => provider.ensureGamesLoaded(),
+      _ => provider.ensureMoviesLoaded(),
+    };
+  }
+
   /// 确保条目已入库；未入库时以"想看/想读/想玩"自动加入，返回本地条目 id。
   /// 静默入库，不弹编辑页（避免打断人物收藏/关联流程）
   Future<String?> _ensureSubjectForLink() async {
     if (_localId != null) return _localId;
+    await _ensureTargetLoaded();
     final status = switch (_target) {
       'book' => 'want_to_read',
       'game' => 'want_to_play',
@@ -544,6 +554,8 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
   /// 完成后按设置可选打开自动填好的编辑表单
   Future<void> _addWithLoading(String status) async {
     if (_adding) return;
+    await _ensureTargetLoaded();
+    if (!mounted) return;
     final existing = _findExisting();
     var overwrite = false;
     if (existing != null) {

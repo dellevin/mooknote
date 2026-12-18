@@ -172,8 +172,9 @@ class _GameTabPageState extends State<GameTabPage> {
     final renderObject = _repaintKey.currentContext?.findRenderObject();
     if (renderObject is RenderRepaintBoundary) {
       try {
+        final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
         image = await renderObject.toImage(
-            pixelRatio: MediaQuery.devicePixelRatioOf(context));
+            pixelRatio: devicePixelRatio > 2.0 ? 2.0 : devicePixelRatio);
       } catch (_) {
         image = null;
       }
@@ -261,7 +262,7 @@ class _GameTabViewState extends State<_GameTabView>
       _provider = p;
       _lastEditRefreshCounter = p.editRefreshCounter;
       _lastScrollSignal = p.scrollToTopSignal;
-      _prevGameCount = p.games.length;
+      _prevGameCount = p.gameTotal;
       _prevSortMode = UserPrefs().effectiveGameSortMode;
       p.addListener(_onDataChanged);
       _wasTabActive = p.mainTabIndex == 3;
@@ -295,7 +296,7 @@ class _GameTabViewState extends State<_GameTabView>
     if (p.editRefreshCounter > _lastEditRefreshCounter &&
         p.lastEditedItemId != null) {
       _lastEditRefreshCounter = p.editRefreshCounter;
-      _prevGameCount = p.games.length;
+      _prevGameCount = p.gameTotal;
       // 年份网格按游玩年份分组：通关记录在子表，就地更新主表条目不会刷新分组与排序
       if (UserPrefs().gameLayoutStyle == 3 &&
           UserPrefs().gameYearGridBasis == 1) {
@@ -334,10 +335,10 @@ class _GameTabViewState extends State<_GameTabView>
 
     // 排序/数量变化才重新拉取（布局变化由 context.select 原地重渲染）
     final sortChanged = UserPrefs().effectiveGameSortMode != _prevSortMode;
-    final countChanged = p.games.length != _prevGameCount;
+    final countChanged = p.gameTotal != _prevGameCount;
     if (sortChanged || countChanged) {
       _prevSortMode = UserPrefs().effectiveGameSortMode;
-      _prevGameCount = p.games.length;
+      _prevGameCount = p.gameTotal;
       _loadFirst();
     }
   }

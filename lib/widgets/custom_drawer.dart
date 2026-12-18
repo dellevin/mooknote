@@ -38,6 +38,7 @@ import '../pages/profile/settings_page.dart';
 import '../models/data_models.dart';
 import 'fade_in_local_image.dart';
 import 'shimmer_skeleton.dart';
+import 'media_data_loader.dart';
 import '../widgets/app_overlay.dart';
 import '../l10n/app_strings.dart';
 import 'icp_beian_text.dart';
@@ -194,14 +195,20 @@ class _CustomDrawerState extends State<CustomDrawer> {
             if (showHeatmap) ...[
               const SizedBox(height: 16),
               if (_deferReady)
-                _buildCalendarSection(context)
+                MediaDataLoader(
+                  scope: MediaDataScope.all,
+                  child: _buildCalendarSection(context),
+                )
               else
                 const _HeatmapSkeleton(),
             ],
             if (showRecent) ...[
               const SizedBox(height: 16),
               if (_deferReady)
-                _buildRecentSection(context)
+                MediaDataLoader(
+                  scope: MediaDataScope.all,
+                  child: _buildRecentSection(context),
+                )
               else
                 const _RecentSkeleton(),
             ],
@@ -277,13 +284,10 @@ class _CustomDrawerState extends State<CustomDrawer> {
           cloudAvatarUrl = null;
         }
         final avatarPath = userPrefs.avatarPath;
-        // 云端模式首屏只加载 50 条分片，总数必须取服务端 COUNT(*) 缓存，不能用 length
-        final movieCount =
-            provider.cloudMovieTotal ?? provider.movies.where((m) => !m.isDeleted).length;
-        final bookCount = provider.cloudBookTotal ?? provider.books.length;
-        final noteCount = provider.notes.length;
-        final gameCount =
-            provider.cloudGameTotal ?? provider.games.where((g) => !g.isDeleted).length;
+        final movieCount = provider.movieTotal;
+        final bookCount = provider.bookTotal;
+        final noteCount = provider.noteTotal;
+        final gameCount = provider.gameTotal;
 
         // 仅采用已校验存在的路径；prefs 路径变化（换图/清除）后重新校验前先回退默认背景
         final storedBgPath = userPrefs.profileBgImagePath;
@@ -631,19 +635,19 @@ class _CustomDrawerState extends State<CustomDrawer> {
     if (userPrefs.showMovieTab) {
       actions.add((
       Icons.movie_outlined, '影视', const Color(0xFF2563EB),
-      () { if (!widget.embedded) { Navigator.pop(context); } Navigator.push(context, MaterialPageRoute(builder: (_) => const MovieFormPage())); },
+      () { if (!widget.embedded) { Navigator.pop(context); } Navigator.push(context, MaterialPageRoute(builder: (_) => const MediaDataLoader(scope: MediaDataScope.movies, child: MovieFormPage()))); },
     ));
     }
     if (userPrefs.showBookTab) {
       actions.add((
       Icons.menu_book_outlined, '阅读', const Color(0xFF16A34A),
-      () { if (!widget.embedded) { Navigator.pop(context); } Navigator.push(context, MaterialPageRoute(builder: (_) => const BookFormPage())); },
+      () { if (!widget.embedded) { Navigator.pop(context); } Navigator.push(context, MaterialPageRoute(builder: (_) => const MediaDataLoader(scope: MediaDataScope.books, child: BookFormPage()))); },
     ));
     }
     if (userPrefs.showGameTab) {
       actions.add((
       Icons.sports_esports_outlined, '游戏', const Color(0xFFEA580C),
-      () { if (!widget.embedded) { Navigator.pop(context); } Navigator.push(context, MaterialPageRoute(builder: (_) => const GameFormPage())); },
+      () { if (!widget.embedded) { Navigator.pop(context); } Navigator.push(context, MaterialPageRoute(builder: (_) => const MediaDataLoader(scope: MediaDataScope.games, child: GameFormPage()))); },
     ));
     }
 
@@ -802,11 +806,33 @@ class _CustomDrawerState extends State<CustomDrawer> {
           final (icon, title, page) = items[idx];
           return _buildToolItem(icon, title, () {
             if (!widget.embedded) Navigator.pop(context);
-            Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => _withMediaData(page)),
+            );
           }, topRounded: idx == 0, bottomRounded: idx == items.length - 1);
         }),
       ),
     );
+  }
+
+  Widget _withMediaData(Widget page) {
+    if (page is PersonListPage) {
+      return MediaDataLoader(scope: MediaDataScope.people, child: page);
+    }
+    if (page is PublisherListPage) {
+      return MediaDataLoader(scope: MediaDataScope.books, child: page);
+    }
+    if (page is EncounterPage ||
+        page is StrollPage ||
+        page is WatchlistPage ||
+        page is ReviewedPage ||
+        page is MediaCalendarPage ||
+        page is CharacterBrowsePage ||
+        page is TagManagementPage) {
+      return MediaDataLoader(scope: MediaDataScope.all, child: page);
+    }
+    return page;
   }
 
   Widget _buildToolItem(Widget icon, String title, VoidCallback onTap, {bool topRounded = false, bool bottomRounded = false, bool enabled = true}) {

@@ -31,6 +31,7 @@ import '../profile/profile_page.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/export_options_dialog.dart';
 import '../../widgets/lazy_indexed_stack.dart';
+import '../../widgets/media_data_loader.dart';
 import '../../l10n/app_strings.dart';
 
 /// 主页 - 包含底部导航，可切换主页/我的
@@ -264,8 +265,20 @@ class _HomePageState extends State<HomePage> {
   Widget _buildPageView(AppProvider provider) {
     const pages = <LazyStackEntry>[
       LazyStackEntry(id: 'home', child: MainContentPage()),
-      LazyStackEntry(id: 'journal', child: MediaJournalPage()),
-      LazyStackEntry(id: 'profile', child: ProfilePage()),
+      LazyStackEntry(
+        id: 'journal',
+        child: MediaDataLoader(
+          scope: MediaDataScope.all,
+          child: MediaJournalPage(),
+        ),
+      ),
+      LazyStackEntry(
+        id: 'profile',
+        child: MediaDataLoader(
+          scope: MediaDataScope.all,
+          child: ProfilePage(),
+        ),
+      ),
     ];
     return LazyIndexedStack(index: provider.bottomNavIndex, entries: pages);
   }

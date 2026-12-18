@@ -188,8 +188,9 @@ class _MovieTabPageState extends State<MovieTabPage> {
     final renderObject = _repaintKey.currentContext?.findRenderObject();
     if (renderObject is RenderRepaintBoundary) {
       try {
+        final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
         image = await renderObject.toImage(
-            pixelRatio: MediaQuery.devicePixelRatioOf(context));
+            pixelRatio: devicePixelRatio > 2.0 ? 2.0 : devicePixelRatio);
       } catch (_) {
         image = null;
       }
@@ -286,7 +287,7 @@ class _MovieTabViewState extends State<_MovieTabView>
       _provider = p;
       _lastEditRefreshCounter = p.editRefreshCounter;
       _lastScrollSignal = p.scrollToTopSignal;
-      _prevMovieCount = p.movies.length;
+      _prevMovieCount = p.movieTotal;
       _prevSortMode = UserPrefs().effectiveMovieSortMode;
       p.addListener(_onDataChanged);
       _wasTabActive = p.mainTabIndex == 0;
@@ -320,7 +321,7 @@ class _MovieTabViewState extends State<_MovieTabView>
     if (p.editRefreshCounter > _lastEditRefreshCounter &&
         p.lastEditedItemId != null) {
       _lastEditRefreshCounter = p.editRefreshCounter;
-      _prevMovieCount = p.movies.length;
+      _prevMovieCount = p.movieTotal;
       final id = p.lastEditedItemId!;
       final i = _items.indexWhere((m) => m.id == id);
       final u = p.movies.where((m) => m.id == id).firstOrNull;
@@ -346,10 +347,10 @@ class _MovieTabViewState extends State<_MovieTabView>
 
     // 排序/数量变化才重新拉取（布局变化由 context.select 原地重渲染）
     final sortChanged = UserPrefs().effectiveMovieSortMode != _prevSortMode;
-    final countChanged = p.movies.length != _prevMovieCount;
+    final countChanged = p.movieTotal != _prevMovieCount;
     if (sortChanged || countChanged) {
       _prevSortMode = UserPrefs().effectiveMovieSortMode;
-      _prevMovieCount = p.movies.length;
+      _prevMovieCount = p.movieTotal;
       _loadFirst();
     }
   }

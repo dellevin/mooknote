@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/image_decode_size.dart';
 import 'douban_network_image.dart';
 
 /// 在线封面统一加载组件。
@@ -19,11 +20,29 @@ class CoverNetworkImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (url.isEmpty) return placeholder;
-    if (url.contains('doubanio.com')) {
-      return DoubanNetworkImage(
-          url: url, fit: fit, placeholder: placeholder);
-    }
-    return Image.network(url,
-        fit: fit, errorBuilder: (_, __, ___) => placeholder);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final decodeSize = calculateImageDecodeSize(
+          constraints: constraints,
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+        );
+        if (url.contains('doubanio.com')) {
+          return DoubanNetworkImage(
+            url: url,
+            fit: fit,
+            placeholder: placeholder,
+            cacheWidth: decodeSize.cacheWidth,
+            cacheHeight: decodeSize.cacheHeight,
+          );
+        }
+        return Image.network(
+          url,
+          fit: fit,
+          cacheWidth: decodeSize.cacheWidth,
+          cacheHeight: decodeSize.cacheHeight,
+          errorBuilder: (_, __, ___) => placeholder,
+        );
+      },
+    );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/media_data_loader.dart';
 import '../../utils/user_prefs.dart';
 import '../../l10n/app_strings.dart';
 import 'search_page.dart';
@@ -55,7 +56,11 @@ class _SearchHubPageState extends State<SearchHubPage> {
     final modes = _modes;
     if (!modes.contains(_mode)) _mode = 0;
     final children = <Widget>[
-      const SearchPageBody(),
+      MediaDataLoader(
+        scope: MediaDataScope.all,
+        enabled: _mode == 0,
+        child: const SearchPageBody(),
+      ),
       if (_enhancedOn) const OnlineSearchPageBody(),
       if (_tmdbOn) const TmdbSearchPageBody(),
       if (_bgmOn) const BangumiSearchPageBody(),

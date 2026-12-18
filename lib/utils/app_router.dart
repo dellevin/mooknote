@@ -11,6 +11,7 @@ import '../pages/book/book_detail_page.dart';
 import '../pages/note/note_detail_page.dart';
 import '../pages/game/game_detail_page.dart';
 import '../pages/movies/douban_webview_page.dart';
+import '../widgets/media_data_loader.dart';
 
 /// 路由生成器
 class AppRouter {
@@ -26,8 +27,11 @@ class AppRouter {
             ? (args['prefill'] as Map<String, dynamic>?)
             : null;
         return SlideUpPageRoute(
-          page: MovieFormPage(
-              movie: movie, initialStatus: initialStatus, prefill: prefill),
+          page: MediaDataLoader(
+            scope: MediaDataScope.movies,
+            child: MovieFormPage(
+                movie: movie, initialStatus: initialStatus, prefill: prefill),
+          ),
           duration: const Duration(milliseconds: 600),
           reverseDuration: const Duration(milliseconds: 400),
           beginOffsetY: 1.0,
@@ -43,8 +47,11 @@ class AppRouter {
             ? (args['prefill'] as Map<String, dynamic>?)
             : null;
         return SlideUpPageRoute(
-          page: BookFormPage(
-              book: book, initialStatus: initialStatus, prefill: prefill),
+          page: MediaDataLoader(
+            scope: MediaDataScope.books,
+            child: BookFormPage(
+                book: book, initialStatus: initialStatus, prefill: prefill),
+          ),
           duration: const Duration(milliseconds: 600),
           reverseDuration: const Duration(milliseconds: 400),
           beginOffsetY: 1.0,
@@ -54,7 +61,10 @@ class AppRouter {
         final args = settings.arguments;
         final Note? note = args is Note ? args : null;
         return SlideUpPageRoute(
-          page: NoteFormPage(note: note),
+          page: MediaDataLoader(
+            scope: MediaDataScope.notes,
+            child: NoteFormPage(note: note),
+          ),
           duration: const Duration(milliseconds: 600),
           reverseDuration: const Duration(milliseconds: 400),
           beginOffsetY: 1.0,
@@ -107,8 +117,11 @@ class AppRouter {
             ? (args['prefill'] as Map<String, dynamic>?)
             : null;
         return SlideUpPageRoute(
-          page: GameFormPage(
-              game: game, initialStatus: initialStatus, prefill: prefill),
+          page: MediaDataLoader(
+            scope: MediaDataScope.games,
+            child: GameFormPage(
+                game: game, initialStatus: initialStatus, prefill: prefill),
+          ),
           duration: const Duration(milliseconds: 600),
           reverseDuration: const Duration(milliseconds: 400),
           beginOffsetY: 1.0,

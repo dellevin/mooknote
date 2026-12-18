@@ -44,6 +44,13 @@ Future<void>? _umengPreInitFuture;
 
 void main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) {
+    // Keep decoded image memory bounded while retaining enough recent covers for
+    // smooth list scrolling. Live images currently on screen are unaffected.
+    final imageCache = PaintingBinding.instance.imageCache;
+    imageCache.maximumSize = 400;
+    imageCache.maximumSizeBytes = 64 << 20;
+  }
   await UserPrefs.init();
   // 安装全局代理 override：让 Image.network 等内部 HttpClient 也按 host 走代理
   installHttpProxyOverrides(
@@ -88,7 +95,10 @@ Future<void> _bootstrap(AppProvider appProvider,
     {bool deferFirstFrame = false}) async {
   // 数据库优先初始化（不被 sync 阻塞）
   try {
-    await appProvider.initDatabase();
+    await appProvider.initDatabase(
+      preloadMedia:
+          !Platform.isAndroid || UserPrefs().homeModuleSwitchMode == 2,
+    );
     unawaited(appProvider.loadPlaylists());
     unawaited(_startLanSync(appProvider));
   } catch (e) {
@@ -531,7 +541,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       // 从备份页返回后可能改了自动备份设置，重新启动定时器
       _startAutoBackupTimer();
       _startIncAutoSyncTimer();
+    } else if (state == AppLifecycleState.paused) {
+      // Cached decoded images are reproducible. Active images remain attached
+      // to their widgets and are not removed by clear().
+      PaintingBinding.instance.imageCache.clear();
     }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    widget.appProvider.trimRecreatableCaches();
   }
 
   @override
