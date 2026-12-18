@@ -104,6 +104,20 @@ class FontDownloadManager {
     }
   }
 
+  /// 仅删除 App 字体库中的文件，不触碰用户导入时的原文件。
+  Future<void> deleteCachedFont(FontFileInfo font) async {
+    final fontDir = await _getFontDir();
+    final filePath = path.normalize(path.absolute(font.path));
+    final dirPath = path.normalize(path.absolute(fontDir.path));
+    if (!path.isWithin(dirPath, filePath) ||
+        !_fontExtensions.contains(path.extension(filePath).toLowerCase())) {
+      throw ArgumentError('只能删除已导入的字体');
+    }
+    final file = File(filePath);
+    if (await file.exists()) await file.delete();
+    _loadedFonts.remove(path.basenameWithoutExtension(font.fileName));
+  }
+
   /// 从字体文件名生成显示名称
   String _formatFontName(String fileName) {
     // 移除扩展名

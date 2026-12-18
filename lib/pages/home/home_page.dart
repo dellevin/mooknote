@@ -3,6 +3,7 @@ import '../../utils/markdown_utils.dart';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../widgets/app_back_button.dart';
 import 'package:provider/provider.dart';
@@ -50,14 +51,54 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   bool _drawerOpen = false;
+  bool _exitDialogOpen = false;
+
+  Future<void> _confirmExit() async {
+    if (_exitDialogOpen) return;
+    _exitDialogOpen = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('确认退出'.tr),
+          content: Text('确定要退出应用吗？'.tr),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('取消'.tr),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text('退出'.tr),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true && mounted) {
+        await SystemNavigator.pop();
+      }
+    } finally {
+      _exitDialogOpen = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     context.watch<UserPrefs>();
-    if (Breakpoint.isTablet(context)) {
-      return _buildTabletLayout(context);
-    }
-    return _buildPhoneLayout(context);
+    final provider = context.watch<AppProvider>();
+    // 捕获本次返回前的状态，避免内部 PopScope 返回海报首页后又弹出退出框。
+    final returningToPosterHome =
+        provider.homeModuleSwitchMode == 2 && provider.mainTabIndex != -1;
+    return PopScope(
+      canPop: _drawerOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || _drawerOpen || returningToPosterHome) return;
+        _confirmExit();
+      },
+      child: Breakpoint.isTablet(context)
+          ? _buildTabletLayout(context)
+          : _buildPhoneLayout(context),
+    );
   }
 
   // ─── 平板布局 ──────────────────────────────────────────

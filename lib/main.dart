@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -27,6 +26,7 @@ import 'services/sync/incremental/sync_meta_store.dart';
 import 'providers/app_provider.dart';
 import 'l10n/app_strings.dart';
 import 'widgets/frosted_background.dart';
+import 'widgets/app_system_bars.dart';
 import './widgets/app_overlay.dart';
 import 'package:umeng_common_sdk/umeng_common_sdk.dart';
 
@@ -181,7 +181,6 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
-  ThemeMode? _lastAppliedTheme;
   bool _updateCheckDone = false;
   Timer? _autoBackupTimer;
   Timer? _incAutoSyncTimer;
@@ -192,11 +191,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     unawaited(widget.appProvider.loadThemeMode());
     UserPrefs().addListener(_onPreferencesChanged);
-    widget.appProvider.addListener(_onThemeChanged);
     _startAutoBackupTimer();
     _startIncAutoSyncTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _applySystemUI();
       _checkPrivacyConsent();
     });
   }
@@ -206,7 +203,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _autoBackupTimer?.cancel();
     _incAutoSyncTimer?.cancel();
     UserPrefs().removeListener(_onPreferencesChanged);
-    widget.appProvider.removeListener(_onThemeChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -496,32 +492,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     unawaited(widget.appProvider.reloadPreferencesFromStorage());
   }
 
-  void _onThemeChanged() {
-    final current = widget.appProvider.themeMode;
-    if (_lastAppliedTheme != current) {
-      _applySystemUI();
-    }
-  }
-
-  void _applySystemUI() {
-    final mode = widget.appProvider.themeMode;
-    final Brightness brightness;
-    switch (mode) {
-      case ThemeMode.light:
-        brightness = Brightness.light;
-      case ThemeMode.dark:
-        brightness = Brightness.dark;
-      case ThemeMode.system:
-        brightness = PlatformDispatcher.instance.platformBrightness;
-    }
-    _lastAppliedTheme = mode;
-    final isDark = brightness == Brightness.dark;
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-    ));
-  }
-
   @override
   void didChangeLocales(List<Locale>? locales) {
     if (widget.appProvider.languageMode == 0) {
@@ -533,7 +503,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     debugPrint('[App] 生命周期: $state');
     if (state == AppLifecycleState.resumed) {
-      _applySystemUI();
       // 从备份页返回后可能改了自动备份设置，重新启动定时器
       _startAutoBackupTimer();
       _startIncAutoSyncTimer();
@@ -615,7 +584,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                       child: shell,
                     );
                   }
-                  return shell;
+                  return Platform.isAndroid
+                      ? AppSystemBars(child: shell)
+                      : shell;
                 },
                 localizationsDelegates: const [
                   GlobalMaterialLocalizations.delegate,

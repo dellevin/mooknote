@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as path;
+import 'package:provider/provider.dart';
+import '../../providers/app_provider.dart';
 import '../../l10n/app_strings.dart';
 import '../../services/font_download_manager.dart';
 import '../../utils/toast_util.dart';
@@ -25,6 +27,11 @@ class _FontPickerPageState extends State<FontPickerPage> {
   String? _loadingPath;
   String? _selectedFamily;
   bool _isScanning = true;
+  bool _isDeleting = false;
+  bool _isRefreshing = false;
+
+  bool get _isBusy =>
+      _isScanning || _isDeleting || _isRefreshing || _loadingPath != null;
 
   @override
   void initState() {
@@ -46,8 +53,19 @@ class _FontPickerPageState extends State<FontPickerPage> {
     });
   }
 
+  Future<void> _refreshFonts() async {
+    if (_isBusy) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await _loadCachedFonts();
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
   /// 使用系统文件选择器选择字体并导入 App 字体库。
-  Future<void> _onSelectDirectory() async {
+  Future<void> _importFonts() async {
+    if (_isBusy) return;
     setState(() => _isScanning = true);
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -83,7 +101,7 @@ class _FontPickerPageState extends State<FontPickerPage> {
 
   /// 加载并应用字体
   Future<void> _loadFont(FontFileInfo font) async {
-    if (_loadingPath != null) return; // 防止重复点击
+    if (_isBusy) return; // 防止重复点击
 
     setState(() => _loadingPath = font.path);
     try {
@@ -105,11 +123,66 @@ class _FontPickerPageState extends State<FontPickerPage> {
     }
   }
 
+  Future<void> _deleteFont(FontFileInfo font) async {
+    if (_isBusy) return;
+    final family = path.basenameWithoutExtension(font.fileName);
+    final isSelected = family == _selectedFamily;
+    setState(() => _isDeleting = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('删除字体'.tr),
+          content: Text((isSelected
+                  ? '删除“{name}”后将恢复系统默认字体，原始文件不受影响。'
+                  : '从字体库删除“{name}”？原始文件不受影响。')
+              .trf({'name': font.displayName})),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text('取消'.tr),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+              child: Text('删除'.tr),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final provider = context.read<AppProvider>();
+      await _fontManager.deleteCachedFont(font);
+      // 即使异步删除期间页面关闭，也要清除正在使用的字体设置。
+      if (isSelected) provider.setFontFamily('');
+      if (!mounted) return;
+      setState(() {
+        _fonts.removeWhere((item) => item.path == font.path);
+        if (isSelected) _selectedFamily = '';
+      });
+      ToastUtil.show(context, '已删除字体'.tr);
+    } catch (e) {
+      if (mounted) ToastUtil.show(context, '删除字体失败: {e}'.trf({'e': e}));
+    } finally {
+      if (mounted) setState(() => _isDeleting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final currentFontName =
-        _selectedFamily?.isNotEmpty == true ? _selectedFamily! : '系统默认'.tr;
+    var currentFontName = '系统默认'.tr;
+    if (_selectedFamily?.isNotEmpty == true) {
+      currentFontName = _selectedFamily!;
+      for (final font in _fonts) {
+        if (path.basenameWithoutExtension(font.fileName) == _selectedFamily) {
+          currentFontName = font.displayName;
+          break;
+        }
+      }
+    }
     return Scaffold(
       backgroundColor: colors.surface,
       appBar: AppBar(
@@ -118,15 +191,10 @@ class _FontPickerPageState extends State<FontPickerPage> {
         actions: [
           // 默认字体按钮
           TextButton(
-            onPressed: () => Navigator.pop(context, ''),
-            child: Text(
-              '恢复默认'.tr,
-              style: TextStyle(
-                fontSize: 13,
-                color: colors.primary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
+            onPressed: _isBusy || _selectedFamily?.isNotEmpty != true
+                ? null
+                : () => Navigator.pop(context, ''),
+            child: Text('恢复默认'.tr),
           ),
         ],
       ),
@@ -150,7 +218,7 @@ class _FontPickerPageState extends State<FontPickerPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        '字体文件'.tr,
+                        '已导入字体'.tr,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -159,11 +227,11 @@ class _FontPickerPageState extends State<FontPickerPage> {
                       ),
                     ),
                     ElevatedButton.icon(
-                      onPressed: _onSelectDirectory,
+                      onPressed: _isBusy ? null : _importFonts,
                       icon: Icon(Icons.file_open_outlined,
                           size: 16, color: colors.onPrimary),
                       label:
-                          Text('选择'.tr, style: const TextStyle(fontSize: 13)),
+                          Text('导入字体'.tr, style: const TextStyle(fontSize: 13)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: colors.primary,
                         foregroundColor: colors.onPrimary,
@@ -179,9 +247,8 @@ class _FontPickerPageState extends State<FontPickerPage> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                InkWell(
-                  onTap: _onSelectDirectory,
-                  borderRadius: BorderRadius.circular(10),
+                Semantics(
+                  label: '字体预览'.tr,
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
@@ -200,23 +267,34 @@ class _FontPickerPageState extends State<FontPickerPage> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            '当前使用：{name}'.trf({'name': currentFontName}),
-                            style: TextStyle(
-                              fontFamily: _selectedFamily?.isNotEmpty == true
-                                  ? _selectedFamily
-                                  : null,
-                              fontSize: 13,
-                              height: 1.4,
-                              fontWeight: FontWeight.w500,
-                              color: colors.onSurface,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '当前使用：{name}'.trf({'name': currentFontName}),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              AnimatedDefaultTextStyle(
+                                duration: const Duration(milliseconds: 250),
+                                curve: Curves.easeOutCubic,
+                                style: TextStyle(
+                                  fontFamily:
+                                      _selectedFamily?.isNotEmpty == true
+                                          ? _selectedFamily
+                                          : null,
+                                  fontSize: 18,
+                                  height: 1.5,
+                                  color: colors.onSurface,
+                                ),
+                                child: Text('记录生活，留住每一份喜欢 Aa 123'.tr),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        Icon(Icons.chevron_right,
-                            size: 18,
-                            color: colors.onSurface.withValues(alpha: 0.3)),
                       ],
                     ),
                   ),
@@ -234,14 +312,26 @@ class _FontPickerPageState extends State<FontPickerPage> {
                       color: colors.primary,
                     ),
                   )
-                : _fonts.isEmpty
-                    ? _buildEmptyState(colors)
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        itemCount: _fonts.length,
-                        itemBuilder: (_, index) =>
-                            _buildFontItem(_fonts[index], colors),
-                      ),
+                : RefreshIndicator(
+                    onRefresh: _refreshFonts,
+                    child: _fonts.isEmpty
+                        ? CustomScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            slivers: [
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: _buildEmptyState(colors),
+                              ),
+                            ],
+                          )
+                        : ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                            itemCount: _fonts.length,
+                            itemBuilder: (_, index) =>
+                                _buildFontItem(_fonts[index], colors),
+                          ),
+                  ),
           ),
         ],
       ),
@@ -268,13 +358,18 @@ class _FontPickerPageState extends State<FontPickerPage> {
           ),
           const SizedBox(height: 16),
           Text(
-            '未找到字体文件'.tr,
+            '尚未导入字体'.tr,
             style: TextStyle(
               fontSize: 14,
               color: colors.onSurface.withValues(alpha: 0.45),
             ),
           ),
           const SizedBox(height: 4),
+          Text(
+            '点击上方“导入字体”，添加喜欢的字体'.tr,
+            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
+          ),
+          const SizedBox(height: 8),
           Text(
             '支持 .ttf / .otf / .ttc 格式'.tr,
             style: TextStyle(
@@ -309,7 +404,7 @@ class _FontPickerPageState extends State<FontPickerPage> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: isLoading ? null : () => _loadFont(font),
+        onTap: _isBusy ? null : () => _loadFont(font),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
@@ -372,6 +467,27 @@ class _FontPickerPageState extends State<FontPickerPage> {
               const SizedBox(width: 8),
               if (isSelected)
                 Icon(Icons.check_rounded, size: 20, color: colors.primary),
+              IconButton(
+                tooltip: '删除字体'.tr,
+                onPressed: _isBusy ? null : () => _deleteFont(font),
+                style: IconButton.styleFrom(
+                  foregroundColor: colors.error,
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.all(8),
+                ),
+                icon: Ink(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: colors.error.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: colors.error.withValues(alpha: 0.1),
+                    ),
+                  ),
+                  child: const Icon(Icons.delete_outline_rounded, size: 18),
+                ),
+              ),
             ],
           ),
         ),

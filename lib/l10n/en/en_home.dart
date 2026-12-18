@@ -1,5 +1,8 @@
 /// 英文翻译 - 主页域
 const Map<String, String> enHome = {
+  '确认退出': 'Confirm exit',
+  '确定要退出应用吗？': 'Are you sure you want to exit the app?',
+  '退出': 'Exit',
   '返回主页': 'Back to home',
   '打开{name}': 'Open {name}',
   // ── 底部导航 / 首页概览 ──

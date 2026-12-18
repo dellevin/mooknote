@@ -325,6 +325,19 @@ const Map<String, String> enProfile = {
   '浏览器打开': 'Open in Browser',
 
   // ─── 字体选择页 ───────────────────────────────────────
+  '导入字体': 'Import Fonts',
+  '已导入字体': 'Imported Fonts',
+  '字体预览': 'Font Preview',
+  '记录生活，留住每一份喜欢 Aa 123': 'Capture life, keep what you love. Aa 123',
+  '尚未导入字体': 'No fonts imported yet',
+  '点击上方“导入字体”，添加喜欢的字体': 'Tap “Import Fonts” above to add your favorite fonts',
+  '删除字体': 'Delete Font',
+  '删除“{name}”后将恢复系统默认字体，原始文件不受影响。':
+      'Deleting “{name}” will restore the system font. The original file is not affected.',
+  '从字体库删除“{name}”？原始文件不受影响。':
+      'Delete “{name}” from your font library? The original file is not affected.',
+  '已删除字体': 'Font deleted',
+  '删除字体失败: {e}': 'Failed to delete font: {e}',
   '选择字体文件': 'Select Font Files',
   '选择字体失败: {e}': 'Failed to select fonts: {e}',
   '已选择 {n} 个字体文件': '{n} font files selected',
