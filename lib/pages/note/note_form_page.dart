@@ -1,11 +1,10 @@
-import 'dart:io';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import '../../utils/image_picker_helper.dart';
 import 'package:path/path.dart' as p;
-import '../../data/gallery/image_asset_dao.dart';
 import '../../providers/app_provider.dart';
 import '../../services/cloud/cloud_image_upload.dart';
 import '../../utils/user_prefs.dart';
@@ -37,16 +36,15 @@ class _NoteFormPageState extends State<NoteFormPage> {
   late DateTime _createdAt;
   List<String> _tags = [];
   List<String> _images = []; // 图片路径列表
-  bool _isEditing = false;
-  bool _saveInProgress = false; // 手动保存与自动保存互斥，防止重复新增
+  Future<bool>? _pendingSave; // 自动保存、手动保存和离开保存共用串行队列
   String? _tempNoteId; // 新建模式时使用的临时笔记ID
   Timer? _autoSaveTimer;
-  Timer? _saveStatusTimer;
-  String _saveStatus = ''; // '', 'saved'
+  bool _leavePromptOpen = false;
+  String _saveStatus = ''; // '', 'saved', 'failed'
   Note? _savedNote; // 新建模式首次自动保存后的笔记引用
   final _editorKey = GlobalKey<NoteEditorState>();
   final _scrollController = ScrollController();
-  bool _editorTouched = false;
+  final _toolbarRevision = ValueNotifier<int>(0);
 
   List<String> get _weekdays => [
     '周一'.tr, '周二'.tr, '周三'.tr, '周四'.tr, '周五'.tr, '周六'.tr, '周日'.tr,
@@ -62,107 +60,97 @@ class _NoteFormPageState extends State<NoteFormPage> {
     _createdAt = note?.createdAt ?? DateTime.now();
     _tags = note != null ? List.from(note.tags) : [];
     _images = note != null ? List.from(note.images) : [];
-    _isEditing = note != null;
-    if (!_isEditing) {
+    if (note == null) {
       _tempNoteId = const Uuid().v4();
     }
-    _titleController.addListener(_onTextChanged);
-    _contentController.addListener(_onTextChanged);
   }
 
   @override
   void dispose() {
     _autoSaveTimer?.cancel();
-    _saveStatusTimer?.cancel();
+    _toolbarRevision.dispose();
     _scrollController.dispose();
     _titleController.dispose();
     _contentController.dispose();
     super.dispose();
   }
 
+  String get _currentContent =>
+      (_editorKey.currentState?.markdown ?? _contentController.text).trim();
+
+  bool get _hasUnsavedChanges {
+    final saved = _savedNote ?? widget.note;
+    if (saved == null) return _hasContent();
+    return _titleController.text.trim() != saved.title ||
+        _currentContent != saved.content.trim() ||
+        !listEquals(_tags, saved.tags) || !listEquals(_images, saved.images);
+  }
+
   void _onTextChanged() {
     _autoSaveTimer?.cancel();
+    if (_saveStatus.isNotEmpty) setState(() => _saveStatus = '');
+    if (_leavePromptOpen) return;
     _autoSaveTimer = Timer(const Duration(seconds: 2), () {
       if (mounted) _autoSave();
     });
   }
 
-  Future<void> _autoSave() async {
-    String content;
-    if (_editorKey.currentState != null && _editorKey.currentState!.isReady) {
-      content = (await _editorKey.currentState!.getValue()).trim();
-    } else {
-      content = _contentController.text.trim();
+  Future<bool> _autoSave() async {
+    while (_pendingSave != null) {
+      await _pendingSave;
+      if (!mounted) return false;
     }
-    final title = _titleController.text.trim();
-    if (title.isEmpty && content.isEmpty) return;
-    if (_saveInProgress) return;
-    _saveInProgress = true;
-
+    final job = _persistSnapshot();
+    _pendingSave = job;
+    final bool saved;
     try {
-      final now = DateTime.now();
-      if (_isEditing) {
-        final updatedNote = widget.note!.copyWith(
-          title: title,
-          content: content,
-          tags: _tags,
-          images: _images,
-          updatedAt: now,
-        );
-        if (!mounted) return;
-        await context.read<AppProvider>().updateNote(updatedNote);
-      } else if (_savedNote != null) {
-        final updatedNote = _savedNote!.copyWith(
-          title: title,
-          content: content,
-          tags: _tags,
-          images: _images,
-          updatedAt: now,
-        );
-        if (!mounted) return;
-        await context.read<AppProvider>().updateNote(updatedNote);
-        _savedNote = updatedNote;
-      } else {
-        final noteId = const Uuid().v4();
-        List<String> finalImages = [];
-        if (_images.isNotEmpty) {
-          final oldNoteId = _tempNoteId ?? noteId;
-          finalImages = await _moveImagesToNewId(oldNoteId, noteId);
-        }
-        final newNote = Note(
-          id: noteId,
-          title: title,
-          content: content,
-          tags: _tags,
-          images: finalImages.isNotEmpty ? finalImages : _images,
-          createdAt: _createdAt,
-          updatedAt: now,
-        );
-        if (!mounted) return;
-        await context.read<AppProvider>().addNote(newNote);
-        _savedNote = newNote;
-        _isEditing = true;
-      }
-      if (mounted) {
-        setState(() => _saveStatus = 'saved');
-        _saveStatusTimer?.cancel();
-        _saveStatusTimer = Timer(const Duration(seconds: 3), () {
-          if (mounted && _saveStatus == 'saved') setState(() => _saveStatus = '');
-        });
-      }
-    } catch (_) {
-      // 自动保存失败静默处理
+      saved = await job;
     } finally {
-      _saveInProgress = false;
+      if (identical(_pendingSave, job)) _pendingSave = null;
+    }
+    // A manual save must include edits made while an earlier write was pending.
+    if (saved && mounted && _hasUnsavedChanges) return _autoSave();
+    return saved;
+  }
+
+  Future<bool> _persistSnapshot() async {
+    final content = _currentContent;
+    final title = _titleController.text.trim();
+    if ((_savedNote ?? widget.note) == null && !_hasContent()) return true;
+    if (!_hasUnsavedChanges) return true;
+    final previous = _savedNote ?? widget.note;
+    final snapshot = Note(
+      id: previous?.id ?? _tempNoteId!,
+      title: title,
+      content: content,
+      tags: List<String>.from(_tags),
+      images: List<String>.from(_images),
+      createdAt: _createdAt,
+      updatedAt: DateTime.now(),
+      isPinned: previous?.isPinned ?? false,
+      contentType: previous?.contentType ?? 'markdown',
+    );
+    final provider = context.read<AppProvider>();
+    try {
+      if (previous == null) {
+        await provider.addNote(snapshot);
+      } else {
+        await provider.updateNote(snapshot);
+      }
+      _savedNote = snapshot;
+      if (!mounted) return true;
+      setState(() => _saveStatus = _hasUnsavedChanges ? '' : 'saved');
+      return true;
+    } catch (_) {
+      if (mounted) setState(() => _saveStatus = 'failed');
+      return false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final topPadding = MediaQuery.of(context).padding.top;
-
-
+    final topPadding = MediaQuery.paddingOf(context).top;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
@@ -172,68 +160,38 @@ class _NoteFormPageState extends State<NoteFormPage> {
       },
       child: Scaffold(
         backgroundColor: colors.surface,
-        resizeToAvoidBottomInset: false,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final keyboardH = MediaQuery.of(context).viewInsets.bottom;
-          return Stack(
-            children: [
-              Padding(
-                padding: EdgeInsets.only(bottom: keyboardH),
-                child: Column(
-                children: [
-                  // 顶部区域 — 固定不动
-                  _buildHeader(colors, topPadding),
-
-                  // 移动端：CustomScrollView 包裹所有内容
-                  Expanded(
-                    child: CustomScrollView(
-                      controller: _scrollController,
-                      physics: _editorTouched ? const NeverScrollableScrollPhysics() : null,
-                      slivers: [
-                        SliverToBoxAdapter(child: _buildTitleInput(colors)),
-                        SliverToBoxAdapter(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(minHeight: constraints.maxHeight * 0.4),
-                            child: GestureDetector(
-                              onTapDown: (_) => setState(() => _editorTouched = true),
-                              onTapUp: (_) => setState(() => _editorTouched = false),
-                              onTapCancel: () => setState(() => _editorTouched = false),
-                              child: _buildEditor(),
-                          )),
-                        ),
-                        SliverToBoxAdapter(child: _buildImageGrid()),
-                        SliverToBoxAdapter(child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                          child: _buildTagChips(),
-                        )),
-                        SliverToBoxAdapter(child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                          child: Text(
-                            '一共{n}字'.trf({'n': _contentController.text.length}),
-                            style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.3)),
-                          ),
-                        )),
-                        const SliverToBoxAdapter(child: SizedBox(height: 80)),
-                      ],
-                    ),
-                  ),
+        body: Column(
+          children: [
+            _buildHeader(colors, topPadding),
+            Expanded(
+              child: CustomScrollView(
+                controller: _scrollController,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+                slivers: [
+                  SliverToBoxAdapter(child: _buildTitleInput(colors)),
+                  SliverToBoxAdapter(child: _buildEditor()),
+                  SliverToBoxAdapter(child: _buildImageGrid()),
+                  SliverToBoxAdapter(child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: _buildTagChips(),
+                  )),
+                  SliverToBoxAdapter(child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                    child: Text('一共{n}字'.trf({
+                      'n': _editorKey.currentState?.characterCount ?? _contentController.text.characters.length,
+                    }), style: TextStyle(fontSize: 12,
+                        color: colors.onSurface.withValues(alpha: 0.4))),
+                  )),
                 ],
               ),
             ),
-
-              // 底部浮动工具栏 — 跟随键盘上移
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: keyboardH,
-                child: _buildFloatingToolbar(),
-              ),
-            ],
-          );
-        },
+            SafeArea(top: false, child: ValueListenableBuilder<int>(
+              valueListenable: _toolbarRevision,
+              builder: (_, __, ___) => _buildFloatingToolbar(),
+            )),
+          ],
+        ),
       ),
-    ),
     );
   }
 
@@ -264,29 +222,31 @@ class _NoteFormPageState extends State<NoteFormPage> {
             ),
           ),
           Expanded(
-            child: Text(
-              '{y}年{m}月{d}日 {w}'.trf({
-                'y': _createdAt.year,
-                'm': _createdAt.month,
-                'd': _createdAt.day,
-                'w': _weekdays[_createdAt.weekday - 1],
-              }),
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: colors.onSurface),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '{y}年{m}月{d}日 {w}'.trf({
+                    'y': _createdAt.year, 'm': _createdAt.month,
+                    'd': _createdAt.day, 'w': _weekdays[_createdAt.weekday - 1],
+                  }),
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600,
+                      color: colors.onSurface),
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  alignment: Alignment.centerLeft,
+                  child: _saveStatus.isEmpty ? const SizedBox.shrink() : Text(
+                    (_saveStatus == 'failed' ? '自动保存失败，请重试' : '已保存').tr,
+                    style: TextStyle(fontSize: 11, color: _saveStatus == 'failed'
+                        ? colors.error : colors.onSurfaceVariant),
+                  ),
+                ),
+              ],
             ),
           ),
-          if (_saveStatus == 'saved')
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(width: 6, height: 6,
-                    decoration: const BoxDecoration(color: Colors.green, shape: BoxShape.circle)),
-                  const SizedBox(width: 4),
-                  Text('已保存'.tr, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.4))),
-                ],
-              ),
-            ),
+          const SizedBox(width: 8),
           GestureDetector(
             onTap: _saveNote,
             child: Container(
@@ -303,110 +263,83 @@ class _NoteFormPageState extends State<NoteFormPage> {
     );
   }
 
-  /// 底部浮动工具栏
+  /// 键盘上方的格式工具栏：选区状态实时反馈，不打断正文焦点。
   Widget _buildFloatingToolbar() {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.outlineVariant, width: 0.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          // 格式按钮组
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _toolBtn(Icons.title, '标题'.tr, _insertHeading),
-                  _toolBtn(Icons.format_bold, '粗体'.tr, () => _insertMarkdown('**', '**')),
-                  _toolBtn(Icons.format_italic, '斜体'.tr, () => _insertMarkdown('*', '*')),
-                  _toolBtn(Icons.format_strikethrough, '删除线'.tr, () => _insertMarkdown('~~', '~~')),
-                  _toolGap(),
-                  _toolBtn(Icons.format_list_bulleted, '无序列表'.tr, () => _insertMarkdown('- ', '')),
-                  _toolBtn(Icons.format_list_numbered, '有序列表'.tr, () => _insertMarkdown('1. ', '')),
-                  _toolBtn(Icons.check_box_outlined, '待办'.tr, () => _insertMarkdown('- [ ] ', '')),
-                  _toolBtn(Icons.format_quote, '引用'.tr, () => _insertMarkdown('> ', '')),
-                  _toolBtn(Icons.insert_link, '链接'.tr, () => _insertMarkdown('[', '](url)')),
-                  _toolGap(),
-                  _toolBtn(Icons.code, '行内代码'.tr, () => _insertMarkdown('`', '`')),
-                  _toolBtn(Icons.data_object, '代码块'.tr, () => _insertMarkdown('```\n', '\n```')),
-                  _toolBtn(Icons.horizontal_rule, '分割线'.tr, () => _insertMarkdown('---\n', '')),
-                  _toolGap(),
-                  _toolBtn(Icons.add_photo_alternate_outlined, '图片'.tr, _pickImage),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+    final editor = _editorKey.currentState;
+    Widget format(IconData icon, String label, String key) => _toolBtn(
+      icon, label.tr, editor?.isReady == true ? () => editor!.toggleFormat(key) : null,
+      selected: editor?.isActive(key) ?? false,
     );
-  }
-
-  Widget _toolBtn(IconData icon, String tooltip, VoidCallback onTap) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Tooltip(
-          message: tooltip,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-            child: Icon(icon, size: 18, color: colors.onSurface.withValues(alpha: 0.7)),
-          ),
+    return Focus(
+      canRequestFocus: false,
+      descendantsAreFocusable: false,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          border: Border(top: BorderSide(color: colors.outlineVariant, width: 0.5)),
         ),
+        child: Row(children: [
+          _toolBtn(Icons.undo_rounded, '撤销'.tr,
+              editor?.canUndo == true ? editor!.undo : null),
+          _toolBtn(Icons.redo_rounded, '重做'.tr,
+              editor?.canRedo == true ? editor!.redo : null),
+          Expanded(child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              _toolBtn(Icons.title, '标题'.tr, editor?.isReady == true ? editor!.cycleHeading : null,
+                  selected: editor?.isActive('heading') ?? false),
+              format(Icons.format_bold, '粗体', 'bold'),
+              format(Icons.format_italic, '斜体', 'italic'),
+              format(Icons.format_strikethrough, '删除线', 'strike'),
+              format(Icons.format_list_bulleted, '无序列表', 'bullet'),
+              format(Icons.format_list_numbered, '有序列表', 'ordered'),
+              format(Icons.check_box_outlined, '待办', 'check'),
+              format(Icons.format_quote, '引用', 'quote'),
+              _toolBtn(Icons.insert_link, '链接'.tr, editor?.isReady == true ? editor!.editLink : null),
+              format(Icons.code, '行内代码', 'code'),
+              format(Icons.data_object, '代码块', 'codeBlock'),
+              _toolBtn(Icons.horizontal_rule, '分割线'.tr, editor?.isReady == true ? editor!.insertDivider : null),
+              _toolBtn(Icons.add_photo_alternate_outlined, '图片'.tr, _pickImage),
+            ]),
+          )),
+          _toolBtn(Icons.keyboard_hide_outlined, '收起键盘'.tr,
+              () => FocusManager.instance.primaryFocus?.unfocus()),
+        ]),
       ),
     );
   }
 
-  Widget _toolGap() {
+  Widget _toolBtn(IconData icon, String tooltip, VoidCallback? onTap,
+      {bool selected = false}) {
     final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: SizedBox(
-        height: 14,
-        child: VerticalDivider(width: 0, thickness: 0.5, color: colors.outline),
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onTap,
+        isSelected: selected,
+        style: IconButton.styleFrom(
+          backgroundColor: selected ? colors.primary.withValues(alpha: 0.1) : null,
+          foregroundColor: selected ? colors.primary : colors.onSurfaceVariant,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          minimumSize: const Size(44, 44),
+        ),
+        icon: Icon(icon, size: 21),
       ),
     );
   }
 
-  /// 在光标处插入 Markdown 语法
-  void _insertMarkdown(String left, String right) {
-    final editor = _editorKey.currentState;
-    if (editor != null && editor.isReady) {
-      editor.insertValue(left + right);
-    }
-  }
-
-  /// 插入标题
-  void _insertHeading() {
-    final editor = _editorKey.currentState;
-    if (editor != null && editor.isReady) {
-      editor.insertValue('# ');
-    }
-  }
-
-  /// 编辑器
   Widget _buildEditor() {
     return NoteEditor(
       key: _editorKey,
       initialContent: _contentController.text,
+      onSelectionChanged: () => _toolbarRevision.value++,
       onContentChanged: (value) {
         _contentController.text = value;
         _onTextChanged();
+        setState(() {});
       },
     );
   }
@@ -440,7 +373,10 @@ class _NoteFormPageState extends State<NoteFormPage> {
           ),
           const SizedBox(width: 3),
           GestureDetector(
-            onTap: () => setState(() => _tags.removeAt(index)),
+            onTap: () {
+              setState(() => _tags.removeAt(index));
+              _onTextChanged();
+            },
             child: Icon(Icons.close, size: 10, color: colors.onSurface.withValues(alpha: 0.3)),
           ),
         ],
@@ -486,6 +422,7 @@ class _NoteFormPageState extends State<NoteFormPage> {
       allAvailableTags: allTags.toList()..sort(),
       onTagsChanged: (newTags) {
         setState(() => _tags = newTags);
+        _onTextChanged();
       },
     );
   }
@@ -507,16 +444,18 @@ class _NoteFormPageState extends State<NoteFormPage> {
           contentPadding: const EdgeInsets.symmetric(vertical: 8),
           isDense: true,
         ),
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) {
+          _onTextChanged();
+          setState(() {});
+        },
       ),
     );
   }
 
   /// 检查表单是否有内容
   bool _hasContent() {
-    if (_isEditing) return true;
     if (_titleController.text.trim().isNotEmpty) return true;
-    if (_contentController.text.trim().isNotEmpty) return true;
+    if (_currentContent.isNotEmpty) return true;
     if (_images.isNotEmpty) return true;
     if (_tags.isNotEmpty) return true;
     return false;
@@ -525,8 +464,10 @@ class _NoteFormPageState extends State<NoteFormPage> {
   /// 离开确认：有内容时弹窗让用户选择，无内容时直接离开
   Future<bool> _confirmLeave() async {
     _autoSaveTimer?.cancel();
-    if (!_hasContent()) return true;
+    if (!_hasUnsavedChanges) return true;
 
+    if (_leavePromptOpen) return false;
+    _leavePromptOpen = true;
     final result = await appDialog<String>(
       context: context,
       builder: (ctx) {
@@ -571,149 +512,32 @@ class _NoteFormPageState extends State<NoteFormPage> {
       },
     );
 
+    _leavePromptOpen = false;
+    if (!mounted) return false;
     if (result == 'save') {
-      await _autoSave();
-      return true;
+      return _autoSave();
     } else if (result == 'discard') {
       return true;
     }
-    // 'cancel' 或关闭对话框 → 留在页面
+    // 'cancel' 或关闭对话框 → 留在页面，恢复自动保存。
+    _onTextChanged();
     return false;
   }
 
   Future<void> _saveNote() async {
     _autoSaveTimer?.cancel();
-    // 等待进行中的自动保存完成，避免两条路径同时进入新增分支
-    while (_saveInProgress) {
-      await Future.delayed(const Duration(milliseconds: 30));
-      if (!mounted) return;
-    }
-    String content;
-    if (_editorKey.currentState != null && _editorKey.currentState!.isReady) {
-      content = (await _editorKey.currentState!.getValue()).trim();
-    } else {
-      content = _contentController.text.trim();
-    }
-    final title = _titleController.text.trim();
-
-    if (title.isEmpty && content.isEmpty) {
-      if (!mounted) return;
+    if ((_savedNote ?? widget.note) == null && !_hasContent()) {
       ToastUtil.show(context, '标题或内容不能为空'.tr);
       return;
     }
-    _saveInProgress = true;
-
-    try {
-    final now = DateTime.now();
-
-    if (_isEditing && widget.note != null) {
-      // 更新现有笔记（编辑已有笔记）
-      final updatedNote = widget.note!.copyWith(
-        title: title,
-        content: content,
-        tags: _tags,
-        images: _images,
-        updatedAt: now,
-      );
-      if (!mounted) return;
-      await context.read<AppProvider>().updateNote(updatedNote);
-    } else if (_savedNote != null) {
-      // 自动保存过的新笔记，更新它
-      final updatedNote = _savedNote!.copyWith(
-        title: title,
-        content: content,
-        tags: _tags,
-        images: _images,
-        updatedAt: now,
-      );
-      if (!mounted) return;
-      await context.read<AppProvider>().updateNote(updatedNote);
-    } else {
-      // 添加新笔记
-      final noteId = const Uuid().v4();
-
-      // 如果有图片，需要移动到正确的ID目录
-      List<String> finalImages = [];
-      if (_images.isNotEmpty) {
-        // 使用保存的临时ID，如果没有则使用当前noteId（理论上不会走到这里）
-        final oldNoteId = _tempNoteId ?? noteId;
-        final newNoteId = noteId;
-        finalImages = await _moveImagesToNewId(oldNoteId, newNoteId);
-      }
-
-      final newNote = Note(
-        id: noteId,
-        title: title,
-        content: content,
-        tags: _tags,
-        images: finalImages.isNotEmpty ? finalImages : _images,
-        createdAt: _createdAt,
-        updatedAt: now,
-      );
-      if (!mounted) return;
-      await context.read<AppProvider>().addNote(newNote);
+    final saved = await _autoSave();
+    if (!mounted) return;
+    if (!saved) {
+      ToastUtil.show(context, '自动保存失败，请重试'.tr);
+      return;
     }
-
-    if (!mounted) return;
-
-    ToastUtil.show(context, (_isEditing ? '保存成功' : '添加成功').tr);
-
-    // 刷新笔记列表
-    await context.read<AppProvider>().loadNotes();
-
-    if (!mounted) return;
+    ToastUtil.show(context, '保存成功'.tr);
     Navigator.pop(context);
-    } catch (e) {
-      _saveInProgress = false;
-      if (!mounted) return;
-      ToastUtil.show(context, '保存失败: {e}'.trf({'e': e}));
-    }
-  }
-
-  /// 将图片从临时ID目录移动到新ID目录
-  Future<List<String>> _moveImagesToNewId(String oldNoteId, String newNoteId) async {
-    // 云模式图片已是 OSS 网络 URL，无需本地改名
-    if (UserPrefs().cloudNoteMode) return List<String>.from(_images);
-    final List<String> newPaths = [];
-
-    final newDir = await ImagePathHelper.instance.getNoteImagesDir(newNoteId);
-
-    for (final imagePath in _images) {
-      // 云模式图片已是 OSS URL，无需改名，原样保留
-      if (CloudImageUpload.isRemoteUrl(imagePath)) {
-        newPaths.add(imagePath);
-        continue;
-      }
-      // 使用路径分隔符检查，兼容 Windows 和 Unix
-      final normalizedPath = imagePath.replaceAll('\\', '/');
-      if (normalizedPath.contains('/notes/$oldNoteId/')) {
-        // 需要移动的文件
-        final fileName = p.basename(imagePath);
-        final newPath = p.join(newDir, fileName);
-
-        await ImagePathHelper.instance.ensureDirExists(newDir);
-
-        // 检查源文件是否存在
-        final sourceFile = File(imagePath);
-        if (await sourceFile.exists()) {
-          await sourceFile.rename(newPath);
-          await ImageAssetDao().onFileMoved(imagePath, newPath);
-          newPaths.add(newPath);
-        }
-      } else {
-        // 已经在正确位置的文件
-        newPaths.add(imagePath);
-      }
-    }
-
-    // 删除旧目录
-    try {
-      await ImagePathHelper.instance.deleteNoteImages(oldNoteId);
-    } catch (e) {
-      // 忽略删除失败
-    }
-
-    return newPaths;
   }
 
   /// 选择图片
@@ -722,15 +546,7 @@ class _NoteFormPageState extends State<NoteFormPage> {
       final files = await pickLocalImages(context);
       if (!mounted || files.isEmpty) return;
 
-      // 如果是编辑模式，使用现有笔记ID；如果是新建模式，使用临时ID（保存时会替换）
-      String noteId;
-      if (_isEditing) {
-        noteId = widget.note!.id;
-      } else {
-        // 新建模式：使用已存在的临时ID或生成新的
-        noteId = _tempNoteId ?? const Uuid().v4();
-        _tempNoteId = noteId;
-      }
+      final noteId = (_savedNote ?? widget.note)?.id ?? _tempNoteId!;
 
       final newPaths = <String>[];
       if (UserPrefs().cloudNoteMode) {
@@ -761,6 +577,7 @@ class _NoteFormPageState extends State<NoteFormPage> {
 
       if (newPaths.isNotEmpty && mounted) {
         setState(() => _images.addAll(newPaths));
+        _onTextChanged();
       }
     } catch (e) {
       if (mounted) ToastUtil.show(context, '选择图片失败: {e}'.trf({'e': e}));
@@ -902,6 +719,7 @@ class _NoteFormPageState extends State<NoteFormPage> {
           ElevatedButton(
             onPressed: () {
               setState(() => _images.removeAt(index));
+              _onTextChanged();
               Navigator.pop(context);
             },
             style: ElevatedButton.styleFrom(

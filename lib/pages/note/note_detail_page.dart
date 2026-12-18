@@ -7,6 +7,8 @@ import '../../providers/app_provider.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/detail_action_menu.dart';
+import '../../widgets/note_paper_style.dart';
+import '../../utils/user_prefs.dart';
 import '../../models/data_models.dart';
 import '../../utils/image_saver.dart';
 import '../../widgets/image_rename_dialog.dart';
@@ -34,10 +36,12 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
   late TextEditingController _titleCtrl;
   late TextEditingController _contentCtrl;
   Timer? _autoSaveTimer;
+  late NotePaperStyle _paperStyle;
 
   @override
   void initState() {
     super.initState();
+    _paperStyle = NotePaperStyle.values[UserPrefs().notePaperStyle];
     _titleCtrl = TextEditingController(text: widget.note.title);
     _contentCtrl = TextEditingController(text: widget.note.content);
   }
@@ -61,102 +65,77 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
         context.select<AppProvider, int>((p) => p.noteContentAlign);
 
     return Scaffold(
-      backgroundColor: colors.surface,
+      backgroundColor: _paperStyle.background(colors),
       appBar: AppBar(
         leading: widget.embedded ? const AppBackButton() : null,
-        titleSpacing: 0,
-        title: note.title.isNotEmpty
-            ? Text(note.title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface))
-            : null,
+        title: Text('笔记'.tr, style: TextStyle(fontSize: 15,
+            fontWeight: FontWeight.w500, color: colors.onSurfaceVariant)),
+        centerTitle: false,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: _paperStyle.background(colors),
+        actions: [
+          IconButton(
+            tooltip: '纸张样式'.tr,
+            onPressed: _choosePaperStyle,
+            icon: const Icon(Icons.style_outlined, size: 22),
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: Stack(
         children: [
-          Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: colors.outlineVariant, width: 0.5),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Text(
-                      '${note.createdAt.day}',
-                      style: TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w200,
-                        color: colors.onSurface.withValues(alpha: 0.75),
-                        height: 1.0,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '{y}/{m} {w}'.trf({
-                            'y': note.createdAt.year,
-                            'm': note.createdAt.month.toString().padLeft(2, '0'),
-                            'w': _weekdays[note.createdAt.weekday - 1],
-                          }),
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: colors.onSurface.withValues(alpha: 0.55)),
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          '${note.createdAt.hour.toString().padLeft(2, '0')}:${note.createdAt.minute.toString().padLeft(2, '0')}',
-                          style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.4)),
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    Text(
-                      '{n} 字'.trf({'n': note.content.length}),
-                      style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.35)),
-                    ),
+          NotePaperSurface(
+            style: _paperStyle,
+            child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 768),
+              child: ListView(
+                key: const ValueKey('note-reading-scroll'),
+                padding: EdgeInsets.fromLTRB(16, 8, 16,
+                    112 + MediaQuery.paddingOf(context).bottom),
+                children: [
+                  if (note.title.trim().isNotEmpty) ...[
+                    Text(note.title.trim(), key: const ValueKey('note-reading-title'),
+                        style: TextStyle(fontSize: 22, height: 1.35,
+                            letterSpacing: -0.5, fontWeight: FontWeight.w700,
+                            color: colors.onSurface)),
+                    const SizedBox(height: 10),
                   ],
-                ),
-              ),
-
-              if (note.tags.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: _buildTagRow(note.tags),
-                ),
-
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    // Markdown 正文
-                    Markdown(
-                      data: note.content,
-                      styleSheet: _buildMarkdownStyleSheet(colors, contentAlign),
-                      builders: contentAlign == 1
-                          ? {'p': _DistributedParagraphBuilder(colors)}
-                          : const {},
-                      padding: EdgeInsets.zero,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      // ignore: deprecated_member_use
-                      imageBuilder: (uri, title, alt) => _buildMarkdownImage(uri, note),
-                    ),
-                    // 附加图片（不在 markdown 中的独立图片）
-                    if (note.images.isNotEmpty) ...[
-                      const SizedBox(height: 16),
-                      _buildInlineImageGrid(note.images),
+                  _buildMetadata(note, colors),
+                  if (note.tags.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _buildTagRow(note.tags),
+                  ],
+                  const SizedBox(height: 14),
+                  Divider(height: 1, color: colors.outlineVariant.withValues(alpha: 0.5)),
+                  const SizedBox(height: 14),
+                  MarkdownBody(
+                    data: note.content,
+                    blockSyntaxes: const [
+                      _NoteUnorderedTaskSyntax(),
+                      _NoteOrderedTaskSyntax(),
                     ],
+                    styleSheet: _buildMarkdownStyleSheet(colors, contentAlign),
+                    builders: contentAlign == 1
+                        ? {'p': _DistributedParagraphBuilder(colors)} : const {},
+                    // ignore: deprecated_member_use
+                    imageBuilder: (uri, title, alt) => _buildMarkdownImage(uri, note),
+                  ),
+                  if (note.images.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    _buildInlineImageGrid(note.images),
                   ],
-                ),
+                ],
               ),
-            ],
+            ),
+          ),
           ),
 
           Positioned(
             right: 16,
-            bottom: 24,
+            bottom: 24 + MediaQuery.paddingOf(context).bottom,
             child: DetailActionMenu(
               onEdit: () => _navigateToEdit(context),
               onDelete: () => _showDeleteDialog(context),
@@ -168,126 +147,142 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
     );
   }
 
-  Widget _buildTagRow(List<String> tags) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      height: 28,
-      margin: const EdgeInsets.only(bottom: 2),
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: tags.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 6),
-        itemBuilder: (context, index) {
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              tags[index],
-              style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.6)),
-            ),
-          );
-        },
-      ),
+  Future<void> _choosePaperStyle() async {
+    final selected = await showNotePaperStyleSheet(context, _paperStyle);
+    if (!mounted || selected == null || selected == _paperStyle) return;
+    setState(() => _paperStyle = selected);
+    await UserPrefs().setNotePaperStyle(selected.index);
+  }
+
+  Widget _buildMetadata(Note note, ColorScheme colors) {
+    final date = note.createdAt;
+    final day = '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}';
+    final time = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    return DefaultTextStyle(
+      style: TextStyle(fontSize: 11, height: 1.5, color: colors.onSurfaceVariant),
+      child: Wrap(spacing: 12, runSpacing: 4, children: [
+        Text('$day ${_weekdays[date.weekday - 1]}'),
+        Text(time),
+        Text('{n} 字'.trf({'n': note.content.length})),
+      ]),
     );
   }
 
-  /// 内嵌图片网格（移动端正文后展示）
-  Widget _buildInlineImageGrid(List<String> images) {
+  Widget _buildTagRow(List<String> tags) {
     final colors = Theme.of(context).colorScheme;
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
-      children: images.map((path) {
-        return GestureDetector(
-          onTap: () => _showImagePreview(images, images.indexOf(path)),
-          child: Container(
-            width: (MediaQuery.of(context).size.width - 48) / 3,
-            height: (MediaQuery.of(context).size.width - 48) / 3,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: colors.outlineVariant, width: 0.5),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: FadeInLocalImage(
-              path: path,
-              fit: BoxFit.cover,
-              errorWidget: Container(
-                color: colors.surfaceContainerHighest,
-                child: Icon(Icons.broken_image_outlined, size: 20, color: colors.onSurface.withValues(alpha: 0.25)),
+      runSpacing: 6,
+      children: tags.map((tag) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(tag, style: TextStyle(fontSize: 11, height: 1.4,
+            color: colors.onSurfaceVariant)),
+      )).toList(),
+    );
+  }
+
+  /// 单图单独展示，多图保持一行三张。
+  Widget _buildInlineImageGrid(List<String> images) {
+    final colors = Theme.of(context).colorScheme;
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = images.length == 1 ? 1 : 3;
+      final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        for (var index = 0; index < images.length; index++)
+          SizedBox(
+            width: width,
+            child: AspectRatio(
+              aspectRatio: images.length == 1 ? 1.5 : 1,
+              child: Material(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _showImagePreview(images, index),
+                  child: FadeInLocalImage(
+                    path: images[index], fit: BoxFit.cover,
+                    errorWidget: Center(child: Icon(Icons.broken_image_outlined,
+                        color: colors.onSurfaceVariant)),
+                  ),
+                ),
               ),
             ),
           ),
-        );
-      }).toList(),
-    );
+      ]);
+    });
   }
 
   MarkdownStyleSheet _buildMarkdownStyleSheet(
       ColorScheme colors, int contentAlign) {
     return MarkdownStyleSheet(
-      // spaceBetween 会被 flutter_markdown_plus 映射为 TextAlign.justify
       textAlign: switch (contentAlign) {
         1 => WrapAlignment.spaceBetween,
         2 => WrapAlignment.end,
         _ => WrapAlignment.start,
       },
-      h1: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: colors.onSurface, height: 1.4),
-      h2: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: colors.onSurface, height: 1.4),
-      h3: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: colors.onSurface, height: 1.4),
-      h4: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface, height: 1.4),
-      p: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.75), height: 1.8),
-      code: TextStyle(fontSize: 12, color: colors.onSurface, backgroundColor: colors.surfaceContainerHighest, fontFamily: 'monospace'),
+      blockSpacing: 10,
+      h1: TextStyle(fontSize: 22, height: 1.4, fontWeight: FontWeight.w700, color: colors.onSurface),
+      h2: TextStyle(fontSize: 19, height: 1.45, fontWeight: FontWeight.w600, color: colors.onSurface),
+      h3: TextStyle(fontSize: 17, height: 1.5, fontWeight: FontWeight.w600, color: colors.onSurface),
+      h4: TextStyle(fontSize: 15, height: 1.5, fontWeight: FontWeight.w600, color: colors.onSurface),
+      p: TextStyle(fontSize: 14, height: 1.65, color: colors.onSurface.withValues(alpha: 0.88)),
+      code: TextStyle(fontSize: 12, height: 1.6, color: colors.onSurface,
+          backgroundColor: colors.surfaceContainerLow, fontFamily: 'monospace'),
       codeblockDecoration: BoxDecoration(
-        color: colors.surfaceContainerHigh,
-        border: Border.all(color: colors.outline),
-        borderRadius: BorderRadius.circular(6),
+        color: colors.surfaceContainerLow,
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
+        borderRadius: BorderRadius.circular(12),
       ),
       codeblockPadding: const EdgeInsets.all(12),
-      blockquote: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.6), fontStyle: FontStyle.italic, height: 1.8),
+      blockquote: TextStyle(fontSize: 14, height: 1.65, color: colors.onSurfaceVariant),
       blockquoteDecoration: BoxDecoration(
-        border: Border(left: BorderSide(color: colors.onSurface.withValues(alpha: 0.4), width: 4)),
+        color: colors.surfaceContainerLow,
+        border: Border(left: BorderSide(color: colors.outlineVariant, width: 3)),
       ),
-      blockquotePadding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
-      listBullet: TextStyle(fontSize: 13, color: colors.onSurface),
-      listIndent: 24,
-      a: const TextStyle(fontSize: 13, color: Color(0xFF4A90D9), decoration: TextDecoration.underline),
-      tableHead: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.onSurface),
-      tableBody: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.75)),
-      tableBorder: TableBorder.all(color: colors.outline, width: 0.5),
+      blockquotePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      listBullet: TextStyle(fontSize: 14, height: 1.65, color: colors.onSurfaceVariant),
+      listIndent: 22,
+      a: TextStyle(color: colors.primary, decoration: TextDecoration.underline,
+          decorationColor: colors.primary.withValues(alpha: 0.4)),
+      tableHead: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface),
+      tableBody: TextStyle(fontSize: 14, height: 1.6, color: colors.onSurfaceVariant),
+      tableBorder: TableBorder.all(color: colors.outlineVariant, width: 0.5),
       tableColumnWidth: const FlexColumnWidth(),
-      tableCellsDecoration: BoxDecoration(color: colors.surface),
+      tableCellsDecoration: BoxDecoration(color: colors.surfaceContainerLow),
       tablePadding: const EdgeInsets.all(8),
+      horizontalRuleDecoration: BoxDecoration(
+          border: Border(top: BorderSide(color: colors.outlineVariant, width: 0.5))),
       strong: TextStyle(fontWeight: FontWeight.w600, color: colors.onSurface),
-      em: TextStyle(fontStyle: FontStyle.italic, color: colors.onSurface.withValues(alpha: 0.75)),
-      del: TextStyle(decoration: TextDecoration.lineThrough, color: colors.onSurface.withValues(alpha: 0.4)),
+      em: const TextStyle(fontStyle: FontStyle.italic),
+      del: TextStyle(decoration: TextDecoration.lineThrough, color: colors.onSurfaceVariant),
     );
   }
 
   Widget _buildMarkdownImage(Uri uri, Note note) {
-    final path = uri.toString();
+    var path = uri.toString();
     if (path.isEmpty) return const SizedBox.shrink();
-
     for (final imgPath in note.images) {
       if (imgPath.contains(path) || path.contains(imgPath)) {
-          return ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: FadeInLocalImage(path: imgPath, fit: BoxFit.cover),
-          );
+        path = imgPath;
+        break;
       }
     }
-
-    if (path.startsWith('http')) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.network(path, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-      );
-    }
-
-    return const SizedBox.shrink();
+    if (uri.scheme == 'file') path = uri.toFilePath();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: GestureDetector(
+          onTap: () => _showImagePreview([path], 0),
+          child: FadeInLocalImage(path: path, fit: BoxFit.contain),
+        ),
+      ),
+    );
   }
 
   void _showImagePreview(List<String> images, int initialIndex) {
@@ -305,17 +300,32 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
             onTap: () => ImageRenameDialog.show(context, images[initialIndex]),
           ),
         ),
-        child: Container(
+        child: ColoredBox(
           color: Colors.black.withValues(alpha: 0.9),
-          child: Center(
-            child: InteractiveViewer(
-              panEnabled: true,
-              boundaryMargin: const EdgeInsets.all(20),
-              minScale: 0.5,
-              maxScale: 4,
-              child: FadeInLocalImage(path: images[initialIndex], fit: BoxFit.contain),
+          child: Stack(children: [
+            Center(
+              child: InteractiveViewer(
+                panEnabled: true,
+                boundaryMargin: const EdgeInsets.all(20),
+                minScale: 0.5,
+                maxScale: 4,
+                child: FadeInLocalImage(path: images[initialIndex], fit: BoxFit.contain),
+              ),
             ),
-          ),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
+                child: Row(children: [
+                  Expanded(child: Text('图片'.tr,
+                      style: const TextStyle(color: Colors.white, fontSize: 15,
+                          decoration: TextDecoration.none))),
+                  IconButton(tooltip: '关闭'.tr,
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded, color: Colors.white)),
+                ]),
+              ),
+            ),
+          ]),
         ),
       ),
     );
@@ -420,13 +430,13 @@ class _DistributedParagraphBuilder extends MarkdownElementBuilder {
           color: colors.onSurface.withValues(alpha: 0.4),
         ),
       'code' => TextStyle(
-          fontSize: 12,
+          fontSize: 14,
           fontFamily: 'monospace',
           color: colors.onSurface,
           backgroundColor: colors.surfaceContainerHighest,
         ),
-      'a' => const TextStyle(
-          color: Color(0xFF4A90D9),
+      'a' => TextStyle(
+          color: colors.primary,
           decoration: TextDecoration.underline,
         ),
       _ => null,
@@ -440,4 +450,38 @@ class _DistributedParagraphBuilder extends MarkdownElementBuilder {
       ],
     );
   }
+}
+
+// markdown puts loose-list task inputs inside the first paragraph, whereas
+// flutter_markdown_plus only recognizes inputs directly inside the list item.
+md.Node _normalizeTaskCheckboxes(md.Node node) {
+  if (node is! md.Element) return node;
+  final children = node.children;
+  if (children == null || children.isEmpty) return node;
+  if (node.tag == 'li') {
+    final first = children.first;
+    if (first is md.Element && first.tag == 'p' && first.children!.isNotEmpty) {
+      final input = first.children!.first;
+      if (input is md.Element && input.attributes['type'] == 'checkbox') {
+        first.children!.removeAt(0);
+        children.insert(0, input);
+      }
+    }
+  }
+  for (final child in children) {
+    _normalizeTaskCheckboxes(child);
+  }
+  return node;
+}
+
+class _NoteUnorderedTaskSyntax extends md.UnorderedListWithCheckboxSyntax {
+  const _NoteUnorderedTaskSyntax();
+  @override
+  md.Node parse(md.BlockParser parser) => _normalizeTaskCheckboxes(super.parse(parser));
+}
+
+class _NoteOrderedTaskSyntax extends md.OrderedListWithCheckboxSyntax {
+  const _NoteOrderedTaskSyntax();
+  @override
+  md.Node parse(md.BlockParser parser) => _normalizeTaskCheckboxes(super.parse(parser));
 }

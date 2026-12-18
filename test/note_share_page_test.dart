@@ -128,4 +128,35 @@ void main() {
     expect(find.byType(FadeInLocalImage), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final count in [1, 4, 5]) {
+    testWidgets(
+        'poster shows image previews without a numeric image label: $count',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final service = _NoteShareService();
+      addTearDown(service.dispose);
+      final now = DateTime(2026, 12, 18);
+      final note = Note(
+        id: 'images-$count',
+        title: '带图笔记',
+        content: '分享正文',
+        images: List.generate(count, (index) => 'missing-$index.png'),
+        createdAt: now,
+        updatedAt: now,
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: NoteSharePage(note: note, shareService: service),
+      ));
+      await tester.pump();
+
+      expect(find.text('$count 图'), findsNothing);
+      expect(find.byIcon(Icons.image_outlined), findsNothing);
+      expect(
+          find.byType(FadeInLocalImage), findsNWidgets(count > 4 ? 3 : count));
+      expect(find.text('…'), count > 4 ? findsOneWidget : findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

@@ -656,6 +656,10 @@ class UserPrefs extends ChangeNotifier {
   Future<bool> setNoteSortMode(int value) => _setInt('noteSortMode', value);
 
   /// 笔记详情正文对齐：0 左对齐，1 两侧对齐，2 右对齐
+  // 笔记阅读纸张：0 简洁、1 暖色、2 横线，不改变笔记内容。
+  int get notePaperStyle => (prefs.getInt('notePaperStyle') ?? 0).clamp(0, 2);
+  Future<bool> setNotePaperStyle(int value) => _setInt('notePaperStyle', value);
+
   int get noteContentAlign => prefs.getInt('noteContentAlign') ?? 0;
   Future<bool> setNoteContentAlign(int value) =>
       _setInt('noteContentAlign', value);

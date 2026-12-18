@@ -217,35 +217,7 @@ class _NoteSharePageState extends State<NoteSharePage> {
               const SizedBox(height: 24),
               Container(height: 1, color: const Color(0xFFE1D8C9)),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(5),
-                    child: FadeInLocalImage(
-                      path: note.images.first,
-                      width: 64,
-                      height: 64,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.image_outlined, size: 17, color: accent),
-                      const SizedBox(height: 7),
-                      Text(
-                        '{n} 图'.trf({'n': note.images.length}),
-                        style: const TextStyle(
-                          color: muted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+              _buildPosterImages(note.images, ink, muted),
             ],
             const SizedBox(height: 24),
             Container(height: 1, color: const Color(0xFFE1D8C9)),
@@ -271,6 +243,48 @@ class _NoteSharePageState extends State<NoteSharePage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPosterImages(List<String> images, Color ink, Color muted) {
+    const previewSize = 64.0;
+    final hasMore = images.length > 4;
+    final visibleImages = images.take(hasMore ? 3 : 4).toList();
+    return Row(
+      children: [
+        for (var index = 0; index < visibleImages.length; index++) ...[
+          if (index > 0) const SizedBox(width: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: FadeInLocalImage(
+              path: visibleImages[index],
+              width: previewSize,
+              height: previewSize,
+              fit: BoxFit.cover,
+            ),
+          ),
+        ],
+        if (hasMore) ...[
+          const SizedBox(width: 10),
+          Container(
+            width: previewSize,
+            height: previewSize,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: ink.withValues(alpha: 0.055),
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: muted.withValues(alpha: 0.2)),
+            ),
+            child: Text('…',
+                style: TextStyle(
+                  color: muted,
+                  fontSize: 22,
+                  height: 1,
+                  fontWeight: FontWeight.w600,
+                )),
+          ),
+        ],
+      ],
     );
   }
 

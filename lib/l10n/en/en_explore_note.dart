@@ -1,5 +1,19 @@
 /// 英文翻译 - 探索/笔记域
 const Map<String, String> enExploreNote = {
+  '纸张样式': 'Paper Style',
+  '简洁白纸': 'Plain Paper',
+  '暖色信纸': 'Warm Paper',
+  '横线纸': 'Ruled Paper',
+  '干净留白，专注内容': 'A clean page for focused reading',
+  '柔和暖色，记录日常': 'A soft, warm page for everyday thoughts',
+  '轻盈横线，熟悉的笔记感': 'Subtle lines, like a familiar notebook',
+
+  '此笔记含复杂格式，使用 Markdown 编辑以保留原内容': 'This note uses complex formatting. Markdown editing preserves its content.',
+  'MookNote记录生活中的每一份思考与感动。': 'MookNote captures every thought and touching moment in life.',
+  '撤销': 'Undo',
+  '重做': 'Redo',
+  '收起键盘': 'Hide keyboard',
+  '自动保存失败，请重试': 'Auto-save failed. Please try again.',
   '点击链接打开我分享的笔记': 'Open the link to view the note I shared',
   // ── 通用 / 统计 ──
   '云端影视数据的聚合统计将在后续版本支持':
@@ -228,7 +242,6 @@ const Map<String, String> enExploreNote = {
   // ── 笔记分享 ──
   '分享笔记': 'Share Note',
   '分享': 'Share',
-  '{n} 图': '{n} images',
   '分享笔记：{title}': 'Share note: {title}',
   '生成海报失败：{e}': 'Failed to generate poster: {e}',
   '正在生成...': 'Generating...',
