@@ -5,8 +5,9 @@ import '../../l10n/app_strings.dart';
 import '../../providers/app_provider.dart';
 import '../../utils/theme/app_theme.dart';
 import 'font_picker_page.dart';
+import '../../widgets/custom_color_scheme_sheet.dart';
 
-/// 界面设置：主题模式（跟随系统 / 浅色 / 深色）+ 配色方案（莫奈取色 / 种子色卡片）+ 字体
+/// 界面设置：主题模式（跟随系统 / 浅色 / 深色 / 毛玻璃）+ 配色方案（莫奈取色 / 种子色卡片）+ 字体
 class AppearanceSettingsPage extends StatelessWidget {
   const AppearanceSettingsPage({super.key});
 
@@ -14,6 +15,7 @@ class AppearanceSettingsPage extends StatelessWidget {
     (ThemeMode.system, Icons.brightness_auto, '跟随系统'),
     (ThemeMode.light, Icons.light_mode, '浅色模式'),
     (ThemeMode.dark, Icons.dark_mode, '深色模式'),
+    (ThemeMode.dark, Icons.blur_on, '毛玻璃'),
   ];
 
   @override
@@ -30,25 +32,42 @@ class AppearanceSettingsPage extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           _buildSectionHeader(colors, '主题模式'.tr),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (int i = 0; i < _themeModes.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: _ThemeCard(
-                    colors: colors,
-                    mode: _themeModes[i].$1,
-                    icon: _themeModes[i].$2,
-                    label: _themeModes[i].$3.tr,
-                    selected: provider.themeMode == _themeModes[i].$1,
-                    onTap: () => context
-                        .read<AppProvider>()
-                        .setThemeMode(_themeModes[i].$1),
+          SingleChildScrollView(
+            key: const ValueKey('theme-mode-selector'),
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int i = 0; i < _themeModes.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(
+                        right: i == _themeModes.length - 1 ? 0 : 10),
+                    child: SizedBox(
+                      width: 132 * (MediaQuery.textScalerOf(context).scale(12) / 12)
+                          .clamp(1.0, 1.6),
+                      child: _ThemeCard(
+                        colors: colors,
+                        mode: _themeModes[i].$1,
+                        frosted: i == 3,
+                        icon: _themeModes[i].$2,
+                        label: _themeModes[i].$3.tr,
+                        selected: i == 3
+                            ? provider.frostedActive
+                            : !provider.frostedActive &&
+                                provider.themeMode == _themeModes[i].$1,
+                        onTap: () => i == 3
+                            ? provider.enableFrosted()
+                            : provider.setThemeMode(_themeModes[i].$1),
+                      ),
+                    ),
                   ),
-                ),
               ],
-            ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+            child: Text('毛玻璃模式每次启动随机使用影视、书籍或游戏封面作为背景'.tr,
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
           ),
           const SizedBox(height: 22),
           _buildSectionHeader(colors, '配色方案'.tr),
@@ -61,10 +80,22 @@ class AppearanceSettingsPage extends StatelessWidget {
               crossAxisSpacing: 10,
               childAspectRatio: 2.4,
             ),
-            itemCount: AppTheme.seedColors.length + 1,
+            itemCount: AppTheme.seedColors.length + 2,
             itemBuilder: (_, i) {
               if (i == 0) {
                 return _MonetColorCard(colors: colors, provider: provider);
+              }
+              if (i == AppTheme.seedColors.length + 1) {
+                return _SeedColorCard(
+                  key: const ValueKey('custom-color-scheme'),
+                  colors: colors,
+                  seed: provider.customPrimaryColor,
+                  palette: AppTheme.customScheme(Brightness.light,
+                      provider.customPrimaryColor, provider.customSecondaryColor),
+                  name: '自定义'.tr,
+                  selected: provider.colorSchemeIndex == AppTheme.customColorSchemeIndex,
+                  onTap: () => showCustomColorSchemeEditor(context),
+                );
               }
               final index = i - 1;
               return _SeedColorCard(
@@ -72,8 +103,7 @@ class AppearanceSettingsPage extends StatelessWidget {
                 seed: AppTheme.seedColors[index],
                 name: AppTheme.colorSchemeNames[index].tr,
                 selected: provider.colorSchemeIndex == index,
-                onTap: () =>
-                    context.read<AppProvider>().setColorScheme(index),
+                onTap: () => context.read<AppProvider>().setColorScheme(index),
               );
             },
           ),
@@ -102,6 +132,7 @@ class AppearanceSettingsPage extends StatelessWidget {
 class _ThemeCard extends StatelessWidget {
   final ColorScheme colors;
   final ThemeMode mode;
+  final bool frosted;
   final IconData icon;
   final String label;
   final bool selected;
@@ -110,6 +141,7 @@ class _ThemeCard extends StatelessWidget {
   const _ThemeCard({
     required this.colors,
     required this.mode,
+    this.frosted = false,
     required this.icon,
     required this.label,
     required this.selected,
@@ -132,13 +164,13 @@ class _ThemeCard extends StatelessWidget {
               color: selected
                   ? colors.primary
                   : colors.outlineVariant.withValues(alpha: 0.7),
-              width: selected ? 1.5 : 0.5),
+              width: 1.5),
         ),
         child: Column(
           children: [
             Stack(
               children: [
-                _ThemePreview(mode: mode),
+                _ThemePreview(mode: mode, frosted: frosted),
                 if (selected)
                   Positioned(
                     right: 0,
@@ -148,8 +180,8 @@ class _ThemeCard extends StatelessWidget {
                       height: 18,
                       decoration: BoxDecoration(
                           color: colors.primary, shape: BoxShape.circle),
-                      child: Icon(Icons.check,
-                          size: 12, color: colors.onPrimary),
+                      child:
+                          Icon(Icons.check, size: 12, color: colors.onPrimary),
                     ),
                   ),
               ],
@@ -165,8 +197,7 @@ class _ThemeCard extends StatelessWidget {
                 maxLines: 1,
                 style: TextStyle(
                     fontSize: 12,
-                    fontWeight:
-                        selected ? FontWeight.w600 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     color: colors.onSurface)),
           ],
         ),
@@ -178,17 +209,20 @@ class _ThemeCard extends StatelessWidget {
 /// 主题预览框：用固定示意色模拟浅色 / 深色 / 系统（左右对半）界面
 class _ThemePreview extends StatelessWidget {
   final ThemeMode mode;
-  const _ThemePreview({required this.mode});
+  final bool frosted;
+  const _ThemePreview({required this.mode, this.frosted = false});
 
   static const _lightBg = Color(0xFFF1F2F6);
   static const _darkBg = Color(0xFF26272B);
   static const _lightBar = Color(0xFFD8DAE0);
   static const _darkBar = Color(0xFF45474D);
 
-  Widget _half(bool light, Color accent) {
+  Widget _half(bool light, Color accent, {bool glass = false}) {
     final bar = light ? _lightBar : _darkBar;
     return Container(
-      color: light ? _lightBg : _darkBg,
+      color: glass
+          ? _darkBg.withValues(alpha: 0.45)
+          : (light ? _lightBg : _darkBg),
       padding: const EdgeInsets.all(7),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,8 +234,7 @@ class _ThemePreview extends StatelessWidget {
                 child: Container(
                     height: 7,
                     decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(4))),
+                        color: accent, borderRadius: BorderRadius.circular(4))),
               ),
               const SizedBox(width: 5),
               Container(
@@ -237,14 +270,25 @@ class _ThemePreview extends StatelessWidget {
       height: 64,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: mode == ThemeMode.system
-            ? Row(
-                children: [
-                  Expanded(child: _half(true, accent)),
-                  Expanded(child: _half(false, accent)),
-                ],
+        child: frosted
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [accent.withValues(alpha: 0.5), _darkBg],
+                  ),
+                ),
+                child: _half(false, Colors.white70, glass: true),
               )
-            : _half(mode == ThemeMode.light, accent),
+            : mode == ThemeMode.system
+                ? Row(
+                    children: [
+                      Expanded(child: _half(true, accent)),
+                      Expanded(child: _half(false, accent)),
+                    ],
+                  )
+                : _half(mode == ThemeMode.light, accent),
       ),
     );
   }
@@ -254,11 +298,14 @@ class _ThemePreview extends StatelessWidget {
 class _SeedColorCard extends StatelessWidget {
   final ColorScheme colors;
   final Color seed;
+  final ColorScheme? palette;
   final String name;
   final bool selected;
   final VoidCallback onTap;
 
   const _SeedColorCard({
+    super.key,
+    this.palette,
     required this.colors,
     required this.seed,
     required this.name,
@@ -268,7 +315,7 @@ class _SeedColorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: seed);
+    final scheme = palette ?? ColorScheme.fromSeed(seedColor: seed);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -408,8 +455,7 @@ class _FontCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label =
-        provider.fontFamily.isEmpty ? '系统默认'.tr : provider.fontFamily;
+    final label = provider.fontFamily.isEmpty ? '系统默认'.tr : provider.fontFamily;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () async {
@@ -451,14 +497,12 @@ class _FontCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 12,
-                          color:
-                              colors.onSurface.withValues(alpha: 0.45))),
+                          color: colors.onSurface.withValues(alpha: 0.45))),
                 ],
               ),
             ),
             Icon(Icons.chevron_right,
-                size: 20,
-                color: colors.onSurface.withValues(alpha: 0.25)),
+                size: 20, color: colors.onSurface.withValues(alpha: 0.25)),
           ],
         ),
       ),

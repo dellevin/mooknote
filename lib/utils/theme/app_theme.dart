@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/frosted_page_surface.dart';
 
 /// 极简主义主题配置
 ///
@@ -55,14 +56,37 @@ class AppTheme {
   static void setMonetColor(Color? color) => _monetColor = color;
   static Color? get monetColor => _monetColor;
 
+  static const customColorSchemeIndex = -2;
+
+  /// 分别由主色、辅助色生成可读的明暗色阶，而不是把原色直接用作文字。
+  static ColorScheme customScheme(Brightness brightness,
+      Color primary, Color secondary) {
+    final base = ColorScheme.fromSeed(seedColor: primary, brightness: brightness);
+    final accent = ColorScheme.fromSeed(seedColor: secondary, brightness: brightness);
+    return base.copyWith(
+      secondary: accent.primary,
+      onSecondary: accent.onPrimary,
+      secondaryContainer: accent.primaryContainer,
+      onSecondaryContainer: accent.onPrimaryContainer,
+    );
+  }
+
   /// 根据配色索引获取浅色主题（index -1 = 莫奈自动取色）
-  static ThemeData getLightTheme(int index, {Color? monetColor}) {
-    return _buildTheme(_lightScheme(index, monetColor));
+  static ThemeData getLightTheme(int index, {Color? monetColor,
+      Color? customPrimary, Color? customSecondary}) {
+    return _buildTheme(index == customColorSchemeIndex
+        ? customScheme(Brightness.light,
+            customPrimary ?? seedColors[1], customSecondary ?? seedColors[2])
+        : _lightScheme(index, monetColor));
   }
 
   /// 根据配色索引获取暗色主题（index -1 = 莫奈自动取色）
-  static ThemeData getDarkTheme(int index, {Color? monetColor}) {
-    return _buildTheme(_darkScheme(index, monetColor));
+  static ThemeData getDarkTheme(int index, {Color? monetColor,
+      Color? customPrimary, Color? customSecondary}) {
+    return _buildTheme(index == customColorSchemeIndex
+        ? customScheme(Brightness.dark,
+            customPrimary ?? seedColors[1], customSecondary ?? seedColors[2])
+        : _darkScheme(index, monetColor));
   }
 
   /// 兼容旧入口
@@ -448,7 +472,9 @@ class AppTheme {
   }
 
   // 毛玻璃主题 - 半透明面板透出背景的暗色玻璃
-  static ThemeData get frostedTheme {
+  static ThemeData get frostedTheme => getFrostedTheme();
+
+  static ThemeData getFrostedTheme({Color? customPrimary, Color? customSecondary}) {
     const bg = Color(0xFF121418);          // 深冷玻璃底（兜底）
     const surface = Color(0x52121418);     // 内容区 32%
     const surfaceHigh = Color(0x8C121418); // 面板 55%
@@ -460,7 +486,7 @@ class AppTheme {
     const onSurfaceFaint = Color(0x66FFFFFF); // 白 40%
     const accent = Color(0xFF8AB4FF);      // 柔和玻璃蓝
 
-    const scheme = ColorScheme.dark(
+    const glassScheme = ColorScheme.dark(
       primary: accent,
       onPrimary: Color(0xFF0B0D11),
       primaryContainer: Color(0x338AB4FF),
@@ -479,9 +505,25 @@ class AppTheme {
       outlineVariant: border,
     );
 
+    final palette = customPrimary == null ? null : customScheme(
+        Brightness.dark, customPrimary, customSecondary ?? seedColors[2]);
+    final scheme = palette == null ? glassScheme : glassScheme.copyWith(
+      primary: palette.primary,
+      onPrimary: palette.onPrimary,
+      primaryContainer: palette.primaryContainer,
+      onPrimaryContainer: palette.onPrimaryContainer,
+      secondary: palette.secondary,
+      onSecondary: palette.onSecondary,
+      secondaryContainer: palette.secondaryContainer,
+      onSecondaryContainer: palette.onSecondaryContainer,
+    );
     final base = _buildTheme(scheme);
     return base.copyWith(
       scaffoldBackgroundColor: Colors.transparent,
+      pageTransitionsTheme: PageTransitionsTheme(builders: {
+        for (final platform in TargetPlatform.values)
+          platform: const FrostedPageTransitionsBuilder(),
+      }),
       appBarTheme: base.appBarTheme.copyWith(backgroundColor: surfaceHigh),
       cardTheme: CardThemeData(
         color: surfaceHighest, elevation: 0,

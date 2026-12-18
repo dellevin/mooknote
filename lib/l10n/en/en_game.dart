@@ -1,5 +1,6 @@
 /// 英文翻译 - 游戏域
 const Map<String, String> enGame = {
+  '点击链接打开我分享的游戏': 'Open the link to view the game I shared',
   // ─── 标签页 / 列表 ───
   '选择一款游戏查看详情': 'Select a game to view details',
   '没有更多了': 'No more items',

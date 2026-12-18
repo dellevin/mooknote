@@ -1,5 +1,6 @@
 /// 英文翻译 - 影视域
 const Map<String, String> enMovie = {
+  '点击链接打开我分享的影视': 'Open the link to view the movie or show I shared',
   // 列表 / 标签页
   '选择一部影片查看详情': 'Select a movie to view details',
   '没有更多了': 'No more items',
@@ -185,6 +186,7 @@ const Map<String, String> enMovie = {
   '只发送公开网页，不发送海报图片':
       'Send only the public webpage URL, without the poster image',
   '首次复制会自动创建分享链接': 'The first copy creates a share link automatically',
+  '复制分享文案与链接': 'Copy the share message and link',
   '复制公开网页链接': 'Copy the public webpage link',
   '分享链接已复制': 'Share link copied',
   '扫码打开': 'Scan to open',

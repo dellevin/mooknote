@@ -78,4 +78,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('分享').hitTestable(), findsNothing);
   });
+
+  testWidgets('edit and delete menu omits unsupported actions', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        floatingActionButton: DetailActionMenu(onEdit: () {}, onDelete: () {}),
+      ),
+    ));
+    expect(find.text('编辑').hitTestable(), findsNothing);
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑').hitTestable(), findsOneWidget);
+    expect(find.text('删除').hitTestable(), findsOneWidget);
+    expect(find.text('分享'), findsNothing);
+    expect(find.text('添加到片单'), findsNothing);
+  });
+
 }

@@ -8,12 +8,13 @@ import '../../utils/user_prefs.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/app_overlay.dart';
+import '../../widgets/custom_module_detail_style_picker.dart';
 import 'detail_items_settings_page.dart';
 
-/// 单个模块（影视 / 阅读 / 游戏 / 笔记）的布局设置页
+/// 单个模块（影视 / 阅读 / 游戏 / 笔记 / 自定义分类）的布局设置页
 ///
 /// 扁平分区风格（与界面设置页一致）：无分组卡片，section 小标题 + 行内选项，
-/// [type] 取值：movie / book / game / note。
+/// [type] 取值：movie / book / game / note / custom。
 class ModuleLayoutSettingsPage extends StatefulWidget {
   final String type;
   const ModuleLayoutSettingsPage({super.key, required this.type});
@@ -28,6 +29,9 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
   final DetailPageDesignDao _detailPageDesignDao = DetailPageDesignDao();
   int _detailPageStyle = 0;
   bool _hasActiveCustomDesign = false;
+  int _customModuleItemLayout = 0;
+  int _customModuleStatusBarStyle = 0;
+  bool _showCustomModuleStatusBar = false;
   int _noteLayout = 0;
   int _noteContentAlign = 0;
   int _movieLayout = 0;
@@ -75,12 +79,16 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     'book': '阅读布局',
     'game': '游戏布局',
     'note': '笔记布局',
+    'custom': '自定义分类布局',
   };
 
   @override
   void initState() {
     super.initState();
     _detailPageStyle = _userPrefs.detailPageStyleForType(widget.type);
+    _customModuleItemLayout = _userPrefs.customModuleItemLayoutStyle;
+    _customModuleStatusBarStyle = _userPrefs.customModuleStatusBarStyle;
+    _showCustomModuleStatusBar = _userPrefs.showCustomModuleStatusBar;
     _noteLayout = _userPrefs.noteLayoutStyle;
     _noteContentAlign = _userPrefs.noteContentAlign;
     _movieLayout = _userPrefs.movieLayoutStyle;
@@ -122,7 +130,9 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     _showBookRating = _userPrefs.showBookRating;
     _showGameTitle = _userPrefs.showGameTitle;
     _showGameRating = _userPrefs.showGameRating;
-    if (widget.type != 'note') _loadDetailPageStyle();
+    if (widget.type != 'note' && widget.type != 'custom') {
+      _loadDetailPageStyle();
+    }
   }
 
   Future<void> _loadDetailPageStyle() async {
@@ -154,6 +164,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
           'movie' => _buildMovieSections(colors),
           'book' => _buildBookSections(colors),
           'game' => _buildGameSections(colors),
+          'custom' => _buildCustomModuleSections(colors),
           _ => _buildNoteSections(colors),
         },
       ),
@@ -161,6 +172,67 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
   }
 
   // ─── 分区内容 ─────────────────────────────────────────────────
+
+  List<Widget> _buildCustomModuleSections(ColorScheme colors) {
+    return [
+      _optionRow(
+        label: '列表页布局样式'.tr,
+        selected: _customModuleItemLayout,
+        options: [
+          (0, Icons.grid_view_outlined, '海报网格'.tr),
+          (1, Icons.view_list_outlined, '列表'.tr),
+          (2, Icons.crop_landscape_outlined, '大图卡片'.tr),
+          (3, Icons.date_range_outlined, '年份网格'.tr),
+        ],
+        onChanged: (value) async {
+          await _userPrefs.setCustomModuleItemLayoutStyle(value);
+          if (mounted) setState(() => _customModuleItemLayout = value);
+        },
+        colors: colors,
+        previewBuilder: _listLayoutStylePreview,
+      ),
+      if (_customModuleItemLayout == 3)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Text('按条目创建年份分组'.tr,
+              style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
+        ),
+      _optionRow(
+        label: '状态栏样式'.tr,
+        selected: _customModuleStatusBarStyle,
+        options: [
+          (0, Icons.circle, '胶囊'.tr),
+          (1, Icons.format_underlined, '下划线'.tr),
+          (2, Icons.square_outlined, '芯片'.tr),
+          (3, Icons.arrow_drop_down_circle_outlined, '下拉'.tr),
+        ],
+        onChanged: (value) async {
+          await _userPrefs.setCustomModuleStatusBarStyle(value);
+          if (mounted) setState(() => _customModuleStatusBarStyle = value);
+        },
+        colors: colors,
+        previewBuilder: _statusBarStylePreview,
+        sheetHeaderBuilder: (_) => StatefulBuilder(
+          builder: (context, setSheetState) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _switchRow(
+              title: '显示状态栏'.tr,
+              subtitle: '使用各分类表单中的状态选项，关闭后显示全部条目'.tr,
+              value: _showCustomModuleStatusBar,
+              onChanged: (value) async {
+                await _userPrefs.setShowCustomModuleStatusBar(value);
+                if (!mounted || !context.mounted) return;
+                setState(() => _showCustomModuleStatusBar = value);
+                setSheetState(() {});
+              },
+              colors: colors,
+            ),
+          ),
+        ),
+      ),
+      const CustomModuleDetailStyleTile(),
+    ];
+  }
 
   List<Widget> _buildMovieSections(ColorScheme colors) {
     return [
@@ -813,6 +885,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     required ValueChanged<int> onChanged,
     required ColorScheme colors,
     Widget Function(int, ColorScheme)? previewBuilder,
+    WidgetBuilder? sheetHeaderBuilder,
   }) {
     final current = options.firstWhere((o) => o.$1 == selected,
         orElse: () => options.first);
@@ -825,6 +898,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         onChanged: onChanged,
         colors: colors,
         previewBuilder: previewBuilder,
+        sheetHeaderBuilder: sheetHeaderBuilder,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
@@ -856,6 +930,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     required ValueChanged<int> onChanged,
     required ColorScheme colors,
     required Widget Function(int, ColorScheme)? previewBuilder,
+    WidgetBuilder? sheetHeaderBuilder,
   }) {
     final hasPreviews = previewBuilder != null;
     appModalBottomSheet(
@@ -887,6 +962,7 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
                         color: colors.onSurface)),
               ),
             ),
+            if (sheetHeaderBuilder != null) sheetHeaderBuilder(ctx),
             Expanded(
               child: ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

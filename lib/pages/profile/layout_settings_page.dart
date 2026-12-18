@@ -91,9 +91,26 @@ class _LayoutSettingsPageState extends State<LayoutSettingsPage> {
             subtitle: _noteSubtitle,
             onTap: () => _openModuleSettings('note'),
           ),
+          _buildCategoryTile(
+            icon: Icons.dashboard_customize_outlined,
+            title: '自定义分类'.tr,
+            color: colors.primary,
+            subtitle: _customModuleSubtitle,
+            onTap: () => _openModuleSettings('custom'),
+          ),
         ],
       ),
     );
+  }
+
+  String get _customModuleSubtitle {
+    final layout = ['海报网格'.tr, '列表'.tr, '大图卡片'.tr, '年份网格'.tr]
+        [_userPrefs.customModuleItemLayoutStyle];
+    final status = _userPrefs.showCustomModuleStatusBar
+        ? ['胶囊'.tr, '下划线'.tr, '芯片'.tr, '下拉'.tr]
+            [_userPrefs.customModuleStatusBarStyle]
+        : '隐藏状态栏'.tr;
+    return '$layout · $status';
   }
 
   String get _homeModuleSubtitle {

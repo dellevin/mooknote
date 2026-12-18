@@ -288,6 +288,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
           }
         case 'characters':
           result.add(CharacterPreviewSection(
+            showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
             characters: _characters,
             workType: 'game',
             onTap: _openCharacterSheet,
@@ -298,6 +299,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
           ));
         case 'people':
           result.add(WorkPeopleSection(
+            showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
             workId: game.id,
             workType: 'game',
             isOverlay: moduleLayout == 1,
@@ -317,6 +319,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
             result.add(const SizedBox(height: 12));
           }
           result.add(ReviewPreviewSection(
+            showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
             workId: game.id,
             workType: 'game',
             isOverlay: moduleLayout == 1,

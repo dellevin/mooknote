@@ -9,8 +9,9 @@ import '../../models/data_models.dart';
 import '../../utils/markdown_utils.dart';
 import '../../services/movie_share_service.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/share_link_text.dart';
 import '../../widgets/fade_in_local_image.dart';
-import '../../widgets/app_overlay.dart';
+import '../../widgets/share_options_sheet.dart';
 import '../../l10n/app_strings.dart';
 
 /// 笔记分享海报页面
@@ -31,6 +32,10 @@ class _NoteSharePageState extends State<NoteSharePage> {
   String? _shareUrl;
   late final MovieShareService _shareService;
   late final bool _ownsShareService;
+
+  String get _shareTitle => widget.note.title.trim().isEmpty
+      ? '分享笔记'.tr
+      : '分享笔记：{title}'.trf({'title': widget.note.title.trim()});
 
   bool get _isBusy => _isGenerating || _isCreatingLink;
 
@@ -163,17 +168,19 @@ class _NoteSharePageState extends State<NoteSharePage> {
                 ),
               ],
             ),
-            const SizedBox(height: 26),
-            Text(
-              note.title.trim().isEmpty ? '无标题'.tr : note.title.trim(),
-              style: const TextStyle(
-                color: ink,
-                fontSize: 26,
-                height: 1.25,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
+            if (note.title.trim().isNotEmpty) ...[
+              const SizedBox(height: 26),
+              Text(
+                note.title.trim(),
+                style: const TextStyle(
+                  color: ink,
+                  fontSize: 26,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
+                ),
               ),
-            ),
+            ],
             if (note.tags.isNotEmpty) ...[
               const SizedBox(height: 13),
               Wrap(
@@ -306,9 +313,7 @@ class _NoteSharePageState extends State<NoteSharePage> {
 
       await Share.shareXFiles(
         [XFile(file.path)],
-        text: '分享笔记：{title}'.trf({
-          'title': widget.note.title.isNotEmpty ? widget.note.title : '无标题'.tr
-        }),
+        text: _shareTitle,
       );
     } catch (e) {
       if (mounted) {
@@ -341,8 +346,7 @@ class _NoteSharePageState extends State<NoteSharePage> {
     if (_isBusy) return;
     final url = await _ensureShareUrl();
     if (url == null || !mounted) return;
-    final noteTitle = widget.note.title.isEmpty ? '无标题'.tr : widget.note.title;
-    final title = '分享笔记：{title}'.trf({'title': noteTitle});
+    final title = _shareTitle;
     try {
       await Share.share('$title\n$url', subject: title);
     } catch (e) {
@@ -355,7 +359,12 @@ class _NoteSharePageState extends State<NoteSharePage> {
     final url = await _ensureShareUrl();
     if (url == null || !mounted) return;
     try {
-      await Clipboard.setData(ClipboardData(text: url));
+      await Clipboard.setData(ClipboardData(
+          text: formatShareLinkText(
+        mediaType: 'note',
+        title: widget.note.title,
+        url: url,
+      )));
       if (mounted) ToastUtil.show(context, '分享链接已复制'.tr);
     } catch (e) {
       if (mounted) ToastUtil.show(context, '复制链接失败：{e}'.trf({'e': e}));
@@ -364,60 +373,11 @@ class _NoteSharePageState extends State<NoteSharePage> {
 
   void _showShareOptions() {
     if (_isBusy) return;
-    final colors = Theme.of(context).colorScheme;
-    appModalBottomSheet(
+    showShareOptionsSheet(
       context: context,
-      backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                  color: colors.onSurface.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(2))),
-          const SizedBox(height: 18),
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text('选择分享方式'.tr,
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurface))),
-          const SizedBox(height: 10),
-          ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.image_outlined),
-              title: Text('图片分享'.tr),
-              subtitle: Text('生成并发送当前海报图片'.tr),
-              onTap: () {
-                Navigator.pop(ctx);
-                _generateAndShare();
-              }),
-          ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.link),
-              title: Text('链接分享'.tr),
-              subtitle: Text('只发送公开网页，不发送海报图片'.tr),
-              onTap: () {
-                Navigator.pop(ctx);
-                _shareLink();
-              }),
-          ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.copy_outlined),
-              title: Text('复制链接'.tr),
-              subtitle: Text(_shareUrl ?? '首次复制会自动创建分享链接'.tr,
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              onTap: () {
-                Navigator.pop(ctx);
-                _copyShareLink();
-              }),
-        ]),
-      ),
+      onShareImage: _generateAndShare,
+      onShareLink: _shareLink,
+      onCopyLink: _copyShareLink,
     );
   }
 }

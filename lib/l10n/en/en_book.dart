@@ -1,5 +1,6 @@
 /// 英文翻译 - 阅读域
 const Map<String, String> enBook = {
+  '点击链接打开我分享的书籍': 'Open the link to view the book I shared',
   // 分类
   '书籍': 'Books',
   '小说': 'Novel',
@@ -7,6 +8,7 @@ const Map<String, String> enBook = {
   '报刊': 'Newspaper',
   '论文': 'Paper',
   // 通用
+  '书摘详情': 'Excerpt Details',
   '取消': 'Cancel',
   '确定': 'OK',
   '保存': 'Save',

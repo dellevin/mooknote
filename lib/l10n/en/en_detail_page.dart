@@ -1,5 +1,6 @@
 /// 英文翻译 - 自定义详情页方案管理
 const Map<String, String> enDetailPage = {
+  '查看全部': 'View All',
   '{n} 个模块': '{n} modules',
   '{n} 套方案': '{n} designs',
   '{type} · 详情页方案': '{type} · Detail Page Designs',

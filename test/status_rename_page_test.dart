@@ -53,6 +53,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('restore action is in app bar and guide description fills remaining width',
+      (tester) async {
+    await pumpPage(tester, size: const Size(320, 640));
+    final reset = find.text('恢复默认');
+    expect(find.ancestor(of: reset, matching: find.byType(AppBar)), findsOneWidget);
+    final description = find.textContaining('点击状态名称进行修改，最多 8 个字');
+    final guide = find.ancestor(of: description, matching: find.byType(Container)).first;
+    expect(tester.getTopRight(description).dx,
+        closeTo(tester.getTopRight(guide).dx - 16, 0.1));
+    expect(tester.getTopLeft(description).dx,
+        greaterThan(tester.getTopRight(find.byIcon(Icons.tune_rounded)).dx));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('compact rows fit a narrow phone viewport', (tester) async {
     await pumpPage(tester, size: const Size(320, 640));
     await tester.pumpAndSettle();

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../providers/app_provider.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/detail_action_menu.dart';
 import '../../models/data_models.dart';
 import '../../utils/image_saver.dart';
 import '../../widgets/image_rename_dialog.dart';
@@ -156,7 +157,11 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
           Positioned(
             right: 16,
             bottom: 24,
-            child: _buildFloatingActionButtons(),
+            child: DetailActionMenu(
+              onEdit: () => _navigateToEdit(context),
+              onDelete: () => _showDeleteDialog(context),
+              onShare: _shareNote,
+            ),
           ),
         ],
       ),
@@ -326,69 +331,6 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
       provider.setEditRefresh(currentNote.id);
       await provider.loadNotes();
     });
-  }
-
-  Widget _buildFloatingActionButtons() {
-    final colors = Theme.of(context).colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildFloatingButton(
-          icon: Icons.edit_outlined,
-          onPressed: () => _navigateToEdit(context),
-          tooltip: '编辑'.tr,
-          backgroundColor: colors.primary,
-          foregroundColor: colors.onPrimary,
-        ),
-        const SizedBox(height: 12),
-        _buildFloatingButton(
-          icon: Icons.delete_outline,
-          onPressed: () => _showDeleteDialog(context),
-          tooltip: '删除'.tr,
-          backgroundColor: colors.error,
-          foregroundColor: colors.onError,
-        ),
-        const SizedBox(height: 12),
-        _buildFloatingButton(
-          icon: Icons.share_outlined,
-          onPressed: _shareNote,
-          tooltip: '分享'.tr,
-          backgroundColor: const Color(0xFF4CAF50),
-          foregroundColor: Colors.white,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFloatingButton({
-    required IconData icon,
-    required VoidCallback onPressed,
-    required String tooltip,
-    required Color backgroundColor,
-    required Color foregroundColor,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: GestureDetector(
-        onTap: onPressed,
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: backgroundColor.withValues(alpha: 0.3),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Icon(icon, size: 18, color: foregroundColor),
-        ),
-      ),
-    );
   }
 
   void _showDeleteDialog(BuildContext context) {

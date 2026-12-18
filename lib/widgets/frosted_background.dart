@@ -9,25 +9,43 @@ class FrostedBackground extends StatelessWidget {
 
   const FrostedBackground({super.key, this.coverPath});
 
+  /// 预加载和实际绘制使用同一缓存键，首屏直接命中已解码图片。
+  static ImageProvider imageProvider(BuildContext context, String path) {
+    final mq = MediaQuery.of(context);
+    final decodeWidth =
+        (mq.size.width * mq.devicePixelRatio).clamp(1, 1080).toInt();
+    final uri = Uri.tryParse(path);
+    final ImageProvider image =
+        uri != null && (uri.scheme == 'http' || uri.scheme == 'https')
+            ? NetworkImage(path)
+            : FileImage(File(path));
+    return ResizeImage(image, width: decodeWidth);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (coverPath == null || coverPath!.isEmpty) {
       // 无封面兜底：纯色玻璃底
       return const ColoredBox(color: Color(0xFF121418));
     }
-    // 模糊背景无需原图分辨率，按屏幕物理宽解码并封顶，避免超大封面解码 OOM
-    final mq = MediaQuery.of(context);
-    final decodeWidth =
-        (mq.size.width * mq.devicePixelRatio).clamp(1, 1080).toInt();
     return Stack(
       fit: StackFit.expand,
       children: [
+        const ColoredBox(color: Color(0xFF121418)),
         ImageFiltered(
           imageFilter: ui.ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-          child: Image.file(
-            File(coverPath!),
+          child: Image(
+            image: imageProvider(context, coverPath!),
+            frameBuilder: (context, child, frame, synchronouslyLoaded) =>
+                AnimatedOpacity(
+              opacity: frame != null ? 1 : 0,
+              duration: synchronouslyLoaded ||
+                      !WidgetsBinding.instance.firstFrameRasterized
+                  ? Duration.zero
+                  : const Duration(milliseconds: 250),
+              child: child,
+            ),
             fit: BoxFit.cover,
-            cacheWidth: decodeWidth,
             errorBuilder: (_, __, ___) =>
                 const ColoredBox(color: Color(0xFF121418)),
           ),

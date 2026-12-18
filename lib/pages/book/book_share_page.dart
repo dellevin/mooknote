@@ -9,8 +9,9 @@ import 'package:share_plus/share_plus.dart';
 import '../../models/data_models.dart';
 import '../../services/movie_share_service.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/share_link_text.dart';
 import '../../widgets/fade_in_local_image.dart';
-import '../../widgets/app_overlay.dart';
+import '../../widgets/share_options_sheet.dart';
 import 'package:mooknote/l10n/app_strings.dart';
 
 /// 书籍分享海报页面
@@ -376,7 +377,12 @@ class _BookSharePageState extends State<BookSharePage> {
     final url = await _ensureShareUrl();
     if (url == null || !mounted) return;
     try {
-      await Clipboard.setData(ClipboardData(text: url));
+      await Clipboard.setData(ClipboardData(
+          text: formatShareLinkText(
+        mediaType: 'book',
+        title: widget.book.title,
+        url: url,
+      )));
       if (mounted) ToastUtil.show(context, '分享链接已复制'.tr);
     } catch (e) {
       if (mounted) ToastUtil.show(context, '复制链接失败：{e}'.trf({'e': e}));
@@ -385,61 +391,11 @@ class _BookSharePageState extends State<BookSharePage> {
 
   void _showShareOptions() {
     if (_isBusy) return;
-    final colors = Theme.of(context).colorScheme;
-    appModalBottomSheet(
+    showShareOptionsSheet(
       context: context,
-      backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                  color: colors.onSurface.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(2))),
-          const SizedBox(height: 18),
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text('选择分享方式'.tr,
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurface))),
-          const SizedBox(height: 10),
-          ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.image_outlined),
-              title: Text('图片分享'.tr),
-              subtitle: Text('生成并发送当前海报图片'.tr),
-              onTap: () {
-                Navigator.pop(ctx);
-                _generateAndShare();
-              }),
-          ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.link),
-              title: Text('链接分享'.tr),
-              subtitle: Text('只发送公开网页，不发送海报图片'.tr),
-              onTap: () {
-                Navigator.pop(ctx);
-                _shareLink();
-              }),
-          ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.copy_outlined),
-              title: Text('复制链接'.tr),
-              subtitle: Text(_shareUrl ?? '首次复制会自动创建分享链接'.tr,
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              onTap: () {
-                Navigator.pop(ctx);
-                _copyShareLink();
-              }),
-        ]),
-      ),
+      onShareImage: _generateAndShare,
+      onShareLink: _shareLink,
+      onCopyLink: _copyShareLink,
     );
   }
 }

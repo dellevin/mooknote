@@ -5,6 +5,9 @@ import '../../providers/app_provider.dart';
 import '../../data/custom_module/custom_module_design_dao.dart';
 import '../../data/custom_module/custom_module_item_dao.dart';
 import '../../utils/responsive.dart';
+import '../../utils/user_prefs.dart';
+import '../../widgets/status_bar_shell.dart';
+import '../../widgets/year_grid_view.dart';
 import '../../utils/slide_up_page_route.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_overlay.dart';
@@ -32,6 +35,9 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
 
   List<CustomModuleItem> _items = [];
   bool _hasActiveDesign = false;
+  CustomFieldDef? _statusField;
+  String? _selectedStatus;
+  final ScrollController _yearScrollController = ScrollController();
   bool _loading = true;
   int _itemsVersion = 0;
   late final AppProvider _appProvider;
@@ -93,6 +99,7 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
 
   @override
   void dispose() {
+    _yearScrollController.dispose();
     _appProvider.removeListener(_onItemsVersionChanged);
     _appProvider.removeListener(_onTabActiveChanged);
     super.dispose();
@@ -105,6 +112,7 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
       if (!mounted) return;
       setState(() {
         _hasActiveDesign = design != null;
+        _statusField = design?.firstFieldOf(CustomFieldType.status);
         _items = items;
         _loading = false;
         _entranceGeneration++;
@@ -138,6 +146,7 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final prefs = context.watch<UserPrefs>();
     final colors = Theme.of(context).colorScheme;
     if (_loading) {
       return RefreshIndicator(
@@ -154,9 +163,55 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: _items.isEmpty ? _buildRefreshPlaceholder(_buildEmpty(colors)) : _buildGrid(colors),
+    final showStatusBar = prefs.showCustomModuleStatusBar && _statusField != null;
+    // 合并已有条目的状态，表单删改选项后旧条目仍可找到。
+    final statuses = <String>{
+      ...?_statusField?.options.where((value) => value.isNotEmpty),
+      for (final item in _items)
+        if (item.status?.isNotEmpty == true) item.status!,
+      if (_items.any((item) => item.status == null || item.status!.isEmpty)) '',
+    }.toList();
+    final selectedStatus = showStatusBar && statuses.contains(_selectedStatus)
+        ? _selectedStatus
+        : null;
+    final items = selectedStatus == null
+        ? _items
+        : _items.where((item) => (item.status ?? '') == selectedStatus).toList();
+
+    return Column(
+      children: [
+        if (showStatusBar)
+          StatusBarShell(
+            tabs: [
+              StatusBarTab(label: '全部'.tr, icon: Icons.apps_outlined),
+              for (final status in statuses)
+                StatusBarTab(
+                  label: status.isEmpty ? '未设置'.tr : status,
+                  icon: Icons.circle_outlined,
+                ),
+            ],
+            currentIndex: selectedStatus == null
+                ? 0
+                : statuses.indexOf(selectedStatus) + 1,
+            onChanged: (index) => setState(() {
+              _selectedStatus = index == 0 ? null : statuses[index - 1];
+            }),
+            style: prefs.customModuleStatusBarStyle,
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: items.isEmpty
+                ? _buildRefreshPlaceholder(_items.isEmpty
+                    ? _buildEmpty(colors)
+                    : EmptyState(
+                        image: 'assets/png_notion/empty.png',
+                        message: '没有符合当前状态的条目'.tr,
+                      ))
+                : _buildItems(items, prefs.customModuleItemLayoutStyle, colors),
+          ),
+        ),
+      ],
     );
   }
 
@@ -195,7 +250,70 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
     );
   }
 
-  Widget _buildGrid(ColorScheme colors) {
+  Widget _buildItems(List<CustomModuleItem> items, int layout, ColorScheme colors) {
+    if (layout == 3) {
+      final indices = {for (var i = 0; i < items.length; i++) items[i].id: i};
+      return YearGridView<CustomModuleItem>(
+        key: const PageStorageKey('custom-module-year-grid'),
+        items: items,
+        yearOf: (item) => item.createdAt.toLocal().year,
+        controller: _yearScrollController,
+        itemBuilder: (item) =>
+            _entranceWrap(indices[item.id]!, _buildItemCard(item, colors)),
+      );
+    }
+    if (layout == 1 || layout == 2) {
+      return ListView.separated(
+        key: ValueKey('custom-module-layout-$layout'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 16),
+        itemBuilder: (_, i) => _entranceWrap(
+          i,
+          layout == 1
+              ? _buildListItem(items[i], colors)
+              : SizedBox(height: 260, child: _buildItemCard(items[i], colors)),
+        ),
+      );
+    }
+    return _buildGrid(items, colors);
+  }
+
+  Widget _buildListItem(CustomModuleItem item, ColorScheme colors) {
+    return PressableScale(
+      onTap: () => _openItem(item),
+      onLongPress: () => _showDeleteDialog(item),
+      child: Row(
+        children: [
+          SizedBox(width: 64, height: 90, child: _buildCover(item, colors)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.title.isEmpty ? '未命名'.tr : item.title,
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600,
+                        color: colors.onSurface)),
+                if (item.rating != null) ...[
+                  const SizedBox(height: 8),
+                  AnimatedStarRating(rating: item.rating!, starSize: 12, showNumber: true),
+                ],
+                if (item.status?.isNotEmpty == true) ...[
+                  const SizedBox(height: 8),
+                  Text(item.status!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGrid(List<CustomModuleItem> items, ColorScheme colors) {
     return LayoutBuilder(
       builder: (context, constraints) {
         // 与影视 tab 一致：按可用宽度自适应列数
@@ -209,8 +327,8 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
             crossAxisSpacing: 12,
             mainAxisSpacing: 16,
           ),
-          itemCount: _items.length,
-          itemBuilder: (context, i) => _entranceWrap(i, _buildItemCard(_items[i], colors)),
+          itemCount: items.length,
+          itemBuilder: (context, i) => _entranceWrap(i, _buildItemCard(items[i], colors)),
         );
       },
     );
@@ -260,34 +378,42 @@ class _CustomModuleTabPageState extends State<CustomModuleTabPage> with Automati
     );
   }
 
+  Future<void> _openItem(CustomModuleItem item) async {
+    final changed = await Navigator.push(context, SlideUpPageRoute(
+      page: CustomModuleDetailPage(module: widget.module, itemId: item.id),
+    ));
+    if (changed == true && mounted) _load();
+  }
+
+  Widget _buildCover(CustomModuleItem item, ColorScheme colors) {
+    final placeholder = Center(child: Icon(Icons.image_outlined, size: 24,
+        color: colors.onSurface.withValues(alpha: 0.25)));
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: FadeInLocalImage(
+        path: item.coverPath,
+        fit: BoxFit.cover,
+        placeholder: placeholder,
+        errorWidget: placeholder,
+      ),
+    );
+  }
+
   Widget _buildItemCard(CustomModuleItem item, ColorScheme colors) {
     return PressableScale(
-      onTap: () async {
-        final changed = await Navigator.push(context, SlideUpPageRoute(
-          page: CustomModuleDetailPage(module: widget.module, itemId: item.id),
-        ));
-        if (changed == true) _load();
-      },
+      onTap: () => _openItem(item),
       onLongPress: () => _showDeleteDialog(item),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 封面：灰底空壁纸占位（无海报时），有图后 BoxFit.cover 填满盖住灰底
           Expanded(
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: FadeInLocalImage(
-                path: item.coverPath,
-                fit: BoxFit.cover,
-                placeholder: Center(child: Icon(Icons.image_outlined, size: 24, color: colors.onSurface.withValues(alpha: 0.25))),
-                errorWidget: Center(child: Icon(Icons.image_outlined, size: 24, color: colors.onSurface.withValues(alpha: 0.25))),
-              ),
-            ),
+            child: _buildCover(item, colors),
           ),
           const SizedBox(height: 8),
           // 标题

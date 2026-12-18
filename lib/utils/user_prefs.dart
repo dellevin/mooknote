@@ -200,10 +200,21 @@ class UserPrefs extends ChangeNotifier {
   int get themeMode => prefs.getInt('themeMode') ?? 0;
   Future<bool> setThemeMode(int value) => _setInt('themeMode', value);
 
-  /// 配色方案: 0=经典, 1=靛蓝, 2=薄荷, 3=琥珀, 4=玫瑰, 5=紫罗兰
+  /// 配色方案: -2=自定义, -1=莫奈, 0=经典, 其余为内置种子配色。
   int get colorSchemeIndex => prefs.getInt('colorSchemeIndex') ?? 0;
   Future<bool> setColorSchemeIndex(int value) =>
       _setInt('colorSchemeIndex', value);
+
+  ({int primary, int secondary}) get customSchemeColors {
+    final values = prefs.getStringList('customSchemeColors');
+    return (
+      primary: int.tryParse(values?.elementAtOrNull(0) ?? '') ?? 0xFF3F51B5,
+      secondary: int.tryParse(values?.elementAtOrNull(1) ?? '') ?? 0xFF009688,
+    );
+  }
+
+  Future<bool> setCustomSchemeColors(int primary, int secondary) =>
+      _setStringList('customSchemeColors', ['$primary', '$secondary']);
 
   /// 字体: 空字符串=系统默认
   String get fontFamily => prefs.getString('fontFamily') ?? '';
@@ -614,6 +625,31 @@ class UserPrefs extends ChangeNotifier {
       prefs.getInt('customModuleLayoutStyle') ?? 0;
   Future<bool> setCustomModuleLayoutStyle(int value) =>
       _setInt('customModuleLayoutStyle', value);
+
+  /// 自定义分类条目页：0 海报网格，1 列表，2 大图卡片，3 创建年份网格
+  int get customModuleItemLayoutStyle =>
+      prefs.getInt('customModuleItemLayoutStyle') ?? 0;
+  Future<bool> setCustomModuleItemLayoutStyle(int value) =>
+      _setInt('customModuleItemLayoutStyle', value);
+
+  /// 自定义分类详情页：0 默认，2 极简，3 豆瓣；已移除的 1 回退到默认。
+  int get customModuleDetailPageStyle {
+    final style = prefs.getInt('customModuleDetailPageStyle') ?? 0;
+    return style == 2 || style == 3 ? style : 0;
+  }
+  Future<bool> setCustomModuleDetailPageStyle(int value) =>
+      _setInt('customModuleDetailPageStyle', value);
+
+  /// 自定义分类条目状态栏：0 胶囊，1 下划线，2 芯片，3 下拉
+  int get customModuleStatusBarStyle =>
+      prefs.getInt('customModuleStatusBarStyle') ?? 0;
+  Future<bool> setCustomModuleStatusBarStyle(int value) =>
+      _setInt('customModuleStatusBarStyle', value);
+
+  bool get showCustomModuleStatusBar =>
+      prefs.getBool('showCustomModuleStatusBar') ?? false;
+  Future<bool> setShowCustomModuleStatusBar(bool value) =>
+      _setBool('showCustomModuleStatusBar', value);
 
   /// 笔记排序方式 (0: 更新时间, 1: 创建时间)
   int get noteSortMode => prefs.getInt('noteSortMode') ?? 0;

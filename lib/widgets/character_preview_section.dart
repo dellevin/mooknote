@@ -11,6 +11,7 @@ class CharacterPreviewSection extends StatefulWidget {
   final String workType;
   final void Function(dynamic character) onTap;
   final VoidCallback onOpenAll;
+  final bool showTitle;
   final bool isOverlay;
   final String style;
   final int? previewCount;
@@ -21,6 +22,7 @@ class CharacterPreviewSection extends StatefulWidget {
     required this.workType,
     required this.onTap,
     required this.onOpenAll,
+    this.showTitle = true,
     this.isOverlay = false,
     this.style = DetailPageModuleStyle.standard,
     this.previewCount,
@@ -68,7 +70,7 @@ class _CharacterPreviewSectionState extends State<CharacterPreviewSection> {
         widget.style != DetailPageModuleStyle.grid;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      padding: EdgeInsets.fromLTRB(24, widget.showTitle ? 20 : 12, 24, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -79,31 +81,36 @@ class _CharacterPreviewSectionState extends State<CharacterPreviewSection> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  Container(
-                    width: 4,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: titleColor,
-                      borderRadius: BorderRadius.circular(2),
+                  if (widget.showTitle) ...[
+                    Container(
+                      width: 4,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: titleColor,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '角色'.tr,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: titleColor,
-                    ),
-                  ),
-                  if (widget.characters.isNotEmpty) ...[
                     const SizedBox(width: 8),
+                    Text(
+                      '角色'.tr,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: titleColor,
+                      ),
+                    ),
+                  ],
+                  if (widget.characters.isNotEmpty) ...[
+                    if (widget.showTitle) const SizedBox(width: 8),
                     Text(
                       '共 {n} 个'.trf({'n': widget.characters.length}),
                       style: TextStyle(fontSize: 12, color: faintColor),
                     ),
                   ],
                   const Spacer(),
+                  if (!widget.showTitle)
+                    Text('查看全部'.tr,
+                        style: TextStyle(fontSize: 12, color: subColor)),
                   Icon(Icons.chevron_right, size: 20, color: faintColor),
                 ],
               ),
@@ -127,10 +134,12 @@ class _CharacterPreviewSectionState extends State<CharacterPreviewSection> {
             )
           else if (showPreview) ...[
             SizedBox(
-              height: widget.style == DetailPageModuleStyle.list ||
-                      widget.style == DetailPageModuleStyle.grid
-                  ? 16
-                  : 20,
+              height: !widget.showTitle
+                  ? 12
+                  : widget.style == DetailPageModuleStyle.list ||
+                          widget.style == DetailPageModuleStyle.grid
+                      ? 16
+                      : 20,
             ),
             _buildPreview(
               visibleCharacters,

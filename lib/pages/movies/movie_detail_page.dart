@@ -274,6 +274,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                 : ValueKey(
                     'movie-characters-${configuredModules![index].style}'),
             child: CharacterPreviewSection(
+              showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
               characters: _characters,
               workType: 'movie',
               onTap: _openCharacterSheet,
@@ -293,6 +294,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                 ? null
                 : ValueKey('movie-people-${configuredModules![index].style}'),
             child: WorkPeopleSection(
+              showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
               workId: movie.id,
               workType: 'movie',
               isOverlay: moduleLayout == 1,
@@ -321,6 +323,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                 ? null
                 : ValueKey('movie-reviews-${configuredModules![index].style}'),
             child: ReviewPreviewSection(
+              showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
               workId: movie.id,
               workType: 'movie',
               isOverlay: moduleLayout == 1,

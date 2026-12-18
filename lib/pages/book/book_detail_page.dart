@@ -299,6 +299,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
           }
         case 'characters':
           result.add(CharacterPreviewSection(
+            showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
             characters: _characters,
             workType: 'book',
             onTap: _openCharacterSheet,
@@ -309,6 +310,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
           ));
         case 'people':
           result.add(WorkPeopleSection(
+            showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
             workId: book.id,
             workType: 'book',
             isOverlay: layout == 1,
@@ -324,6 +326,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
         case 'reviews':
           if (layout == 1 && !isFirst) result.add(const SizedBox(height: 12));
           result.add(ReviewPreviewSection(
+            showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
             workId: book.id,
             workType: 'book',
             isOverlay: layout == 1,

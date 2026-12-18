@@ -1,5 +1,13 @@
 /// 英文翻译 - 自定义分类模块域
 const Map<String, String> enCustomModule = {
+  '自定义分类布局': 'Custom category layout',
+  '显示状态栏': 'Show status bar',
+  '隐藏状态栏': 'Status bar hidden',
+  '使用各分类表单中的状态选项，关闭后显示全部条目':
+      'Use the status options in each category form. Show all entries when disabled.',
+  '按条目创建年份分组': 'Group entries by creation year',
+  '没有符合当前状态的条目': 'No entries match the selected status',
+
   // ── 入口（侧边栏 / 功能设置 / 添加面板） ──
   '自定义分类': 'Custom Categories',
   '自定义分类模块': 'Custom Category',
@@ -110,6 +118,9 @@ const Map<String, String> enCustomModule = {
   '请填写「{label}」': 'Please fill in "{label}"',
 
   // ── detail_page（条目详情） ──
+  '条目信息': 'Entry information',
+  '查看封面': 'View cover',
+  '查看图片 {n}': 'View image {n}',
   '条目不存在': 'Entry no longer exists',
   '删除条目': 'Delete Entry',
   '确定删除「{title}」吗？删除后可在回收站恢复。':

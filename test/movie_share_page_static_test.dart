@@ -122,9 +122,10 @@ void main() {
   });
 
   test('image, link and copy actions are separate', () {
-    expect(source, contains("Text('图片分享'.tr"));
-    expect(source, contains("Text('链接分享'.tr"));
-    expect(source, contains("Text('复制链接'.tr"));
+    expect(source, contains('showShareOptionsSheet('));
+    expect(source, contains('onShareImage: _generateAndShare'));
+    expect(source, contains('onShareLink: _shareLink'));
+    expect(source, contains('onCopyLink: _copyShareLink'));
     expect(source, contains('_generateAndShare'));
     expect(source, contains('_shareLink'));
     expect(source, contains('_copyShareLink'));
@@ -135,7 +136,8 @@ void main() {
     expect(source, isNot(contains('_buildBottomActionBar')));
     expect(source, contains('_buildTicketEditBar'));
     expect(source, isNot(contains("subtitle: Text(_shareUrl")));
-    expect(source, contains("subtitle: Text('复制公开网页链接'.tr)"));
+    final sheet = File('lib/widgets/share_options_sheet.dart').readAsStringSync();
+    expect(sheet, contains("'复制分享文案与链接'"));
   });
 
   testWidgets(
@@ -248,13 +250,13 @@ void main() {
     await pumpPage(tester, service: service);
     await openShareOptions(tester);
     expect(find.text(url), findsNothing);
-    expect(find.text('Copy the public webpage link'), findsOneWidget);
+    expect(find.text('Copy the share message and link'), findsOneWidget);
     await tester.tap(find.text('Copy Link'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(service.calls, 1);
-    expect(copied, [url]);
+    expect(copied, ['Open the link to view the movie or show I shared【${movie().title.trim()}】${String.fromCharCode(10)}$url']);
 
     await openShareOptions(tester);
     await tester.tap(find.text('Copy Link'));
@@ -262,7 +264,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(service.calls, 1);
-    expect(copied, [url, url]);
+    expect(copied, List.filled(2, 'Open the link to view the movie or show I shared【${movie().title.trim()}】${String.fromCharCode(10)}$url'));
     await dismissToast(tester);
     await tester.pumpWidget(const SizedBox.shrink());
   });

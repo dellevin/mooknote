@@ -131,6 +131,17 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
       appBar: AppBar(
         leading: const AppBackButton(),
         title: Text('主页模块状态自定义'.tr),
+        actions: [
+          TextButton(
+            onPressed: _resetAll,
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              foregroundColor: colors.onSurface.withValues(alpha: 0.62),
+            ),
+            child: Text('恢复默认'.tr),
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -249,7 +260,7 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
           const SizedBox(width: 13),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   '影视、阅读、游戏状态命名与排序'.tr,
@@ -272,15 +283,7 @@ class _StatusRenamePageState extends State<StatusRenamePage> {
               ],
             ),
           ),
-          const SizedBox(width: 6),
-          TextButton(
-            onPressed: _resetAll,
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              foregroundColor: colors.onSurface.withValues(alpha: 0.62),
-            ),
-            child: Text('恢复默认'.tr),
-          ),
+
         ],
       ),
     );

@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
@@ -131,9 +132,13 @@ class AppProvider extends ChangeNotifier {
   // 毛玻璃主题（themeMode=3）：标志 + 随机封面
   bool _frostedActive = false;
   String? _frostedCoverPath;
+  bool _mediaInitialized = false;
+  bool _selectingFrostedCover = false;
 
   // 配色方案索引
   int _colorSchemeIndex = 0;
+  Color _customPrimaryColor = const Color(0xFF3F51B5);
+  Color _customSecondaryColor = const Color(0xFF009688);
 
   // 字体
   String _fontFamily = '';
@@ -329,6 +334,8 @@ class AppProvider extends ChangeNotifier {
         break;
       }
     }
+    _mediaInitialized = true;
+    await refreshFrostedCover();
     debugPrint(
         '[AppProvider] 本地数据: movies=${_movies.length}, books=${_books.length}, notes=${_notes.length}, games=${_games.length}, people=${_people.length}');
     notifyListeners();
@@ -445,7 +452,7 @@ class AppProvider extends ChangeNotifier {
       _cloudMainCountCache['movies'] = page.total;
       debugPrint(
           '[AppProvider] 云端影视加载完成: ${_movies.length} 条, ${sw.elapsedMilliseconds}ms');
-      if (_frostedActive && _frostedCoverPath == null) refreshFrostedCover();
+      if (_frostedActive && _frostedCoverPath == null) await refreshFrostedCover();
       notifyListeners();
       return;
     }
@@ -453,7 +460,7 @@ class AppProvider extends ChangeNotifier {
         sortMode: UserPrefs().effectiveMovieSortMode);
     debugPrint(
         '[AppProvider] 影视加载完成: ${_movies.length} 条, ${sw.elapsedMilliseconds}ms');
-    if (_frostedActive && _frostedCoverPath == null) refreshFrostedCover();
+    if (_frostedActive && _frostedCoverPath == null) await refreshFrostedCover();
     notifyListeners();
   }
 
@@ -473,7 +480,7 @@ class AppProvider extends ChangeNotifier {
       _cloudMainCountCache['books'] = page.total;
       debugPrint(
           '[AppProvider] 云端书籍加载完成: ${_books.length} 条, ${sw.elapsedMilliseconds}ms');
-      if (_frostedActive && _frostedCoverPath == null) refreshFrostedCover();
+      if (_frostedActive && _frostedCoverPath == null) await refreshFrostedCover();
       notifyListeners();
       return;
     }
@@ -481,7 +488,7 @@ class AppProvider extends ChangeNotifier {
         await _bookDao.getAllBooks(sortMode: UserPrefs().effectiveBookSortMode);
     debugPrint(
         '[AppProvider] 书籍加载完成: ${_books.length} 条, ${sw.elapsedMilliseconds}ms');
-    if (_frostedActive && _frostedCoverPath == null) refreshFrostedCover();
+    if (_frostedActive && _frostedCoverPath == null) await refreshFrostedCover();
     notifyListeners();
   }
 
@@ -519,7 +526,7 @@ class AppProvider extends ChangeNotifier {
       _cloudMainCountCache['games'] = page.total;
       debugPrint(
           '[AppProvider] 云端游戏加载完成: ${_games.length} 条, ${sw.elapsedMilliseconds}ms');
-      if (_frostedActive && _frostedCoverPath == null) refreshFrostedCover();
+      if (_frostedActive && _frostedCoverPath == null) await refreshFrostedCover();
       notifyListeners();
       return;
     }
@@ -527,7 +534,7 @@ class AppProvider extends ChangeNotifier {
         await _gameDao.getAllGames(sortMode: UserPrefs().effectiveGameSortMode);
     debugPrint(
         '[AppProvider] 游戏加载完成: ${_games.length} 条, ${sw.elapsedMilliseconds}ms');
-    if (_frostedActive && _frostedCoverPath == null) refreshFrostedCover();
+    if (_frostedActive && _frostedCoverPath == null) await refreshFrostedCover();
     notifyListeners();
   }
 
@@ -981,6 +988,8 @@ class AppProvider extends ChangeNotifier {
   bool get bottomNavVisible => _bottomNavVisible;
   ThemeMode get themeMode => _themeMode;
   int get colorSchemeIndex => _colorSchemeIndex;
+  Color get customPrimaryColor => _customPrimaryColor;
+  Color get customSecondaryColor => _customSecondaryColor;
 
   // 毛玻璃状态
   bool get frostedActive => _frostedActive;
@@ -1392,50 +1401,67 @@ class AppProvider extends ChangeNotifier {
     }
   }
 
-  /// 启用毛玻璃主题（themeMode=3），随机取一张封面作为背景
+  /// 同一次运行复用背景，切换主题或修改偏好时不重新抽取。
   void enableFrosted() {
     _frostedActive = true;
     _themeMode = ThemeMode.dark;
     UserPrefs().setThemeMode(3);
     refreshFrostedCover();
+    notifyListeners();
   }
 
-  /// 从影视/书籍/游戏封面中随机取一张作为毛玻璃背景
-  void refreshFrostedCover() {
-    if (!_frostedActive) return;
-    final paths = <String>[
-      ..._movies
-          .where((m) => m.posterPath != null && m.posterPath!.isNotEmpty)
-          .map((m) => m.posterPath!),
-      ..._books
-          .where((b) => b.coverPath != null && b.coverPath!.isNotEmpty)
-          .map((b) => b.coverPath!),
-      ..._games
-          .where((g) => g.coverPath != null && g.coverPath!.isNotEmpty)
-          .map((g) => g.coverPath!),
-    ];
-    _frostedCoverPath =
-        paths.isEmpty ? null : paths[Random().nextInt(paths.length)];
-    notifyListeners();
+  /// 等三个媒体集合初始化完成后，从有效封面中随机选取本次背景。
+  Future<void> refreshFrostedCover() async {
+    if (!_frostedActive ||
+        !_mediaInitialized ||
+        _frostedCoverPath != null ||
+        _selectingFrostedCover) {
+      return;
+    }
+    _selectingFrostedCover = true;
+    try {
+      final paths = <String>{
+        ..._movies.map((m) => m.posterPath).whereType<String>(),
+        ..._books.map((b) => b.coverPath).whereType<String>(),
+        ..._games.map((g) => g.coverPath).whereType<String>(),
+      }.where((path) => path.isNotEmpty).toList()
+        ..shuffle(Random());
+      for (final path in paths) {
+        final uri = Uri.tryParse(path);
+        final remote = uri != null &&
+            (uri.scheme == 'http' || uri.scheme == 'https') &&
+            uri.host.isNotEmpty;
+        if (remote || await File(path).exists()) {
+          _frostedCoverPath = path;
+          notifyListeners();
+          break;
+        }
+      }
+    } finally {
+      _selectingFrostedCover = false;
+    }
   }
 
   Future<void> loadThemeMode() async {
     final prefs = UserPrefs();
     final previousFontFamily = _fontFamily;
+    _frostedActive = prefs.themeMode == 3;
     switch (prefs.themeMode) {
       case 1:
         _themeMode = ThemeMode.light;
       case 2:
         _themeMode = ThemeMode.dark;
       case 3:
-        // 毛玻璃主题已下线：旧用户存储的 3 回退为跟随系统，并覆写持久化值
-        _themeMode = ThemeMode.system;
-        UserPrefs().setThemeMode(0);
+        _themeMode = ThemeMode.dark;
       default:
         _themeMode = ThemeMode.system;
     }
-    _colorSchemeIndex =
-        prefs.colorSchemeIndex.clamp(-1, AppTheme.seedColors.length - 1);
+    _colorSchemeIndex = prefs.colorSchemeIndex == AppTheme.customColorSchemeIndex
+        ? AppTheme.customColorSchemeIndex
+        : prefs.colorSchemeIndex.clamp(-1, AppTheme.seedColors.length - 1);
+    final custom = prefs.customSchemeColors;
+    _customPrimaryColor = Color(custom.primary);
+    _customSecondaryColor = Color(custom.secondary);
     _fontFamily = prefs.fontFamily;
     _languageMode = prefs.languageMode;
     AppStrings.followSystem = _languageMode == 0;
@@ -1449,7 +1475,24 @@ class AppProvider extends ChangeNotifier {
       final ok = await FontDownloadManager().preloadCachedFont(_fontFamily);
       debugPrint('[字体] 预加载${ok ? '成功' : '失败'}: $_fontFamily');
     }
+    await refreshFrostedCover();
     notifyListeners();
+  }
+
+  Future<bool> applyCustomColorScheme(Color primary, Color secondary) async {
+    final prefs = UserPrefs();
+    if (!await prefs.setCustomSchemeColors(
+        primary.toARGB32(), secondary.toARGB32())) {
+      return false;
+    }
+    if (!await prefs.setColorSchemeIndex(AppTheme.customColorSchemeIndex)) {
+      return false;
+    }
+    _customPrimaryColor = primary;
+    _customSecondaryColor = secondary;
+    _colorSchemeIndex = AppTheme.customColorSchemeIndex;
+    notifyListeners();
+    return true;
   }
 
   void setColorScheme(int index) {

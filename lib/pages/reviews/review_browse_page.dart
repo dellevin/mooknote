@@ -12,8 +12,10 @@ import '../../widgets/app_overlay.dart';
 import '../../widgets/edit_sheets.dart';
 import '../../widgets/image_grid_editor.dart';
 import '../../widgets/app_back_button.dart';
-import '../book/book_detail_page.dart';
-import '../movies/movie_detail_page.dart';
+import '../../widgets/fade_in_local_image.dart';
+import '../book/book_excerpt_detail_page.dart';
+import '../book/book_review_detail_page.dart';
+import '../movies/movie_review_detail_page.dart';
 
 /// 影评 / 书评 / 书摘的全局浏览类型
 enum ReviewBrowseKind { movieReview, bookReview, bookExcerpt }
@@ -30,8 +32,9 @@ class ReviewBrowsePage extends StatefulWidget {
 
 /// 统一展示条目，屏蔽三类模型的字段差异
 class _ReviewItem {
-  final String workId;
+  final WidgetBuilder detailBuilder;
   final String workTitle;
+  final String? coverPath;
   final String content;
   final DateTime date;
   final List<String> images;
@@ -42,8 +45,9 @@ class _ReviewItem {
   final String comment;
 
   const _ReviewItem({
-    required this.workId,
+    required this.detailBuilder,
     required this.workTitle,
+    this.coverPath,
     required this.content,
     required this.date,
     this.images = const [],
@@ -59,10 +63,6 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
   bool _isLoading = true;
   bool _loadError = false;
   List<_ReviewItem> _items = [];
-  // 云模式下影评关联的影视全量列表（标题映射 + 点击跳转用，内存首页分片不完整）
-  List<Movie> _cloudMovies = const [];
-  // 云模式下书评/书摘关联的书籍全量列表（同上）
-  List<Book> _cloudBooks = const [];
   late int _layoutStyle; // 0 瀑布流，1 列表
 
   bool _isSearching = false;
@@ -134,16 +134,19 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
             // 云模式：影评与影视均走服务端全量接口，不读本地库与内存分片
             movies = await provider.cloudAllMovies();
             reviews = await provider.cloudAllMovieReviews();
-            _cloudMovies = movies;
           } else {
             movies = provider.movies;
             reviews = await provider.getAllMovieReviews();
           }
-          final movieTitle = {for (final m in movies) m.id: m.title};
+          final movieById = {for (final m in movies) m.id: m};
           items = reviews
               .map((r) => _ReviewItem(
-                    workId: r.movieId,
-                    workTitle: movieTitle[r.movieId] ?? '',
+                    detailBuilder: (_) => MovieReviewDetailPage(
+                      review: r,
+                      movieId: r.movieId,
+                    ),
+                    workTitle: movieById[r.movieId]?.title ?? '',
+                    coverPath: movieById[r.movieId]?.posterPath,
                     content: r.content,
                     date: r.reviewDate ?? r.createdAt,
                     images: r.images,
@@ -152,41 +155,48 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
                     source: r.source,
                   ))
               .toList();
-      case ReviewBrowseKind.bookReview:
-        final List<Book> books;
-        if (provider.isCloudBookMode) {
-          // 云模式：书评与书籍均走服务端全量接口，不读内存首页分片
-          books = await provider.cloudAllBooks();
-          _cloudBooks = books;
-        } else {
-          books = provider.books;
-        }
-        final bookTitle = {for (final b in books) b.id: b.title};
-        items = (await provider.getAllBookReviews())
-            .map((r) => _ReviewItem(
-                  workId: r.bookId,
-                  workTitle: bookTitle[r.bookId] ?? '',
-                  content: r.content,
-                  date: r.reviewDate ?? r.createdAt,
-                  images: r.images,
-                  reviewType: r.reviewType,
-                  reviewer: r.reviewer,
-                  source: r.source,
-                ))
-            .toList();
+        case ReviewBrowseKind.bookReview:
+          final List<Book> books;
+          if (provider.isCloudBookMode) {
+            // 云模式：书评与书籍均走服务端全量接口，不读内存首页分片
+            books = await provider.cloudAllBooks();
+          } else {
+            books = provider.books;
+          }
+          final bookById = {for (final b in books) b.id: b};
+          items = (await provider.getAllBookReviews())
+              .map((r) => _ReviewItem(
+                    detailBuilder: (_) => BookReviewDetailPage(
+                      review: r,
+                      bookId: r.bookId,
+                    ),
+                    workTitle: bookById[r.bookId]?.title ?? '',
+                    coverPath: bookById[r.bookId]?.coverPath,
+                    content: r.content,
+                    date: r.reviewDate ?? r.createdAt,
+                    images: r.images,
+                    reviewType: r.reviewType,
+                    reviewer: r.reviewer,
+                    source: r.source,
+                  ))
+              .toList();
         case ReviewBrowseKind.bookExcerpt:
           final List<Book> books;
           if (provider.isCloudBookMode) {
             books = await provider.cloudAllBooks();
-            _cloudBooks = books;
           } else {
             books = provider.books;
           }
-          final bookTitle = {for (final b in books) b.id: b.title};
+          final bookById = {for (final b in books) b.id: b};
           items = (await provider.getAllBookExcerpts())
               .map((e) => _ReviewItem(
-                    workId: e.bookId,
-                    workTitle: bookTitle[e.bookId] ?? '',
+                    detailBuilder: (_) => BookExcerptDetailPage(
+                      excerpt: e,
+                      bookTitle: bookById[e.bookId]?.title ?? '',
+                      coverPath: bookById[e.bookId]?.coverPath,
+                    ),
+                    workTitle: bookById[e.bookId]?.title ?? '',
+                    coverPath: bookById[e.bookId]?.coverPath,
                     content: e.content,
                     date: e.createdAt,
                     chapter: e.chapter,
@@ -468,25 +478,12 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
     );
   }
 
-  void _openWork(_ReviewItem item) {
-    final provider = context.read<AppProvider>();
-    if (widget.kind == ReviewBrowseKind.movieReview) {
-      final source = provider.isCloudMovieMode ? _cloudMovies : provider.movies;
-      final movie = source.where((m) => m.id == item.workId).firstOrNull;
-      if (movie == null) {
-        ToastUtil.show(context, '关联作品已删除'.tr);
-        return;
-      }
-      Navigator.push(context, MaterialPageRoute(builder: (_) => MovieDetailPage(movie: movie)));
-    } else {
-      final source = provider.isCloudBookMode ? _cloudBooks : provider.books;
-      final book = source.where((b) => b.id == item.workId).firstOrNull;
-      if (book == null) {
-        ToastUtil.show(context, '关联作品已删除'.tr);
-        return;
-      }
-      Navigator.push(context, MaterialPageRoute(builder: (_) => BookDetailPage(book: book)));
-    }
+  Future<void> _openDetail(_ReviewItem item) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: item.detailBuilder),
+    );
+    if (mounted) await _loadItems();
   }
 
   @override
@@ -648,14 +645,166 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
   }
 
   Widget _buildMasonry(ColorScheme colors, List<_ReviewItem> items) {
-    final columns = MediaQuery.of(context).size.width >= 900 ? 3 : 2;
-    return MasonryGridView.count(
-      crossAxisCount: columns,
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      padding: const EdgeInsets.all(12),
-      itemCount: items.length,
-      itemBuilder: (context, index) => _buildCard(items[index], colors, isList: false),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final minWidth = 148 * textScale.clamp(1.0, 1.5);
+        final columns =
+            ((constraints.maxWidth - 20) / (minWidth + 12)).floor().clamp(1, 3);
+        return MasonryGridView.count(
+          crossAxisCount: columns,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          itemCount: items.length,
+          itemBuilder: (context, index) =>
+              _buildMasonryCard(items[index], colors),
+        );
+      },
+    );
+  }
+
+  Widget _buildMasonryCard(_ReviewItem item, ColorScheme colors) {
+    final isExcerpt = widget.kind == ReviewBrowseKind.bookExcerpt;
+    final isBookReview = widget.kind == ReviewBrowseKind.bookReview;
+    final hasCover = item.coverPath != null && item.coverPath!.isNotEmpty;
+    final attribution = [item.reviewer, item.source]
+        .where((text) => text.isNotEmpty)
+        .join(' · ');
+    final subtitle = isExcerpt ? item.chapter : attribution;
+    final label = isExcerpt ? '书摘'.tr : (item.reviewType == 1 ? '短评' : '长评').tr;
+
+    final metadata = Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(label,
+            style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.5,
+                color: colors.onSurfaceVariant)),
+        Text(_formatDate(item.date),
+            style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant)),
+      ],
+    );
+
+    return Material(
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.45), width: 0.75),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openDetail(item),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (hasCover) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: SizedBox(
+                        width: 32,
+                        height: 44,
+                        child: FadeInLocalImage(
+                          path: item.coverPath,
+                          fit: BoxFit.cover,
+                          errorWidget: ColoredBox(
+                            color: colors.surfaceContainerHighest,
+                            child: Icon(_emptyIcon,
+                                size: 16, color: colors.onSurfaceVariant),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          item.workTitle.isEmpty
+                              ? '关联作品已删除'.tr
+                              : item.workTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12,
+                              height: 1.45,
+                              fontWeight: FontWeight.w500,
+                              color: colors.onSurface),
+                        ),
+                        if (isBookReview) ...[
+                          const SizedBox(height: 3),
+                          metadata,
+                        ],
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  height: 1.4,
+                                  color: colors.onSurfaceVariant)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (!isBookReview) ...[
+                metadata,
+                const SizedBox(height: 14),
+              ],
+              Text(
+                markdownToPlainText(item.content),
+                maxLines: isExcerpt ? 10 : (item.reviewType == 1 ? 7 : 11),
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 14,
+                    height: 1.75,
+                    letterSpacing: 0.2,
+                    color: colors.onSurface),
+              ),
+              if (isExcerpt && item.comment.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(10, 2, 0, 2),
+                  decoration: BoxDecoration(
+                    border: Border(
+                        left:
+                            BorderSide(color: colors.outlineVariant, width: 2)),
+                  ),
+                  child: Text(item.comment,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12,
+                          height: 1.65,
+                          color: colors.onSurfaceVariant)),
+                ),
+              ],
+              if (item.images.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                ReviewImageThumb(images: item.images),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -677,7 +826,7 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
             : (isList ? 12 : 8);
 
     return InkWell(
-      onTap: () => _openWork(item),
+      onTap: () => _openDetail(item),
       borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.all(12),
@@ -691,18 +840,34 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
             // 所属作品
             Row(
               children: [
-                SvgPicture.asset(
-                  widget.kind == ReviewBrowseKind.movieReview
-                      ? 'assets/svg/ying_shi.svg'
-                      : 'assets/svg/shu_ji.svg',
-                  width: 13,
-                  height: 13,
-                  colorFilter: ColorFilter.mode(
-                    colors.onSurface.withValues(alpha: 0.4),
-                    BlendMode.srcIn,
+                if (item.coverPath != null && item.coverPath!.isNotEmpty) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: FadeInLocalImage(
+                      path: item.coverPath,
+                      width: 36,
+                      height: 50,
+                      fit: BoxFit.cover,
+                      errorWidget: Icon(_emptyIcon,
+                          size: 20,
+                          color: colors.onSurface.withValues(alpha: 0.4)),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
+                  const SizedBox(width: 8),
+                ] else ...[
+                  SvgPicture.asset(
+                    widget.kind == ReviewBrowseKind.movieReview
+                        ? 'assets/svg/ying_shi.svg'
+                        : 'assets/svg/shu_ji.svg',
+                    width: 13,
+                    height: 13,
+                    colorFilter: ColorFilter.mode(
+                      colors.onSurface.withValues(alpha: 0.4),
+                      BlendMode.srcIn,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 Expanded(
                   child: Text(
                     item.workTitle.isEmpty ? '关联作品已删除'.tr : item.workTitle,

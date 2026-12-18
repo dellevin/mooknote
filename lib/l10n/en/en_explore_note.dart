@@ -1,5 +1,6 @@
 /// 英文翻译 - 探索/笔记域
 const Map<String, String> enExploreNote = {
+  '点击链接打开我分享的笔记': 'Open the link to view the note I shared',
   // ── 通用 / 统计 ──
   '云端影视数据的聚合统计将在后续版本支持':
       'Aggregated stats for cloud movie data will be supported in a later version',

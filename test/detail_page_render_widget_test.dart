@@ -10,10 +10,15 @@ import 'package:mooknote/data/person/movie_person_dao.dart';
 import 'package:mooknote/data/person/person_dao.dart';
 import 'package:mooknote/models/data_models.dart';
 import 'package:mooknote/pages/book/book_detail_page.dart';
+import 'package:mooknote/pages/character/character_list_page.dart';
 import 'package:mooknote/pages/game/game_detail_page.dart';
 import 'package:mooknote/pages/movies/movie_detail_page.dart';
 import 'package:mooknote/providers/app_provider.dart';
 import 'package:mooknote/utils/user_prefs.dart';
+import 'package:mooknote/widgets/character_preview_section.dart';
+import 'package:mooknote/widgets/work_people_section.dart';
+import 'package:mooknote/widgets/review_preview_section.dart';
+
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -283,6 +288,140 @@ void main() {
     await db.delete('movie_reviews');
     await db.delete('movie_episodes');
     await db.delete('movie_posters');
+  });
+
+  for (final mediaCase in [
+    (
+      type: DetailPageMediaType.movie,
+      page: () => MovieDetailPage(movie: movie()),
+      review: '影评'
+    ),
+    (
+      type: DetailPageMediaType.book,
+      page: () => BookDetailPage(book: book()),
+      review: '书评'
+    ),
+    (
+      type: DetailPageMediaType.game,
+      page: () => GameDetailPage(game: game()),
+      review: '游戏评价'
+    ),
+  ]) {
+    for (final layout in [
+      DetailPageContentLayout.tabs,
+      DetailPageContentLayout.vertical
+    ]) {
+      testWidgets('${mediaCase.type} $layout avoids repeated module titles',
+          (tester) async {
+        await seedSummaryOnlyDesign(tester, mediaCase.type,
+            headerVisible: false,
+            contentLayout: layout,
+            visibleModules: const {
+              DetailPageModuleId.characters,
+              DetailPageModuleId.people,
+              DetailPageModuleId.reviews,
+            });
+        await pumpPage(tester, mediaCase.page());
+        final isTabs = layout == DetailPageContentLayout.tabs;
+        if (isTabs) {
+          await pumpUntilFound(
+              tester, find.byKey(ValueKey('${mediaCase.type}-content-tabs')));
+        }
+        await pumpUntilFound(tester, find.text('暂无角色'));
+        expect(
+            tester
+                .widget<CharacterPreviewSection>(
+                    find.byType(CharacterPreviewSection))
+                .showTitle,
+            !isTabs);
+        if (isTabs) {
+          for (final module in [
+            (id: 'characters', title: '角色', empty: '暂无角色'),
+            (id: 'people', title: '人物', empty: '暂无人物'),
+            (
+              id: 'reviews',
+              title: mediaCase.review,
+              empty: '暂无${mediaCase.review}'
+            ),
+          ]) {
+            final tab = find
+                .byKey(ValueKey('${mediaCase.type}-content-tab-${module.id}'));
+            await tester.ensureVisible(tab);
+            await tester.tap(tab);
+            await pumpUntilFound(tester, find.text(module.empty));
+            final panel = find.byKey(
+                ValueKey('${mediaCase.type}-content-panel-${module.id}'));
+            expect(
+                find.descendant(of: panel, matching: find.text(module.title)),
+                findsNothing);
+            expect(find.descendant(of: panel, matching: find.text('查看全部')),
+                module.id == 'people' ? findsNothing : findsOneWidget);
+          }
+        } else {
+          await pumpUntilFound(tester, find.text('暂无人物'));
+          await pumpUntilFound(tester, find.text('暂无${mediaCase.review}'));
+          expect(find.text('角色'), findsOneWidget);
+          expect(find.text('人物'), findsOneWidget);
+          expect(find.text(mediaCase.review), findsOneWidget);
+          expect(
+              tester
+                  .widget<WorkPeopleSection>(find.byType(WorkPeopleSection))
+                  .showTitle,
+              isTrue);
+          expect(
+              tester
+                  .widget<ReviewPreviewSection>(
+                      find.byType(ReviewPreviewSection))
+                  .showTitle,
+              isTrue);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('tab modules retain previews, counts and character management',
+      (tester) async {
+    await seedCharacterAndPeopleData(tester);
+    await seedMovieReviews(tester);
+    await seedSummaryOnlyDesign(tester, DetailPageMediaType.movie,
+        headerVisible: false,
+        contentLayout: DetailPageContentLayout.tabs,
+        visibleModules: const {
+          DetailPageModuleId.characters,
+          DetailPageModuleId.people,
+          DetailPageModuleId.reviews,
+        },
+        modulePreviewCounts: const {
+          DetailPageModuleId.characters: 0,
+          DetailPageModuleId.reviews: 0,
+        });
+    await pumpPage(tester, MovieDetailPage(movie: movie()));
+    await pumpUntilFound(
+        tester, find.byKey(const ValueKey('movie-content-tabs')));
+    await pumpUntilFound(tester, find.text('CHARACTER_0'));
+    expect(find.text('角色'), findsOneWidget); // 仅保留 Tab 名称。
+    expect(find.text('共 3 个'), findsOneWidget);
+    final action = find.text('查看全部');
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await pumpUntilFound(tester, find.byType(MovieCharactersPage));
+    Navigator.of(tester.element(find.byType(MovieCharactersPage))).pop();
+    await pumpUntilGone(tester, find.byType(MovieCharactersPage));
+    await pumpUntilFound(
+        tester, find.byKey(const ValueKey('movie-content-tabs')));
+
+    await tester.tap(find.byKey(const ValueKey('movie-content-tab-people')));
+    await pumpUntilFound(tester, find.text('PERSON_0'));
+    expect(find.text('人物'), findsNothing);
+    expect(find.text('PERSON_1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('movie-content-tab-reviews')));
+    await pumpUntilFound(tester, find.text('REVIEWER_0'));
+    expect(find.text('影评'), findsOneWidget);
+    expect(find.text('共 3 条'), findsOneWidget);
+    expect(find.text('查看全部'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('movie renders only summary content for active design',

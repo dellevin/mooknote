@@ -43,7 +43,7 @@ const _umengPrivacyChannel = MethodChannel(
 Future<void>? _umengPreInitFuture;
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
   await UserPrefs.init();
   // 安装全局代理 override：让 Image.network 等内部 HttpClient 也按 host 走代理
   installHttpProxyOverrides(
@@ -68,6 +68,10 @@ void main() async {
     appProvider.bumpCustomModuleItemsVersion();
   };
 
+  // 首帧之前恢复主题；毛玻璃模式保留启动屏直到背景封面解码完成。
+  await appProvider.loadThemeMode();
+  final deferFirstFrame = appProvider.frostedActive;
+  if (deferFirstFrame) binding.deferFirstFrame();
   runApp(MyApp(appProvider: appProvider));
 
   // 采集类服务（包括友盟预初始化、统计和崩溃上报）必须在用户同意隐私政策后才初始化
@@ -75,12 +79,13 @@ void main() async {
     unawaited(startConsentGatedServices());
   }
 
-  unawaited(_bootstrap(appProvider));
+  unawaited(_bootstrap(appProvider, deferFirstFrame: deferFirstFrame));
 }
 
 /// 启动后台任务：先校验同步状态，再按顺序初始化数据库与主标签，
-/// 保持 UI 先渲染、数据后就绪。
-Future<void> _bootstrap(AppProvider appProvider) async {
+/// 普通主题先显示 UI；毛玻璃主题等背景准备好后再交付首帧。
+Future<void> _bootstrap(AppProvider appProvider,
+    {bool deferFirstFrame = false}) async {
   // 数据库优先初始化（不被 sync 阻塞）
   try {
     await appProvider.initDatabase();
@@ -91,6 +96,27 @@ Future<void> _bootstrap(AppProvider appProvider) async {
     appProvider.markDbInitFailed();
   }
   appProvider.initMainTabIndex();
+
+  if (deferFirstFrame) {
+    try {
+      // deferFirstFrame 不阻止布局，先等背景路径对应的 widget 构建完成。
+      await WidgetsBinding.instance.endOfFrame;
+      final context = appNavigatorKey.currentContext;
+      final path = appProvider.frostedCoverPath;
+      if (context != null && context.mounted && path != null) {
+        await precacheImage(
+          FrostedBackground.imageProvider(context, path),
+          context,
+          onError: (error, stack) => debugPrint('[Startup] 背景加载失败: $error'),
+        ).timeout(const Duration(seconds: 3));
+      }
+    } catch (error) {
+      // 无效图片或网络封面超时也必须释放首帧，避免卡住启动屏。
+      debugPrint('[Startup] 背景预加载未完成: $error');
+    } finally {
+      WidgetsBinding.instance.allowFirstFrame();
+    }
+  }
 
   unawaited(_startAutoBackupAfterDbReady());
   unawaited(_checkCloudTokenOnStartup());
@@ -189,7 +215,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(widget.appProvider.loadThemeMode());
     UserPrefs().addListener(_onPreferencesChanged);
     _startAutoBackupTimer();
     _startIncAutoSyncTimer();
@@ -529,6 +554,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 String fontFamily,
                 bool frostedActive,
                 int colorSchemeIndex,
+                Color customPrimary,
+                Color customSecondary,
                 ThemeMode themeMode,
                 Locale? locale,
                 String? frostedCoverPath
@@ -537,6 +564,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               fontFamily: p.fontFamily,
               frostedActive: p.frostedActive,
               colorSchemeIndex: p.colorSchemeIndex,
+              customPrimary: p.customPrimaryColor,
+              customSecondary: p.customSecondaryColor,
               themeMode: p.themeMode,
               locale: p.locale,
               frostedCoverPath: p.frostedCoverPath,
@@ -547,14 +576,24 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               final light = AppTheme.getLightTheme(
                 sel.colorSchemeIndex,
                 monetColor: monetColor,
+                customPrimary: sel.customPrimary,
+                customSecondary: sel.customSecondary,
               );
               final ThemeData dark;
               if (isFrosted) {
-                dark = AppTheme.frostedTheme;
+                dark = AppTheme.getFrostedTheme(
+                  customPrimary:
+                      sel.colorSchemeIndex == AppTheme.customColorSchemeIndex
+                          ? sel.customPrimary
+                          : null,
+                  customSecondary: sel.customSecondary,
+                );
               } else {
                 dark = AppTheme.getDarkTheme(
                   sel.colorSchemeIndex,
                   monetColor: monetColor,
+                  customPrimary: sel.customPrimary,
+                  customSecondary: sel.customSecondary,
                 );
               }
 

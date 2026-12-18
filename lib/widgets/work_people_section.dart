@@ -12,6 +12,7 @@ import '../l10n/app_strings.dart';
 class WorkPeopleSection extends StatefulWidget {
   final String workId;
   final String workType; // 'movie' / 'book' / 'game'
+  final bool showTitle;
   final bool isOverlay; // 叠层模式（深色毛玻璃背景）下用白色文字
   final String style;
   final int? previewCount;
@@ -20,6 +21,7 @@ class WorkPeopleSection extends StatefulWidget {
     super.key,
     required this.workId,
     required this.workType,
+    this.showTitle = true,
     this.isOverlay = false,
     this.style = DetailPageModuleStyle.standard,
     this.previewCount,
@@ -202,32 +204,34 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
         widget.style == DetailPageModuleStyle.douban;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      padding: EdgeInsets.fromLTRB(24, widget.showTitle ? 20 : 12, 24, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 4,
-                height: 16,
-                decoration: BoxDecoration(
-                  color: primaryColor,
-                  borderRadius: BorderRadius.circular(2),
+          if (widget.showTitle) ...[
+            Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: primaryColor,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '人物'.tr,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: primaryColor,
+                const SizedBox(width: 8),
+                Text(
+                  '人物'.tr,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: primaryColor,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
+              ],
+            ),
+            const SizedBox(height: 20),
+          ],
           if (_items.isEmpty)
             SizedBox(
               width: double.infinity,

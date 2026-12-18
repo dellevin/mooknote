@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 
@@ -106,7 +107,7 @@ class _OwnedTextControllerState extends State<OwnedTextController> {
   Widget build(BuildContext context) => widget.builder(context, _controller);
 }
 
-/// 毛玻璃版对话框：毛玻璃模式下自动加磨砂
+/// 毛玻璃只作用于 Dialog 的实际面板，不覆盖外围布局和遮罩。
 Future<T?> appDialog<T>({
   required BuildContext context,
   bool barrierDismissible = true,
@@ -117,6 +118,35 @@ Future<T?> appDialog<T>({
   required WidgetBuilder builder,
 }) {
   final frosted = context.read<AppProvider>().frostedActive;
+  if (frosted) {
+    final themes = InheritedTheme.capture(
+      from: context,
+      to: Navigator.of(context, rootNavigator: useRootNavigator).context,
+    );
+    return showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      barrierColor: barrierColor ?? Colors.black54,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      routeSettings: routeSettings,
+      useRootNavigator: useRootNavigator,
+      pageBuilder: (context, animation, secondaryAnimation) {
+        Widget page = themes.wrap(Builder(
+          builder: (context) => _FrostedDialogSurface(child: builder(context)),
+        ));
+        if (useSafeArea) page = SafeArea(child: page);
+        return page;
+      },
+      // 整体淡入会让 BackdropFilter 在动画期间失效；面板只做轻微缩放。
+      transitionDuration: const Duration(milliseconds: 200),
+      transitionBuilder: (context, animation, secondaryAnimation, child) =>
+          ScaleTransition(
+        scale: animation.drive(Tween(begin: 0.96, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeOutCubic))),
+        child: child,
+      ),
+    );
+  }
   return showDialog(
     context: context,
     barrierDismissible: barrierDismissible,
@@ -124,13 +154,53 @@ Future<T?> appDialog<T>({
     useSafeArea: useSafeArea,
     routeSettings: routeSettings,
     useRootNavigator: useRootNavigator,
-    builder: (ctx) {
-      final content = builder(ctx);
-      if (!frosted) return content;
-      return FrostedPanel(
-        borderRadius: BorderRadius.circular(20),
-        child: content,
-      );
-    },
+    builder: builder,
   );
+}
+
+/// 保留原始 AlertDialog/Dialog 结构和交互，仅在其 Material 边界后绘制磨砂。
+/// 不能直接包 BackdropFilter：Dialog 的对齐布局本身占据整屏。
+class _FrostedDialogSurface extends SingleChildRenderObjectWidget {
+  const _FrostedDialogSurface({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFrostedDialog();
+}
+
+class _RenderFrostedDialog extends RenderProxyBox {
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    RenderPhysicalShape? panel;
+    void findPanel(RenderObject object) {
+      if (panel != null) return;
+      if (object is RenderPhysicalShape) {
+        panel = object;
+      } else {
+        object.visitChildren(findPanel);
+      }
+    }
+
+    if (child != null) findPanel(child!);
+    final material = panel;
+    if (material != null) {
+      final path = material.clipper!
+          .getClip(material.size)
+          .transform(material.getTransformTo(this).storage);
+      context.pushClipPath(true, offset, path.getBounds(), path,
+          (context, offset) {
+        context.pushLayer(
+          BackdropFilterLayer(
+              filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22)),
+          (context, offset) => context.canvas.drawPath(
+              path.shift(offset), Paint()..color = const Color(0xEB121418)),
+          offset,
+        );
+      });
+    }
+    super.paint(context, offset);
+  }
 }

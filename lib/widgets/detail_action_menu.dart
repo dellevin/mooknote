@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart';
 
-/// 详情页右下角操作：默认收起，向上展开编辑、删除、分享和添加到片单。
+/// 详情页悬浮操作：默认收起，向上展开编辑、删除及可选的分享、添加到片单。
 class DetailActionMenu extends StatefulWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
-  final VoidCallback onShare;
-  final VoidCallback onAddToPlaylist;
+  final VoidCallback? onShare;
+  final VoidCallback? onAddToPlaylist;
 
   const DetailActionMenu({
     super.key,
     required this.onEdit,
     required this.onDelete,
-    required this.onShare,
-    required this.onAddToPlaylist,
+    this.onShare,
+    this.onAddToPlaylist,
   });
 
   @override
@@ -99,9 +99,11 @@ class _DetailActionMenuState extends State<DetailActionMenu>
                             backgroundColor: colors.primary, foregroundColor: colors.onPrimary),
                         action('删除'.tr, Icons.delete_outline, widget.onDelete,
                             backgroundColor: colors.error, foregroundColor: colors.onError),
-                        action('分享'.tr, Icons.share_outlined, widget.onShare,
+                        if (widget.onShare != null)
+                          action('分享'.tr, Icons.share_outlined, widget.onShare!,
                             backgroundColor: const Color(0xFF4CAF50), foregroundColor: Colors.white),
-                        action('添加到片单'.tr, Icons.playlist_add_rounded, widget.onAddToPlaylist,
+                        if (widget.onAddToPlaylist != null)
+                          action('添加到片单'.tr, Icons.playlist_add_rounded, widget.onAddToPlaylist!,
                             backgroundColor: colors.primary, foregroundColor: colors.onPrimary),
                       ],
                     ),

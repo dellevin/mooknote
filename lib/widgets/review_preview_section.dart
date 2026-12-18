@@ -18,6 +18,7 @@ import '../pages/game/game_review_detail_page.dart';
 class ReviewPreviewSection extends StatefulWidget {
   final String workId;
   final String workType; // 'movie' / 'book' / 'game'
+  final bool showTitle;
   final bool isOverlay;
   final EdgeInsetsGeometry padding;
   final String style;
@@ -27,6 +28,7 @@ class ReviewPreviewSection extends StatefulWidget {
     super.key,
     required this.workId,
     required this.workType,
+    this.showTitle = true,
     this.isOverlay = false,
     this.padding = EdgeInsets.zero,
     this.style = DetailPageModuleStyle.standard,
@@ -161,7 +163,9 @@ class _ReviewPreviewSectionState extends State<ReviewPreviewSection> {
         : allowedReviews;
 
     return Padding(
-      padding: widget.padding,
+      padding: widget.showTitle
+          ? widget.padding
+          : widget.padding.add(const EdgeInsets.only(top: 12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -171,31 +175,36 @@ class _ReviewPreviewSectionState extends State<ReviewPreviewSection> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(children: [
-                Container(
-                  width: 4,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: textColor,
-                    borderRadius: BorderRadius.circular(2),
+                if (widget.showTitle) ...[
+                  Container(
+                    width: 4,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: textColor,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  _title.tr,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: textColor,
-                  ),
-                ),
-                if (_total > 0) ...[
                   const SizedBox(width: 8),
+                  Text(
+                    _title.tr,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                ],
+                if (_total > 0) ...[
+                  if (widget.showTitle) const SizedBox(width: 8),
                   Text(
                     '共 {n} 条'.trf({'n': _total}),
                     style: TextStyle(fontSize: 12, color: faintColor),
                   ),
                 ],
                 const Spacer(),
+                if (!widget.showTitle)
+                  Text('查看全部'.tr,
+                      style: TextStyle(fontSize: 12, color: subColor)),
                 Icon(Icons.chevron_right, size: 20, color: faintColor),
               ]),
             ),
