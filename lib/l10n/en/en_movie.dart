@@ -179,6 +179,20 @@ const Map<String, String> enMovie = {
 
   // 分享
   '分享海报': 'Share Poster',
+  '分享年度报告': 'Share Annual Report',
+  '分享月度报告': 'Share Monthly Report',
+  '选择报告形式': 'Choose Report Style',
+  '带图片': 'With Covers',
+  '展示作品封面，最多 {n} 条': 'Show item covers, up to {n} entries.',
+  '不带图片': 'Without Covers',
+  '月度时间轴，年度按月分组': 'Monthly timeline; annual grouping by month.',
+  '生成分享链接': 'Create Share Link',
+  '当前没有已看或在看的影视、书籍或游戏记录':
+      'There are no watched or currently watching movies, books, or games to report.',
+  '当前海报没有影视或书籍记录，无法生成报告':
+      'The current poster has no movie or book records for a report.',
+  '还没有影视或书籍记录，无法生成年度报告':
+      'There are no movie or book records to create an annual report.',
   '选择分享方式': 'Choose Share Method',
   '图片分享': 'Share Image',
   '生成并发送当前海报图片': 'Generate and send the current poster image',
@@ -199,11 +213,11 @@ const Map<String, String> enMovie = {
       'Unable to read the cover. Choose another cover and try again.',
   '封面原图过大，请更换较小的封面': 'The original cover is too large. Choose a smaller cover.',
   '封面像素过大，请更换较小的封面': 'The cover has too many pixels. Choose a smaller cover.',
-  '封面压缩后仍超过 5 MiB，请更换较小的封面':
-      'The cover is still larger than 5 MiB after compression. Choose a smaller cover.',
+  '封面压缩后仍超过 20 MiB，请更换较小的封面':
+      'The cover is still larger than 20 MiB after compression. Choose a smaller cover.',
   '封面图片无法解码，请更换 JPG、PNG 或 WebP 封面':
       'The cover cannot be decoded. Please use a JPG, PNG, or WebP image.',
-  '封面图片超过 5 MiB，请更换较小的封面': 'The cover exceeds 5 MiB. Choose a smaller cover.',
+  '封面图片超过 20 MiB，请更换较小的封面': 'The cover exceeds 20 MiB. Choose a smaller cover.',
   '封面下载失败：重定向次数过多': 'Unable to download the cover: too many redirects.',
   '封面下载失败：地址无效': 'Unable to download the cover: invalid URL.',
   '封面下载失败（HTTP {code}）': 'Unable to download the cover (HTTP {code}).',
@@ -217,6 +231,8 @@ const Map<String, String> enMovie = {
       'The shared content is invalid. Please check it and try again.',
   '封面或分享内容过大，请更换较小的封面':
       'The cover or shared content is too large. Please choose a smaller cover.',
+  '报告封面包过大，无法安全分享': 'The report cover archive is too large to share safely.',
+  '报告条目最多支持 {n} 项': 'Reports support up to {n} items.',
   '封面格式不受支持，请使用 JPG、PNG 或 WebP 图片':
       'Unsupported cover format. Please use a JPG, PNG, or WebP image.',
   '操作过于频繁，请稍后重试': 'Too many requests. Please try again later.',

@@ -98,11 +98,14 @@ void main() {
       if (await directory.exists()) await directory.delete(recursive: true);
       await directory.create(recursive: true);
     }
+    await db.delete('movie_reviews');
     await db.delete('movie_episodes');
     await db.delete('book_chapters');
     await db.delete('game_levels');
     await db.delete('notes');
     await db.delete('image_assets');
+    await db.delete('movies');
+    await db.delete('sync_tombstones');
   });
 
   tearDownAll(() async {
@@ -121,7 +124,37 @@ void main() {
     ]) {
       expect(CacheCleaner.isMooknoteTempFile(name), isTrue, reason: name);
     }
+    expect(CacheCleaner.isMooknoteTempFile('mooknote_lan_123.zip'), isTrue);
     expect(CacheCleaner.isMooknoteTempFile('unrelated_export.xlsx'), isFalse);
+    expect(CacheCleaner.isMooknoteTempDirectory('mooknote_dl_123'), isTrue);
+    expect(
+        CacheCleaner.isMooknoteTempDirectory('mooknote_restore_123'), isTrue);
+    expect(CacheCleaner.isMooknoteTempDirectory('unrelated_download'), isFalse);
+  });
+
+  test('stale LAN archives and WebDAV download directories are temporary',
+      () async {
+    final lanArchive = File(path.join(paths.temporary, 'mooknote_lan_old.zip'));
+    await lanArchive.writeAsBytes([1, 2]);
+
+    final staleDownload =
+        Directory(path.join(paths.temporary, 'mooknote_dl_old'));
+    final stalePart = File(path.join(staleDownload.path, 'part.bin'));
+    await stalePart.create(recursive: true);
+    await stalePart.writeAsBytes([3, 4, 5]);
+
+    final cleaner = _ReferencedPathCleaner(
+      {},
+      now: () => DateTime.now().add(const Duration(hours: 2)),
+    );
+    final scan = await cleaner.analyze();
+    final result = await cleaner.clean({CacheCategory.temp});
+
+    expect(scan.temp, 2);
+    expect(scan.tempSize, 5);
+    expect(result.temp, 2);
+    expect(await lanArchive.exists(), isFalse);
+    expect(await staleDownload.exists(), isFalse);
   });
 
   test('scan counts nested files once and excludes persistent WebView data',
@@ -217,6 +250,58 @@ void main() {
     expect(result.temp, 1);
     expect(await boundary.exists(), isFalse);
     expect(await newer.exists(), isTrue);
+  });
+
+  test('orphan cleanup preserves soft-deleted parents and records tombstones',
+      () async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final movie in const [
+      ('active-movie', 0),
+      ('recycled-movie', 1),
+    ]) {
+      await db.insert('movies', {
+        'id': movie.$1,
+        'title': movie.$1,
+        'status': 'want_to_watch',
+        'category': 'movie',
+        'created_at': now,
+        'updated_at': now,
+        'is_deleted': movie.$2,
+      });
+    }
+    for (final review in const [
+      ('valid-review', 'active-movie'),
+      ('recycled-review', 'recycled-movie'),
+      ('orphan-review', 'missing-movie'),
+    ]) {
+      await db.insert('movie_reviews', {
+        'id': review.$1,
+        'movie_id': review.$2,
+        'content': review.$1,
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+
+    final scan = await CacheCleaner.instance.analyze();
+    expect(scan.orphanData, 1);
+
+    final result =
+        await CacheCleaner.instance.clean({CacheCategory.orphanData});
+    final remaining = await db.query('movie_reviews', columns: ['id']);
+    final tombstones = await db.query(
+      'sync_tombstones',
+      where: 'entity_type = ? AND entity_id = ?',
+      whereArgs: ['movie_reviews', 'orphan-review'],
+    );
+
+    expect(result.orphanData, 1);
+    expect(result.total, 1);
+    expect(
+      remaining.map((row) => row['id']),
+      unorderedEquals(['valid-review', 'recycled-review']),
+    );
+    expect(tombstones, hasLength(1));
   });
 
   test('failed deletions are described as partial completion', () {

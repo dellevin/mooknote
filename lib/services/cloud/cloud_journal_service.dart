@@ -21,6 +21,9 @@ class JournalEvent {
   final List<String> creators;
   final DateTime date;
 
+  /// 原始观看状态；旧版云端聚合接口可能不返回。
+  final String? status;
+
   const JournalEvent({
     required this.type,
     required this.parentId,
@@ -29,6 +32,7 @@ class JournalEvent {
     required this.rating,
     required this.creators,
     required this.date,
+    this.status,
   });
 
   factory JournalEvent.fromJson(Map<String, dynamic> json) {
@@ -50,6 +54,7 @@ class JournalEvent {
       rating: (json['rating'] as num?)?.toDouble(),
       creators: creators,
       date: DateTime.parse(json['event_date'] as String),
+      status: json['status']?.toString(),
     );
   }
 }

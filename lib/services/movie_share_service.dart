@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -215,8 +216,7 @@ class NoteSharePayload {
   Map<String, dynamic> toJson() {
     return {
       'media_type': 'note',
-      'title':
-          MovieSharePayload._requiredText(note.title, 200, fallback: '无标题'),
+      'title': MovieSharePayload._truncate(note.title, 200),
       'content':
           MovieSharePayload._truncate(markdownToPlainText(note.content), 20000),
       'tags': MovieSharePayload._cleanList(note.tags, 50),
@@ -225,34 +225,103 @@ class NoteSharePayload {
   }
 }
 
+class CollectionShareEntry {
+  final String mediaType;
+  final String title;
+  final String subtitle;
+  final double? rating;
+  final DateTime? date;
+  final String? coverPath;
+
+  const CollectionShareEntry({
+    required this.mediaType,
+    required this.title,
+    this.subtitle = '',
+    this.rating,
+    this.date,
+    this.coverPath,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'media_type': mediaType,
+        'title': MovieSharePayload._requiredText(title, 200),
+        'subtitle': MovieSharePayload._optionalText(subtitle, 200),
+        'rating': MovieSharePayload._cleanRating(rating),
+        'date': MovieSharePayload._formatReleaseDate(date),
+      }..removeWhere((_, value) => value == null);
+}
+
+class AnnualReportShareEntry {
+  final String mediaType;
+  final String title;
+  final DateTime date;
+  final List<String> creators;
+  final double? rating;
+  final String? coverPath;
+
+  /// 无图报告使用的归一化状态：done / watching。
+  final String? status;
+
+  const AnnualReportShareEntry({
+    required this.mediaType,
+    required this.title,
+    required this.date,
+    this.creators = const [],
+    this.rating,
+    this.coverPath,
+    this.status,
+  });
+
+  Map<String, dynamic> toJson({bool compact = false}) => {
+        'media_type': mediaType,
+        'title': MovieSharePayload._requiredText(title, 200),
+        'date': MovieSharePayload._formatReleaseDate(date),
+        'creators': compact
+            ? const <String>[]
+            : MovieSharePayload._cleanList(creators.take(5).toList(), 100),
+        'rating': compact ? null : MovieSharePayload._cleanRating(rating),
+        if (status != null) 'status': status,
+      };
+}
+
 class MovieShareResult {
   final String shareId;
   final String url;
   final DateTime createdAt;
+  final DateTime? expiresAt;
 
   const MovieShareResult({
     required this.shareId,
     required this.url,
     required this.createdAt,
+    this.expiresAt,
   });
 
   factory MovieShareResult.fromJson(Map<String, dynamic> json) {
     final shareId = json['share_id'];
     final url = json['url'];
     final createdAt = json['created_at'];
+    final expiresAt = json['expires_at'];
     if (shareId is! String ||
         shareId.isEmpty ||
         url is! String ||
         Uri.tryParse(url)?.hasScheme != true ||
-        createdAt is! String) {
+        createdAt is! String ||
+        (expiresAt != null && expiresAt is! String)) {
       throw const FormatException();
     }
     final parsedCreatedAt = DateTime.tryParse(createdAt);
-    if (parsedCreatedAt == null) throw const FormatException();
+    final parsedExpiresAt =
+        expiresAt == null ? null : DateTime.tryParse(expiresAt as String);
+    if (parsedCreatedAt == null ||
+        (expiresAt != null && parsedExpiresAt == null)) {
+      throw const FormatException();
+    }
     return MovieShareResult(
       shareId: shareId,
       url: url,
       createdAt: parsedCreatedAt,
+      expiresAt: parsedExpiresAt,
     );
   }
 }
@@ -270,11 +339,19 @@ typedef MovieCoverLoader = Future<Uint8List?> Function(Movie movie);
 
 class MovieShareService {
   static const int _maxOriginalCoverBytes = 20 * 1024 * 1024;
-  static const int _maxCoverBytes = 5 * 1024 * 1024;
+  static const int _maxCoverBytes = 20 * 1024 * 1024;
+  static const int _maxReportArchiveBytes = 80 * 1024 * 1024;
+  static const int _maxReportTileBytes = 250 * 1024;
+  static const int _maxReportEntries = 300;
+  static const int _maxCollectionImageEntries = 100;
+  static const int _maxCollectionTextEntries = 2000;
+  static const int _maxTextReportEntries = 2000;
+  static const int _maxReportPayloadBytes = 1024 * 1024;
   static const int _maxSourcePixels = 25000000;
   static const int _maxApiSuccessResponseBytes = 1024 * 1024;
   static const int _maxApiErrorResponseBytes = 64 * 1024;
   static const Duration _shareTimeout = Duration(seconds: 30);
+  static const Duration _reportShareTimeout = Duration(minutes: 3);
   static const Duration _coverTimeout = Duration(seconds: 20);
 
   // 现有服务端使用明文 HTTP 的云主机；其他 HTTP 地址仅在 debug 下
@@ -332,12 +409,146 @@ class MovieShareService {
     );
   }
 
+  Future<MovieShareResult> createCollectionShare(
+    Playlist playlist,
+    List<CollectionShareEntry> entries, {
+    bool showCovers = false,
+  }) {
+    final maxEntries = showCovers
+        ? _maxCollectionImageEntries
+        : _maxCollectionTextEntries;
+    if (entries.length > maxEntries) {
+      throw MovieShareException(
+          '合集条目最多支持 {n} 项'.trf({'n': maxEntries}));
+    }
+    final type = {'movie', 'book', 'game', 'all'}.contains(playlist.type)
+        ? playlist.type
+        : 'all';
+    return _createShare(
+      {
+        'media_type': 'collection',
+        'title': MovieSharePayload._requiredText(playlist.name, 200,
+            fallback: '未命名合集'),
+        'collection_type': type,
+        'description':
+            MovieSharePayload._optionalText(playlist.description, 1000),
+        if (showCovers) 'show_covers': true,
+        'entries': entries.map((entry) => entry.toJson()).toList(),
+      }..removeWhere((_, value) => value == null),
+      // 合集在线页不使用整张片单封面：带图模式逐项展示，文字模式不显示图片。
+      () async => null,
+      reportArchiveLoader: showCovers
+          ? () => _buildPosterArchive(
+              entries.map((entry) => entry.coverPath).toList())
+          : null,
+    );
+  }
+
+  Future<MovieShareResult> createAnnualReportShare({
+    required int year,
+    required int dateMode,
+    required List<AnnualReportShareEntry> entries,
+    bool showPosters = true,
+  }) {
+    final maxEntries = showPosters ? _maxReportEntries : _maxTextReportEntries;
+    if (entries.length > maxEntries) {
+      throw MovieShareException('报告条目最多支持 {n} 项'.trf({'n': maxEntries}));
+    }
+    final boundedEntries = entries;
+    return _createShare(
+      {
+        'media_type': 'annual_report',
+        'title': '$year 年度观影阅读报告',
+        'year': year,
+        'date_mode': dateMode == 1 ? 'actual' : 'created',
+        if (!showPosters) 'show_posters': false,
+        'entries': boundedEntries
+            .map((entry) => entry.toJson(compact: !showPosters))
+            .toList(),
+      },
+      () async => null,
+      reportArchiveLoader:
+          showPosters ? () => _buildPosterArchive(
+              boundedEntries.map((entry) => entry.coverPath).toList()) : null,
+    );
+  }
+
+  Future<MovieShareResult> createMonthlyReportShare({
+    required int year,
+    required int month,
+    required int dateMode,
+    required List<AnnualReportShareEntry> entries,
+    bool showPosters = true,
+  }) {
+    final maxEntries = showPosters ? _maxReportEntries : _maxTextReportEntries;
+    if (entries.length > maxEntries) {
+      throw MovieShareException('报告条目最多支持 {n} 项'.trf({'n': maxEntries}));
+    }
+    final boundedEntries = entries;
+    return _createShare(
+      {
+        'media_type': 'monthly_report',
+        'title': '$year 年 $month 月观影阅读报告',
+        'year': year,
+        'month': month,
+        'date_mode': dateMode == 1 ? 'actual' : 'created',
+        if (!showPosters) 'show_posters': false,
+        'entries': boundedEntries
+            .map((entry) => entry.toJson(compact: !showPosters))
+            .toList(),
+      },
+      () async => null,
+      reportArchiveLoader:
+          showPosters ? () => _buildPosterArchive(
+              boundedEntries.map((entry) => entry.coverPath).toList()) : null,
+    );
+  }
+
+  Future<Uint8List> _buildPosterArchive(List<String?> coverPaths) async {
+    final archive = Archive();
+    for (var start = 0; start < coverPaths.length; start += 4) {
+      final end = (start + 4).clamp(0, coverPaths.length);
+      final loaded = await Future.wait([
+        for (var index = start; index < end; index++)
+          _loadReportTile(coverPaths[index]),
+      ]);
+      for (var offset = 0; offset < loaded.length; offset++) {
+        final bytes = loaded[offset];
+        if (bytes == null) continue;
+        final index = start + offset;
+        archive.addFile(ArchiveFile(
+          'posters/${index.toString().padLeft(3, '0')}.png',
+          bytes.length,
+          bytes,
+        ));
+      }
+    }
+    final encoded = ZipEncoder().encode(archive);
+    if (encoded == null || encoded.length > _maxReportArchiveBytes) {
+      throw MovieShareException('报告封面包过大，无法安全分享'.tr);
+    }
+    return Uint8List.fromList(encoded);
+  }
+
+  Future<Uint8List?> _loadReportTile(String? path) async {
+    if (path == null || path.trim().isEmpty) return null;
+    try {
+      return await _loadCoverPath(path, reportTile: true);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<MovieShareResult> _createShare(
     Map<String, dynamic> sharePayload,
-    Future<Uint8List?> Function() coverLoader,
-  ) async {
+    Future<Uint8List?> Function() coverLoader, {
+    Future<Uint8List> Function()? reportArchiveLoader,
+  }) async {
     final payload = jsonEncode(sharePayload);
-    if (utf8.encode(payload).length > 64 * 1024) {
+    final isReport = sharePayload['media_type'] == 'annual_report' ||
+        sharePayload['media_type'] == 'monthly_report';
+    final maxPayloadBytes = isReport ? _maxReportPayloadBytes : 64 * 1024;
+    if (utf8.encode(payload).length > maxPayloadBytes) {
       throw MovieShareException('分享内容过长，请精简简介后重试'.tr);
     }
 
@@ -360,16 +571,27 @@ class MovieShareService {
         filename: 'cover.png',
       ));
     }
+    if (reportArchiveLoader != null) {
+      final archiveBytes = await reportArchiveLoader();
+      request.files.add(http.MultipartFile.fromBytes(
+        'posters',
+        archiveBytes,
+        filename: 'posters.zip',
+      ));
+    }
 
     try {
       final response = await _sendAndRead(
         request,
-        timeout: _shareTimeout,
+        timeout:
+            reportArchiveLoader == null ? _shareTimeout : _reportShareTimeout,
         maxBytes: _maxApiSuccessResponseBytes,
         errorMaxBytes: _maxApiErrorResponseBytes,
       );
       if (response.statusCode != 201) {
-        throw MovieShareException(_messageForStatus(response.statusCode));
+        throw MovieShareException(
+          _messageForErrorResponse(response.statusCode, response.bytes),
+        );
       }
       final decoded = jsonDecode(utf8.decode(response.bytes));
       if (decoded is! Map || decoded['code'] != 0 || decoded['data'] is! Map) {
@@ -382,6 +604,7 @@ class MovieShareService {
         shareId: result.shareId,
         url: ServerConfig.sharePageUrl(result.shareId),
         createdAt: result.createdAt,
+        expiresAt: result.expiresAt,
       );
     } on MovieShareException {
       rethrow;
@@ -394,7 +617,10 @@ class MovieShareService {
     }
   }
 
-  Future<Uint8List?> _loadCoverPath(String? rawPath) async {
+  Future<Uint8List?> _loadCoverPath(
+    String? rawPath, {
+    bool reportTile = false,
+  }) async {
     final path = rawPath?.trim();
     if (path == null || path.isEmpty) return null;
 
@@ -402,23 +628,30 @@ class MovieShareService {
     if (uri != null &&
         uri.hasScheme &&
         (uri.scheme == 'http' || uri.scheme == 'https')) {
-      return _downloadCover(uri);
+      return _downloadCover(uri, reportTile: reportTile);
     }
-    return _loadLocalCover(path);
+    return _loadLocalCover(path, reportTile: reportTile);
   }
 
-  Future<Uint8List?> _loadLocalCover(String path) async {
+  Future<Uint8List?> _loadLocalCover(
+    String path, {
+    bool reportTile = false,
+  }) async {
     final file = File(path);
     if (!await file.exists()) return null;
     final length = await file.length();
     if (length > _maxOriginalCoverBytes) {
+      if (reportTile) return null;
       throw MovieShareException('封面原图过大，请更换较小的封面'.tr);
     }
     final original = await file.readAsBytes();
-    return _normalizeCover(original);
+    return _normalizeCover(original, reportTile: reportTile);
   }
 
-  Future<Uint8List?> _downloadCover(Uri initialUri) async {
+  Future<Uint8List?> _downloadCover(
+    Uri initialUri, {
+    bool reportTile = false,
+  }) async {
     var uri = initialUri;
     final stopwatch = Stopwatch()..start();
 
@@ -452,9 +685,9 @@ class MovieShareService {
             '封面下载失败（HTTP {code}）'.trf({'code': response.statusCode}));
       }
       if (response.truncated) {
-        throw MovieShareException('封面图片超过 5 MiB，请更换较小的封面'.tr);
+        throw MovieShareException('封面图片超过 20 MiB，请更换较小的封面'.tr);
       }
-      return _normalizeCover(response.bytes);
+      return _normalizeCover(response.bytes, reportTile: reportTile);
     }
     return null;
   }
@@ -488,7 +721,10 @@ class MovieShareService {
     });
   }
 
-  Future<Uint8List?> _normalizeCover(Uint8List original) async {
+  Future<Uint8List?> _normalizeCover(
+    Uint8List original, {
+    bool reportTile = false,
+  }) async {
     if (original.isEmpty) return null;
 
     ui.ImmutableBuffer? buffer;
@@ -503,19 +739,29 @@ class MovieShareService {
       }
       if (width > _maxSourcePixels ~/ height ||
           width * height > _maxSourcePixels) {
+        if (reportTile) return null;
         throw MovieShareException('封面像素过大，请更换较小的封面'.tr);
       }
 
-      for (final maxSize in const [1200, 900, 600]) {
-        final png =
-            await _encodeCoverAtSize(descriptor, width, height, maxSize);
+      final maxBytes = reportTile ? _maxReportTileBytes : _maxCoverBytes;
+      final sizes =
+          reportTile ? const [480, 360, 240, 160] : const [1200, 900, 600];
+      for (final maxSize in sizes) {
+        final png = await _encodeCoverAtSize(
+          descriptor,
+          width,
+          height,
+          maxSize,
+        );
         if (png == null) return null;
-        if (png.length <= _maxCoverBytes) return png;
+        if (png.length <= maxBytes) return png;
       }
-      throw MovieShareException('封面压缩后仍超过 5 MiB，请更换较小的封面'.tr);
+      if (reportTile) return null;
+      throw MovieShareException('封面压缩后仍超过 20 MiB，请更换较小的封面'.tr);
     } on MovieShareException {
       rethrow;
     } catch (_) {
+      if (reportTile) return null;
       throw MovieShareException('封面图片无法解码，请更换 JPG、PNG 或 WebP 封面'.tr);
     } finally {
       descriptor?.dispose();
@@ -627,6 +873,19 @@ class MovieShareService {
     );
     if (settled) subscription.cancel();
     return completer.future;
+  }
+
+  static String _messageForErrorResponse(int statusCode, Uint8List body) {
+    if (statusCode == 400) {
+      try {
+        final decoded = jsonDecode(utf8.decode(body));
+        final message = decoded is Map ? decoded['message'] : null;
+        if (message is String && message.trim().isNotEmpty) {
+          return '分享校验失败：${message.trim()}';
+        }
+      } catch (_) {}
+    }
+    return _messageForStatus(statusCode);
   }
 
   static String _messageForStatus(int statusCode) {

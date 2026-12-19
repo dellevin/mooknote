@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -1397,7 +1398,7 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                   setSheetState(() => withImages = v);
                   UserPrefs().setExportWithImages(v);
                 },
-                title: Text('附带封面图片（在线生成）'.tr,
+                title: Text('附带图片缩略图（在线生成）'.tr,
                     style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
@@ -1790,37 +1791,114 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
     };
     final type = typeMap[label] ?? 'movies';
 
+    ServerExportEstimate estimate;
+    if (!context.mounted) return;
+    unawaited(appDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: Theme.of(dialogContext).colorScheme.surface,
+          content: const Row(children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 16),
+            Expanded(child: Text('正在检查导出数据...')),
+          ]),
+        ),
+      ),
+    ));
+    try {
+      estimate = await ServerExportService.estimate(type);
+    } catch (error) {
+      if (context.mounted) Navigator.of(context).pop();
+      if (context.mounted) {
+        _showExportResult(
+            context, false, '导出失败：{e}'.trf({'e': error.toString()}));
+      }
+      return;
+    }
+    if (context.mounted) Navigator.of(context).pop();
+    if (!context.mounted) return;
+    if (estimate.isLarge) {
+      final choice = await _confirmLargeOnlineExport(context, estimate);
+      if (!context.mounted || choice == 0) return;
+      if (choice == 1) {
+        await _doExport(context, label,
+            withImages: false, withReviews: withReviews);
+        return;
+      }
+    }
+
     String statusText = '正在打包数据...'.tr;
+    String detailText = '{records} 条记录 · {images} 张图片 · {size}'.trf({
+      'records': estimate.records,
+      'images': estimate.images,
+      'size': _formatExportBytes(estimate.imageBytes),
+    });
     double? progressValue;
     StateSetter? dialogSetState;
     BuildContext? dialogCtx;
     bool exportFinished = false;
+    final stopwatch = Stopwatch()..start();
+    Timer? elapsedTimer;
 
     final exportFuture = ServerExportService.export(
       type: type,
       withReviews: withReviews,
-      onProgress: (stage, {percent = 0, position = 0}) {
+      onProgress: (stage,
+          {percent = 0,
+          position = 0,
+          processed = 0,
+          total = 0,
+          bytes = 0,
+          phase = ''}) {
         switch (stage) {
           case ServerExportStage.packing:
             statusText = '正在打包数据...'.tr;
-            progressValue = null;
+            progressValue = total > 0 ? processed / total : null;
+            detailText = total > 0
+                ? '已处理 {processed}/{total} 张图片 · {size}'.trf({
+                    'processed': processed,
+                    'total': total,
+                    'size': _formatExportBytes(bytes),
+                  })
+                : '{records} 条记录 · 无有效图片'.trf({
+                    'records': estimate.records,
+                  });
           case ServerExportStage.uploading:
-            statusText =
-                percent > 0 ? '正在上传 {p}%'.trf({'p': percent}) : '正在上传...'.tr;
-            progressValue = percent > 0 ? percent / 100 : null;
+            statusText = '正在上传...'.tr;
+            progressValue = null;
+            detailText = '图片原始大小 {size} · 请保持网络连接'.trf({
+              'size': _formatExportBytes(estimate.imageBytes),
+            });
           case ServerExportStage.queued:
             statusText = position > 0
                 ? '排队中（第 {n} 位）...'.trf({'n': position})
                 : '排队中...'.tr;
             progressValue = null;
+            detailText = '上传完成，服务器任务已创建'.tr;
           case ServerExportStage.processing:
-            statusText = '服务器生成中...'.tr;
-            progressValue = null;
+            statusText =
+                phase == 'saving' ? '正在写入 Excel...'.tr : '服务器生成中...'.tr;
+            progressValue = percent > 0 ? percent / 100 : null;
+            detailText = total > 0
+                ? '已处理 {processed}/{total} 条记录'.trf({
+                    'processed': processed,
+                    'total': total,
+                  })
+                : '服务器正在准备数据'.tr;
           case ServerExportStage.downloading:
             statusText = '正在下载结果...'.tr;
             progressValue = null;
+            detailText = '文件生成完成，正在下载'.tr;
         }
-        dialogSetState?.call(() {});
+        final ctx = dialogCtx;
+        if (ctx != null && ctx.mounted) dialogSetState?.call(() {});
       },
     );
 
@@ -1834,6 +1912,10 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
       exportFinished = true;
       final ctx = dialogCtx;
       if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+    });
+
+    elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      dialogSetState?.call(() {});
     });
 
     await appDialog(
@@ -1874,7 +1956,25 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
                     statusText,
                     style: TextStyle(
                         fontSize: 13,
+                        fontWeight: FontWeight.w600,
                         color: colors.onSurface.withValues(alpha: 0.7)),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    detailText,
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.4,
+                        color: colors.onSurface.withValues(alpha: 0.48)),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '已用时 {time} · 请保持应用运行'.trf({
+                      'time': _formatExportElapsed(stopwatch.elapsed),
+                    }),
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurface.withValues(alpha: 0.38)),
                   ),
                 ],
               ),
@@ -1883,6 +1983,10 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
         );
       },
     );
+
+    elapsedTimer.cancel();
+    stopwatch.stop();
+    dialogSetState = null;
 
     if (!context.mounted) return;
     if (resultFile != null) {
@@ -1910,6 +2014,59 @@ class _ProfilePageState extends State<ProfilePage> with RouteAware {
       _showExportResult(
           context, false, '导出失败：{e}'.trf({'e': exportError ?? ''}));
     }
+  }
+
+  Future<int> _confirmLargeOnlineExport(
+      BuildContext context, ServerExportEstimate estimate) async {
+    final colors = Theme.of(context).colorScheme;
+    final choice = await appDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.surface,
+        title: Text('导出数据量较大'.tr),
+        content: Text(
+          '{records} 条记录，{images} 张图片，图片原始大小约 {size}。\n带图导出可能耗时较长，请连接稳定网络并保持应用运行。'
+              .trf({
+            'records': estimate.records,
+            'images': estimate.images,
+            'size': _formatExportBytes(estimate.imageBytes),
+          }),
+          style: const TextStyle(fontSize: 13, height: 1.55),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 0),
+            child: Text('取消'.tr),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 1),
+            child: Text('不带图片导出'.tr),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, 2),
+            child: Text('继续带图导出'.tr),
+          ),
+        ],
+      ),
+    );
+    return choice ?? 0;
+  }
+
+  String _formatExportBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  String _formatExportElapsed(Duration elapsed) {
+    final minutes = elapsed.inMinutes.toString().padLeft(2, '0');
+    final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
   }
 
   void _showExportResult(BuildContext context, bool success, String message) {

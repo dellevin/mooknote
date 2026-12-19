@@ -171,7 +171,14 @@ const Map<String, String> enPeople = {
   '操作失败，请重试': 'Operation failed. Please try again.',
 
   // 片单分享海报
+  '分享片单': 'Share Playlist',
   '分享片单：{name}': 'Share playlist: {name}',
+  '生成并分享片单海报': 'Create and share the playlist poster',
+  '在线分享（带图）': 'Share Online (with Covers)',
+  '上传条目封面，最多 100 项': 'Upload item covers, up to 100 entries',
+  '在线分享（不带图）': 'Share Online (Text Only)',
+  '生成纯文字在线列表': 'Create a text-only online list',
+  '合集条目最多支持 {n} 项': 'A collection supports up to {n} entries.',
   '斜向拼贴': 'Tilted collage',
   '竖向网格': 'Grid',
   '片单里还没有条目': 'No items in this playlist yet',

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
@@ -11,9 +12,9 @@ import 'package:path_provider/path_provider.dart';
 import '../data/database_helper.dart';
 import '../l10n/app_strings.dart';
 import '../utils/excel_exporter.dart';
+import '../utils/image_path_helper.dart';
 import '../utils/server_config.dart';
 import '../utils/user_prefs.dart';
-import 'sync/cache_cleaner.dart';
 
 /// 在线带图导出各阶段（UI 据此展示进度文案）
 enum ServerExportStage { packing, uploading, queued, processing, downloading }
@@ -22,7 +23,25 @@ typedef ServerExportProgress = void Function(
   ServerExportStage stage, {
   int percent,
   int position,
+  int processed,
+  int total,
+  int bytes,
+  String phase,
 });
+
+class ServerExportEstimate {
+  final int records;
+  final int images;
+  final int imageBytes;
+
+  const ServerExportEstimate({
+    required this.records,
+    required this.images,
+    required this.imageBytes,
+  });
+
+  bool get isLarge => images >= 1000 || imageBytes >= 200 * 1024 * 1024;
+}
 
 class ServerExportException implements Exception {
   final String message;
@@ -47,6 +66,111 @@ class ServerExportService {
   static const _pollInterval = Duration(seconds: 2);
   static const _downloadTimeout = Duration(minutes: 5);
 
+  static Future<ServerExportEstimate> estimate(String type) async {
+    final inputs = await _collectExportInputs(type);
+    return ServerExportEstimate(
+      records: inputs.records,
+      images: inputs.imagePaths.length,
+      imageBytes: inputs.bytes,
+    );
+  }
+
+  @visibleForTesting
+  static Future<String> packArchiveForTest({
+    required String dbPath,
+    required List<String> imagePaths,
+    required String tempDirPath,
+    required void Function(int processed, int total, int bytes) onProgress,
+  }) {
+    return _packZipInIsolate(
+      _PackParams(
+        dbPath: dbPath,
+        imagePaths: imagePaths,
+        tempDirPath: tempDirPath,
+      ),
+      onProgress: onProgress,
+    );
+  }
+
+  static Future<({int records, List<String> imagePaths, int bytes})>
+      _collectExportInputs(String type) async {
+    final table = typeDirs[type];
+    if (table == null) {
+      throw ServerExportException('不支持的导出类型'.tr);
+    }
+    final db = await DatabaseHelper.instance.database;
+    final countRows = await db.rawQuery(
+      'SELECT COUNT(*) AS count FROM $table WHERE is_deleted = 0',
+    );
+    final records = (countRows.first['count'] as num?)?.toInt() ?? 0;
+    final rawPaths = <String>[];
+    switch (type) {
+      case 'movies':
+        final rows = await db.query(
+          'movies',
+          columns: ['poster_path'],
+          where: 'is_deleted = 0',
+        );
+        rawPaths.addAll(rows
+            .map((row) => row['poster_path'] as String?)
+            .whereType<String>());
+      case 'books':
+        final rows = await db.query(
+          'books',
+          columns: ['cover_path'],
+          where: 'is_deleted = 0',
+        );
+        rawPaths.addAll(rows
+            .map((row) => row['cover_path'] as String?)
+            .whereType<String>());
+      case 'games':
+        final rows = await db.query(
+          'games',
+          columns: ['cover_path'],
+          where: 'is_deleted = 0',
+        );
+        rawPaths.addAll(rows
+            .map((row) => row['cover_path'] as String?)
+            .whereType<String>());
+      case 'notes':
+        final rows = await db.query(
+          'notes',
+          columns: ['images'],
+          where: 'is_deleted = 0',
+        );
+        for (final row in rows) {
+          try {
+            final images = jsonDecode((row['images'] as String?) ?? '[]');
+            if (images is List && images.isNotEmpty && images.first is String) {
+              rawPaths.add(images.first as String);
+            }
+          } catch (_) {}
+        }
+    }
+
+    final appDir = await ImagePathHelper.getAppDir();
+    final seen = <String>{};
+    final imagePaths = <String>[];
+    var bytes = 0;
+    for (final raw in rawPaths) {
+      if (raw.trim().isEmpty) continue;
+      final normalized = raw.replaceAll('\\', '/');
+      final absolute = p.isAbsolute(normalized)
+          ? p.normalize(normalized)
+          : p.normalize(p.join(appDir, normalized));
+      final key = Platform.isWindows ? absolute.toLowerCase() : absolute;
+      if (!seen.add(key)) continue;
+      final file = File(absolute);
+      try {
+        final stat = await file.stat();
+        if (stat.type != FileSystemEntityType.file) continue;
+        imagePaths.add(absolute);
+        bytes += stat.size;
+      } catch (_) {}
+    }
+    return (records: records, imagePaths: imagePaths, bytes: bytes);
+  }
+
   /// 执行完整流程，成功返回下载好的 xlsx 文件
   static Future<File> export({
     required String type,
@@ -63,33 +187,37 @@ class ServerExportService {
     if (deviceId.isEmpty) {
       throw ServerExportException('设备信息未就绪，请稍后重试'.tr);
     }
-    final typeDir = typeDirs[type];
-    if (typeDir == null) {
+    if (!typeDirs.containsKey(type)) {
       throw ServerExportException('不支持的导出类型'.tr);
     }
 
     // ① 打包（先把 WAL 合并进主库文件，保证 zip 里的 db 是完整数据）
-    onProgress(ServerExportStage.packing);
+    final inputs = await _collectExportInputs(type);
+    onProgress(
+      ServerExportStage.packing,
+      processed: 0,
+      total: inputs.imagePaths.length,
+      bytes: inputs.bytes,
+    );
     final db = await DatabaseHelper.instance.database;
     await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
     final dbPath = await DatabaseHelper.instance.databasePath;
     if (dbPath == null || !File(dbPath).existsSync()) {
       throw ServerExportException('数据库文件不存在'.tr);
     }
-    // 只带该类型在 DB 中有记录的图片（口径与缓存清理一致，避免打包孤儿图片）
-    final allDbImages = await CacheCleaner.instance.getAllDbImagePaths();
-    final marker = '/images/$typeDir/';
-    final imagePaths = allDbImages
-        .where((path) => path.replaceAll('\\', '/').contains(marker))
-        .toList();
 
     final tempDir = await getTemporaryDirectory();
-    final zipPath = await compute(
-      _packZip,
+    final zipPath = await _packZipInIsolate(
       _PackParams(
         dbPath: dbPath,
-        imagePaths: imagePaths,
+        imagePaths: inputs.imagePaths,
         tempDirPath: tempDir.path,
+      ),
+      onProgress: (processed, total, bytes) => onProgress(
+        ServerExportStage.packing,
+        processed: processed,
+        total: total,
+        bytes: bytes,
       ),
     );
 
@@ -198,9 +326,15 @@ class ServerExportService {
               );
             case 'queued':
               onProgress(ServerExportStage.queued,
-                  position: (data['position'] ?? 0) as int);
+                  position: (data['position'] as num?)?.toInt() ?? 0);
             default:
-              onProgress(ServerExportStage.processing);
+              onProgress(
+                ServerExportStage.processing,
+                percent: (data['progress'] as num?)?.toInt() ?? 0,
+                processed: (data['processed'] as num?)?.toInt() ?? 0,
+                total: (data['total'] as num?)?.toInt() ?? 0,
+                phase: (data['phase'] ?? '').toString(),
+              );
           }
         }
       } on ServerExportException {
@@ -265,9 +399,58 @@ class _PackParams {
       required this.tempDirPath});
 }
 
+Future<String> _packZipInIsolate(
+  _PackParams params, {
+  required void Function(int processed, int total, int bytes) onProgress,
+}) async {
+  final port = ReceivePort();
+  await Isolate.spawn(_packZipWorker, [
+    port.sendPort,
+    params.dbPath,
+    params.imagePaths,
+    params.tempDirPath,
+  ]);
+  await for (final message in port) {
+    if (message is! List || message.isEmpty) continue;
+    switch (message.first) {
+      case 'progress':
+        onProgress(message[1] as int, message[2] as int, message[3] as int);
+      case 'done':
+        port.close();
+        return message[1] as String;
+      case 'error':
+        port.close();
+        throw ServerExportException(message[1].toString());
+    }
+  }
+  throw ServerExportException('打包失败'.tr);
+}
+
+void _packZipWorker(List<Object?> args) {
+  final port = args[0] as SendPort;
+  final params = _PackParams(
+    dbPath: args[1] as String,
+    imagePaths: (args[2] as List).cast<String>(),
+    tempDirPath: args[3] as String,
+  );
+  try {
+    final zipPath = _packZip(
+      params,
+      onProgress: (processed, total, bytes) =>
+          port.send(['progress', processed, total, bytes]),
+    );
+    port.send(['done', zipPath]);
+  } catch (error) {
+    port.send(['error', error.toString()]);
+  }
+}
+
 /// isolate 内执行：db + 图片打成 zip
 /// 布局与服务端解包约定一致：mooknote.db + images/<相对路径>
-String _packZip(_PackParams params) {
+String _packZip(
+  _PackParams params, {
+  void Function(int processed, int total, int bytes)? onProgress,
+}) {
   final unique = DateTime.now().microsecondsSinceEpoch;
   final zipPath =
       p.join(params.tempDirPath, 'mooknote_backup_temp_export_$unique.zip');
@@ -275,14 +458,27 @@ String _packZip(_PackParams params) {
   encoder.create(zipPath);
   try {
     encoder.addFile(File(params.dbPath), 'mooknote.db');
-    for (final imagePath in params.imagePaths) {
+    final total = params.imagePaths.length;
+    final progressStep = total < 100 ? 1 : (total / 100).ceil();
+    var processedBytes = 0;
+    for (var index = 0; index < total; index++) {
+      final imagePath = params.imagePaths[index];
       final file = File(imagePath);
-      if (!file.existsSync()) continue;
-      final normalized = imagePath.replaceAll('\\', '/');
-      final idx = normalized.indexOf('/images/');
-      final relative =
-          idx >= 0 ? normalized.substring(idx + 8) : p.basename(imagePath);
-      encoder.addFile(file, 'images/$relative');
+      if (file.existsSync()) {
+        final normalized = imagePath.replaceAll('\\', '/');
+        final pathIndex = normalized.indexOf('/images/');
+        final relative = pathIndex >= 0
+            ? normalized.substring(pathIndex + 8)
+            : p.basename(imagePath);
+        encoder.addFile(file, 'images/$relative');
+        try {
+          processedBytes += file.lengthSync();
+        } catch (_) {}
+      }
+      final processed = index + 1;
+      if (processed == total || processed % progressStep == 0) {
+        onProgress?.call(processed, total, processedBytes);
+      }
     }
     encoder.close();
     return zipPath;

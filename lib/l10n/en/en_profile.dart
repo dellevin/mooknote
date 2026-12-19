@@ -153,6 +153,7 @@ const Map<String, String> enProfile = {
   '在线搜索影视和书籍信息': 'Search for movie and book info online',
   '底部导航栏滚动隐藏': 'Hide bottom nav on scroll',
   '下滑时自动隐藏底部导航栏': 'Auto-hide the bottom nav bar when scrolling down',
+  '内存 {mb} MB · 进程 {n}': 'Memory {mb} MB · Processes {n}',
   '清除缓存数据': 'Clear Cache Data',
   '分析并清理临时文件、可再生成缓存和未引用图片':
       'Analyze and clean temporary files, regenerable cache, and unreferenced images',
@@ -227,6 +228,8 @@ const Map<String, String> enProfile = {
   '临时文件': 'Temp Files',
   '系统缓存': 'System Cache',
   '空文件夹': 'Empty Folders',
+  '孤立关联数据': 'Orphaned Related Data',
+  '正在检查孤立关联数据': 'Checking orphaned related data',
   '清理失败: {e}': 'Clean failed: {e}',
   '加载失败，请检查网络': 'Load failed, please check your network',
   '共发现 {n} 项可清理缓存': '{n} cleanable cache items found',
@@ -247,6 +250,8 @@ const Map<String, String> enProfile = {
       'Only cache, code cache, and WebView cache data that can be regenerated',
   '不包含文件；清理不会影响已保存内容':
       'Contains no files; cleaning does not affect saved content',
+  '父记录已不存在的残留关联；默认不选，清理后不可恢复':
+      'Related records whose parent no longer exists; off by default and cannot be recovered after cleaning',
   '扫描不完整：{n} 个位置无法读取，结果可能偏小':
       'Scan incomplete: {n} locations could not be read, so totals may be low',
   '缓存分析失败，请重试': 'Cache analysis failed. Please try again.',
@@ -256,7 +261,6 @@ const Map<String, String> enProfile = {
       'Cleaned {n} items, skipped {protected} protected files, and removed {metadata} image metadata records',
   '部分完成：{summary}，{failed} 项失败':
       'Partially completed: {summary}; {failed} items failed',
-  '上次分析：{time}': 'Last analysis: {time}',
   '扫描完整': 'Scan complete',
   '扫描不完整': 'Scan incomplete',
   '可放心清理': 'Safe to clean',
@@ -264,6 +268,8 @@ const Map<String, String> enProfile = {
       'Temporary items, specific cache folders, and empty folders',
   '建议检查': 'Review recommended',
   '删除前请确认图片不再需要': 'Confirm these images are no longer needed before deletion',
+  '孤立记录与未引用图片，清理后不可恢复':
+      'Orphaned records and unreferenced images; cleanup cannot be undone',
   '查看{category}详情': 'View {category} details',
   '数量与大小': 'Count and size',
   '判定原因': 'Why this category',
@@ -276,6 +282,8 @@ const Map<String, String> enProfile = {
       'App cache, code cache, and specifically identified cache/code cache subfolders in WebView.',
   '图片目录和缓存目录中的空文件夹，以及相关文件清理后可变空的文件夹。':
       'Empty folders in the image and cache folders, and folders that will become empty after related files are cleaned.',
+  '数据库中父记录已物理删除，但仍残留的评价、章节、关卡、人物关联、角色、片单条目和自定义模块子记录。':
+      'Reviews, chapters, levels, people links, characters, playlist items, and custom-module child records whose parent was physically deleted.',
   '扫描会收集数据库中的图片路径（包括软删除记录），未匹配且不属于头像保护规则的文件归入此类。':
       'The scan collects image paths from the database, including soft-deleted records. Files that neither match those paths nor fall under avatar protection are included here.',
   '文件名或目录符合明确的临时文件规则；文件需至少 1 小时未修改，恢复暂存目录按整体统计。':
@@ -284,6 +292,8 @@ const Map<String, String> enProfile = {
       'Only regenerable cache folders are counted. Persistent site data such as cookies, Local Storage, and IndexedDB is excluded from scanning and cleanup.',
   '目录本身没有文件，或只有清理所选类别后才会变空的目录才会归入此类。':
       'A folder is included only if it contains no files or will become empty after the selected categories are cleaned.',
+  '仅当对应父记录在数据库中完全不存在时才会归入；仍处于回收站的软删除记录及其关联不会被清理。':
+      'Included only when the parent record is completely absent from the database; soft-deleted records still in the recycle bin and their relations are preserved.',
   '可能包含尚未保存到记录或仍需保留的图片，删除后不可恢复；建议先确认不再需要。':
       'These may include images not yet saved to a record or still needed. Deletion cannot be undone; confirm they are no longer needed before cleaning.',
   '删除后不可恢复；如果仍需分享、导出或恢复，请先完成对应操作。':
@@ -292,6 +302,8 @@ const Map<String, String> enProfile = {
       'The cache is regenerated as you use the app. Some pages may load more slowly on their first reload; saved content and sign-in data are not cleared.',
   '只删除空文件夹，不会单独删除文件；与其他类别一起选择时，仍会按所选类别清理对应内容。':
       'Only empty folders are removed; no files are deleted by this category alone. When selected with other categories, their contents are still cleaned according to those selections.',
+  '会永久删除无法再从父记录访问的数据库子记录；独立同步记录会同时写入删除墓碑，避免再次同步回来。':
+      'Permanently deletes database child records that can no longer be reached from a parent; independently synced records also receive deletion tombstones so they do not return on the next sync.',
   '刷新失败，仍显示上次扫描结果': 'Refresh failed. The previous scan is still shown.',
   '上次清理结果': 'Last cleanup result',
 
@@ -567,7 +579,7 @@ const Map<String, String> enProfile = {
   '保存导出文件失败：{e}': 'Failed to save export file: {e}',
 
   // ─── 在线带图导出 ─────────────────────────────────────
-  '附带封面图片（在线生成）': 'Include cover images (generated online)',
+  '附带图片缩略图（在线生成）': 'Include image thumbnails (generated online)',
   '需要增强搜索 Token，上传数据后由服务器生成':
       'Requires enhanced-search tokens; data is uploaded and generated on the server',
   '带图导出': 'Export with images',
@@ -578,6 +590,26 @@ const Map<String, String> enProfile = {
   '排队中（第 {n} 位）...': 'Queued (position {n})...',
   '服务器生成中...': 'Generating on server...',
   '正在下载结果...': 'Downloading result...',
+  '{records} 条记录 · {images} 张图片 · {size}':
+      '{records} records · {images} images · {size}',
+  '已处理 {processed}/{total} 张图片 · {size}':
+      'Processed {processed}/{total} images · {size}',
+  '{records} 条记录 · 无有效图片': '{records} records · no available images',
+  '图片原始大小 {size} · 请保持网络连接':
+      'Original image size {size} · Keep the network connected',
+  '上传完成，服务器任务已创建': 'Upload complete; server task created',
+  '正在写入 Excel...': 'Writing Excel...',
+  '已处理 {processed}/{total} 条记录': 'Processed {processed}/{total} records',
+  '服务器正在准备数据': 'Server is preparing data',
+  '文件生成完成，正在下载': 'File generated; downloading',
+  '已用时 {time} · 请保持应用运行': 'Elapsed {time} · Keep the app running',
+  '导出数据量较大': 'Large export',
+  '正在检查导出数据...': 'Checking export data...',
+  '{records} 条记录，{images} 张图片，图片原始大小约 {size}。\n带图导出可能耗时较长，请连接稳定网络并保持应用运行。':
+      '{records} records, {images} images, about {size} of original image data.\nExporting with images may take a while. Use a stable network and keep the app running.',
+  '不带图片导出': 'Export without images',
+  '继续带图导出': 'Continue with images',
+  '打包失败': 'Packing failed',
   '需要先在增强搜索设置中填写影视和书籍 Token':
       'Please set both movie and book tokens in enhanced search settings first',
   '设备信息未就绪，请稍后重试': 'Device info not ready, please try again later',

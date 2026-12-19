@@ -752,7 +752,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
               playlist: playlist,
               entries: [
                 for (final r in resolved)
-                  PlaylistShareEntry(title: r.title, coverPath: r.coverPath),
+                  PlaylistShareEntry(
+                    title: r.title,
+                    coverPath: r.coverPath,
+                    type: r.type,
+                    subtitle: r.subtitle,
+                    rating: r.rating,
+                  ),
               ],
             ),
           ),

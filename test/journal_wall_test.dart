@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooknote/pages/explore/journal_poster_page.dart';
 import 'package:mooknote/pages/explore/media_journal_page.dart';
+import 'package:mooknote/services/cloud/cloud_journal_service.dart';
 import 'package:mooknote/utils/user_prefs.dart';
 import 'package:mooknote/widgets/fade_in_local_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -515,5 +516,97 @@ void main() {
     expect(find.text('m 0'), findsNothing);
     expect(find.text('m 1'), findsNWidgets(2));
     expect(find.text('m 2'), findsOneWidget);
+  });
+
+  testWidgets('report appearance sheet switches options on a small screen',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(MaterialApp(
+      home: JournalPosterPage(
+        anchorMonth: DateTime(2026, 11),
+        items: [
+          JournalItem(
+            path: null,
+            title: 'm 0',
+            type: 'movie',
+            data: null,
+            parentId: 'm0',
+            rating: null,
+            creators: const [],
+            date: DateTime(2026, 11, 2),
+          ),
+        ],
+        typeColor: (_) => const Color(0xFF4A90D9),
+        typeLabel: (_) => '影视',
+        typeIcon: (_) => Icons.movie_outlined,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('分享月度报告'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择报告形式'), findsOneWidget);
+    expect(find.text('生成分享链接'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('不带图片'));
+    await tester.pumpAndSettle();
+    final optionRow = find
+        .ancestor(
+          of: find.text('不带图片'),
+          matching: find.byType(Row),
+        )
+        .first;
+    expect(
+      find.descendant(
+        of: optionRow,
+        matching: find.byIcon(Icons.check_circle_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('选择报告形式'), findsNothing);
+  });
+
+  test('text report status accepts only watched and watching media', () {
+    JournalItem item(String type, String? status) => JournalItem(
+          path: null,
+          title: '作品',
+          type: type,
+          data: null,
+          parentId: 'id',
+          rating: null,
+          creators: const [],
+          date: DateTime(2026, 3, 2),
+          status: status,
+        );
+
+    expect(journalItemReportStatus(item('movie', 'watched')), 'done');
+    expect(journalItemReportStatus(item('movie', 'watching')), 'watching');
+    expect(journalItemReportStatus(item('book', 'read')), 'done');
+    expect(journalItemReportStatus(item('book', 'reading')), 'watching');
+    expect(journalItemReportStatus(item('game', 'completed')), 'done');
+    expect(journalItemReportStatus(item('game', 'playing')), 'watching');
+    expect(journalItemReportStatus(item('movie', 'want_to_watch')), isNull);
+    expect(journalItemReportStatus(item('book', 'want_to_read')), isNull);
+    expect(journalItemReportStatus(item('game', 'abandoned')), isNull);
+    expect(journalItemReportStatus(item('movie', null)), isNull);
+  });
+
+  test('cloud journal events parse watch status', () {
+    final event = JournalEvent.fromJson({
+      'type': 'movie',
+      'parent_id': 'movie-1',
+      'title': '云端电影',
+      'event_date': '2026-03-02',
+      'status': 'watching',
+    });
+    expect(event.status, 'watching');
   });
 }

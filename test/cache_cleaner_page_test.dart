@@ -55,6 +55,7 @@ const _scan = CacheScanResult(
   systemCache: 4,
   systemCacheSize: 400,
   emptyDirs: 5,
+  orphanData: 6,
 );
 
 Future<void> _pumpPage(
@@ -89,9 +90,10 @@ void main() {
         .widgetList<Checkbox>(find.byType(Checkbox))
         .map((checkbox) => checkbox.value)
         .toList();
-    expect(values, [true, true, true, false]);
+    expect(values, [true, true, true, false, false]);
     expect(find.text('可放心清理'), findsOneWidget);
     expect(find.text('建议检查'), findsOneWidget);
+    expect(find.text('孤立关联数据'), findsOneWidget);
     expect(
       tester.getTopLeft(find.byKey(const Key('cache-category-temp'))).dy,
       lessThan(
@@ -99,7 +101,6 @@ void main() {
       ),
     );
     expect(find.textContaining('12 项'), findsOneWidget);
-    expect(find.byKey(const Key('cache-last-analysis')), findsOneWidget);
     expect(find.text('扫描完整'), findsOneWidget);
   });
 
@@ -211,7 +212,6 @@ void main() {
     expect(find.byKey(const Key('cache-refresh-error')), findsOneWidget);
     expect(find.text('刷新失败，仍显示上次扫描结果'), findsOneWidget);
     expect(find.byKey(const Key('cache-category-images')), findsOneWidget);
-    expect(find.byKey(const Key('cache-last-analysis')), findsOneWidget);
     expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isTrue);
     final retry = tester.widget<TextButton>(
       find.byKey(const Key('cache-analysis-retry')),
@@ -420,11 +420,6 @@ void main() {
       (tester) async {
     final cleaner = _FakeCacheCleaner(_scan);
     await _pumpPage(tester, cleaner);
-    final lastAnalysis = tester
-        .widget<Text>(
-          find.byKey(const Key('cache-last-analysis')),
-        )
-        .data;
     final imagesBefore = tester
         .widget<Checkbox>(
           find.byType(Checkbox).last,
@@ -440,10 +435,6 @@ void main() {
     expect(find.text('缓存分析失败，请重试'), findsNothing);
     expect(find.byKey(const Key('cache-category-temp')), findsOneWidget);
     expect(find.byKey(const Key('cache-category-images')), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('cache-last-analysis'))).data,
-      lastAnalysis,
-    );
     expect(tester.widget<Checkbox>(find.byType(Checkbox).last).value,
         imagesBefore);
     expect(find.byKey(const Key('cache-analysis-retry')), findsOneWidget);

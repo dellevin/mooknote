@@ -94,6 +94,7 @@ void main() {
             'share_id': 'share-id',
             'url': 'https://example.test/s/share-id',
             'created_at': '2026-12-13T12:00:00Z',
+            'expires_at': '2026-12-20T12:00:00Z',
           }
         })),
         201,
@@ -197,6 +198,21 @@ void main() {
       'tags': ['随笔'],
       'created_at': now.toIso8601String(),
     });
+  });
+
+  test('blank note title is serialized as blank instead of a placeholder', () {
+    final now = DateTime.utc(2026, 12, 13, 12, 30);
+    final json = NoteSharePayload(Note(
+      id: 'private-note-id',
+      title: '  ',
+      content: '正文',
+      tags: const [],
+      images: const [],
+      createdAt: now,
+      updatedAt: now,
+    )).toJson();
+    expect(json['title'], '');
+    expect(json['title'], isNot('无标题'));
   });
 
   test('DTO accepts exact title and summary limits without truncation', () {
@@ -360,6 +376,156 @@ void main() {
     expect(result.shareId, 'share-id');
     expect(result.url, ServerConfig.sharePageUrl('share-id'));
     expect(result.createdAt.toUtc(), DateTime.utc(2026, 12, 13, 12));
+    expect(result.expiresAt!.toUtc(), DateTime.utc(2026, 12, 20, 12));
+  });
+
+  test('collection and annual report share requests contain public snapshots',
+      () async {
+    final payloads = <String>[];
+    final service = MovieShareService(
+      apiUrl: 'https://example.test/api/shares',
+      coverLoader: (_) async => null,
+      client: MockClient((request) async {
+        payloads.add(utf8.decode(request.bodyBytes, allowMalformed: true));
+        return successResponse();
+      }),
+    );
+    final now = DateTime(2026, 1, 1);
+    await service.createCollectionShare(
+      Playlist(
+        id: 'private-playlist-id',
+        name: '书单',
+        type: 'book',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      const [
+        CollectionShareEntry(
+            mediaType: 'book', title: '书籍', subtitle: '作者', rating: 9),
+      ],
+    );
+    await service.createAnnualReportShare(
+      year: 2026,
+      dateMode: 1,
+      entries: [
+        AnnualReportShareEntry(
+          mediaType: 'movie',
+          title: '电影',
+          date: DateTime(2026, 2, 3),
+          creators: const ['导演1', '导演2', '导演3', '导演4', '导演5', '导演6'],
+          rating: 8.5,
+        ),
+      ],
+    );
+    await service.createMonthlyReportShare(
+      year: 2026,
+      month: 2,
+      dateMode: 0,
+      entries: [
+        AnnualReportShareEntry(
+          mediaType: 'book',
+          title: '本月书籍',
+          date: DateTime(2026, 2, 3),
+        ),
+      ],
+    );
+
+    expect(payloads, hasLength(3));
+    expect(payloads[0], contains('"collection_type":"book"'));
+    expect(payloads[0], contains('"title":"书籍"'));
+    expect(payloads[0], isNot(contains('private-playlist-id')));
+    expect(payloads[1], contains('"media_type":"annual_report"'));
+    expect(payloads[1], contains('"year":2026'));
+    expect(payloads[1], contains('"date_mode":"actual"'));
+    expect(payloads[1], contains('"date":"2026-02-03"'));
+    expect(payloads[1], isNot(contains('show_posters')));
+    expect(payloads[1], contains('"creators":["导演1","导演2","导演3","导演4","导演5"]'));
+    expect(payloads[1], isNot(contains('导演6')));
+    expect(payloads[1], contains('name="posters"'));
+    expect(payloads[2], contains('"media_type":"monthly_report"'));
+    expect(payloads[2], contains('"year":2026'));
+    expect(payloads[2], contains('"month":2'));
+    expect(payloads[2], contains('"date_mode":"created"'));
+    expect(payloads[2], contains('"title":"本月书籍"'));
+    expect(payloads[2], contains('name="posters"'));
+  });
+
+  test('annual report share keeps more than the old 100-entry limit', () async {
+    late String body;
+    final service = MovieShareService(
+      apiUrl: 'https://example.test/api/shares',
+      client: MockClient((request) async {
+        body = utf8.decode(request.bodyBytes, allowMalformed: true);
+        return successResponse();
+      }),
+    );
+    addTearDown(service.dispose);
+
+    await service.createAnnualReportShare(
+      year: 2026,
+      dateMode: 0,
+      entries: List.generate(
+        201,
+        (index) => AnnualReportShareEntry(
+          mediaType: 'movie',
+          title: '作品$index',
+          date: DateTime(2026, 1, 1),
+        ),
+      ),
+    );
+
+    expect(body, contains('作品200'));
+    expect(body, contains('作品199'));
+  });
+
+  test('report archives preserve entry indices and omit local paths', () async {
+    final temp = await Directory.systemTemp.createTemp('report-share-');
+    addTearDown(() => temp.delete(recursive: true));
+    final first = File('${temp.path}/first.png');
+    final third = File('${temp.path}/third.png');
+    final png = MockClient.pngResponse().bodyBytes;
+    await first.writeAsBytes(png);
+    await third.writeAsBytes(png);
+    late String body;
+    final service = MovieShareService(
+      apiUrl: 'https://example.test/api/shares',
+      client: MockClient((request) async {
+        body = utf8.decode(request.bodyBytes, allowMalformed: true);
+        return successResponse();
+      }),
+    );
+    addTearDown(service.dispose);
+
+    await service.createAnnualReportShare(
+      year: 2026,
+      dateMode: 0,
+      entries: [
+        AnnualReportShareEntry(
+          mediaType: 'movie',
+          title: '第一项',
+          date: DateTime(2026, 1, 1),
+          coverPath: first.path,
+        ),
+        AnnualReportShareEntry(
+          mediaType: 'book',
+          title: '缺少封面',
+          date: DateTime(2026, 1, 2),
+        ),
+        AnnualReportShareEntry(
+          mediaType: 'movie',
+          title: '第三项',
+          date: DateTime(2026, 1, 3),
+          coverPath: third.path,
+        ),
+      ],
+    );
+
+    expect(body, contains('name="posters"'));
+    expect(body, contains('posters/000.png'));
+    expect(body, isNot(contains('posters/001.png')));
+    expect(body, contains('posters/002.png'));
+    expect(body, isNot(contains(first.path)));
+    expect(body, isNot(contains(third.path)));
   });
 
   test('adds optional cover to multipart request', () async {
@@ -531,6 +697,169 @@ void main() {
         'message',
         '分享服务返回了无效数据，请稍后重试',
       )),
+    );
+  });
+
+  test('text reports send normalized statuses without a poster archive',
+      () async {
+    late String body;
+    final service = MovieShareService(
+      apiUrl: 'https://example.test/api/shares',
+      client: MockClient((request) async {
+        body = utf8.decode(request.bodyBytes, allowMalformed: true);
+        return successResponse();
+      }),
+    );
+    addTearDown(service.dispose);
+
+    await service.createMonthlyReportShare(
+      year: 2026,
+      month: 3,
+      dateMode: 1,
+      showPosters: false,
+      entries: [
+        AnnualReportShareEntry(
+          mediaType: 'movie',
+          title: '已看电影',
+          date: DateTime(2026, 3, 2),
+          status: 'done',
+        ),
+        AnnualReportShareEntry(
+          mediaType: 'game',
+          title: '在玩游戏',
+          date: DateTime(2026, 3, 4),
+          status: 'watching',
+        ),
+      ],
+    );
+
+    expect(body, contains('"show_posters":false'));
+    expect(body, contains('"media_type":"game"'));
+    expect(body, contains('"status":"done"'));
+    expect(body, contains('"status":"watching"'));
+    expect(body, isNot(contains('name="posters"')));
+  });
+
+  test('image reports still reject more than 300 entries', () async {
+    final service = MovieShareService(
+      apiUrl: 'https://example.test/api/shares',
+      client: MockClient((_) async => successResponse()),
+    );
+    addTearDown(service.dispose);
+
+    expect(
+      () => service.createAnnualReportShare(
+        year: 2026,
+        dateMode: 0,
+        entries: List.generate(
+          301,
+          (index) => AnnualReportShareEntry(
+            mediaType: 'movie',
+            title: '作品$index',
+            date: DateTime(2026, 1, 1),
+          ),
+        ),
+      ),
+      throwsA(isA<MovieShareException>()),
+    );
+  });
+
+  test('collection cover shares archive item covers without local paths',
+      () async {
+    final temp = await Directory.systemTemp.createTemp('collection-share-');
+    addTearDown(() => temp.delete(recursive: true));
+    final cover = File('${temp.path}/cover.png');
+    await cover.writeAsBytes(MockClient.pngResponse().bodyBytes);
+    late String body;
+    final service = MovieShareService(
+      apiUrl: 'https://example.test/api/shares',
+      client: MockClient((request) async {
+        body = utf8.decode(request.bodyBytes, allowMalformed: true);
+        return successResponse();
+      }),
+    );
+    addTearDown(service.dispose);
+    final now = DateTime(2026, 1, 1);
+
+    await service.createCollectionShare(
+      Playlist(
+        id: 'playlist-id',
+        name: '我的片单',
+        type: 'all',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      [
+        CollectionShareEntry(
+          mediaType: 'movie',
+          title: '有封面',
+          coverPath: cover.path,
+        ),
+        const CollectionShareEntry(mediaType: 'book', title: '无封面'),
+      ],
+      showCovers: true,
+    );
+
+    expect(body, contains('"show_covers":true'));
+    expect(body, contains('name="posters"'));
+    expect(body, isNot(contains('name="cover"')));
+    expect(body, isNot(contains(cover.path)));
+  });
+
+  test('text collections keep entries beyond the old 100-item cap', () async {
+    late String body;
+    final service = MovieShareService(
+      apiUrl: 'https://example.test/api/shares',
+      client: MockClient((request) async {
+        body = utf8.decode(request.bodyBytes, allowMalformed: true);
+        return successResponse();
+      }),
+    );
+    addTearDown(service.dispose);
+    final now = DateTime(2026, 1, 1);
+
+    await service.createCollectionShare(
+      Playlist(
+        id: 'playlist-id',
+        name: '长篇片单',
+        type: 'all',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      [
+        for (var i = 0; i < 101; i++)
+          CollectionShareEntry(mediaType: 'movie', title: '作品$i'),
+      ],
+    );
+
+    expect(body, contains('作品100'));
+    expect(body, isNot(contains('name="posters"')));
+  });
+
+  test('cover collections reject more than 100 entries', () async {
+    final service = MovieShareService(
+      apiUrl: 'https://example.test/api/shares',
+      client: MockClient((_) async => successResponse()),
+    );
+    addTearDown(service.dispose);
+    final now = DateTime(2026, 1, 1);
+
+    expect(
+      () => service.createCollectionShare(
+        Playlist(
+          id: 'playlist-id',
+          name: '超长片单',
+          type: 'all',
+          createdAt: now,
+          updatedAt: now,
+        ),
+        [
+          for (var i = 0; i < 101; i++)
+            CollectionShareEntry(mediaType: 'movie', title: '作品$i'),
+        ],
+        showCovers: true,
+      ),
+      throwsA(isA<MovieShareException>()),
     );
   });
 }

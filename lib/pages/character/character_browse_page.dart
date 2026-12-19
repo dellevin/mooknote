@@ -468,21 +468,7 @@ class _CharacterBrowsePageState extends State<CharacterBrowsePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: colors.onSurface)),
-                if (item.role?.isNotEmpty == true) ...[
-                  const SizedBox(height: 3),
-                  Text(item.role!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 10.5, color: colors.onSurfaceVariant)),
-                ],
+                _buildCharacterTitle(item, colors),
                 const SizedBox(height: 6),
                 _buildSource(item, colors),
                 if (description.isNotEmpty) ...[
@@ -528,19 +514,7 @@ class _CharacterBrowsePageState extends State<CharacterBrowsePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: colors.onSurface)),
-                if (item.role?.isNotEmpty == true) ...[
-                  const SizedBox(height: 2),
-                  Text(item.role!,
-                      style: TextStyle(
-                          fontSize: 10.5, color: colors.onSurfaceVariant)),
-                ],
+                _buildCharacterTitle(item, colors),
                 const SizedBox(height: 5),
                 _buildSource(item, colors),
                 if (description.isNotEmpty) ...[
@@ -560,6 +534,36 @@ class _CharacterBrowsePageState extends State<CharacterBrowsePage> {
               size: 18, color: colors.onSurface.withValues(alpha: 0.22)),
         ]),
       ),
+    );
+  }
+
+  Widget _buildCharacterTitle(
+      CharacterAppearance item, ColorScheme colors) {
+    final role = item.role?.trim() ?? '';
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: item.name,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: colors.onSurface,
+            ),
+          ),
+          if (role.isNotEmpty)
+            TextSpan(
+              text: '（$role）',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w400,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 

@@ -33,6 +33,7 @@ class JournalItem {
   final double? rating;
   final List<String> creators;
   final DateTime date;
+  final String? status;
   JournalItem({
     required this.path,
     required this.title,
@@ -42,7 +43,28 @@ class JournalItem {
     required this.rating,
     required this.creators,
     required this.date,
+    this.status,
   });
+}
+
+/// 无图报告只保留当前已看/在看的影视、书籍和游戏。
+String? journalItemReportStatus(JournalItem item) {
+  final raw = item.status ?? (item.data?.status as String?);
+  switch (item.type) {
+    case 'movie':
+      if (raw == 'watched') return 'done';
+      if (raw == 'watching') return 'watching';
+      break;
+    case 'book':
+      if (raw == 'read') return 'done';
+      if (raw == 'reading') return 'watching';
+      break;
+    case 'game':
+      if (raw == 'completed') return 'done';
+      if (raw == 'playing') return 'watching';
+      break;
+  }
+  return null;
 }
 
 class _MediaJournalPageState extends State<MediaJournalPage> {
@@ -61,7 +83,9 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
 
   // 任一媒体域上云即走周期接口：按月/按年只拉当期轻量记录，本地域数据在端上按同区间拼合
   bool get _anyCloud =>
-      UserPrefs().cloudMovieMode || UserPrefs().cloudBookMode || UserPrefs().cloudGameMode;
+      UserPrefs().cloudMovieMode ||
+      UserPrefs().cloudBookMode ||
+      UserPrefs().cloudGameMode;
 
   // 云/混合模式的周期缓存：key 形如 m_2026_11_0 / y_2026_1
   final Map<String, List<JournalEvent>> _periodCache = {};
@@ -101,8 +125,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
   bool get _isShowingTodayPeriod {
     final now = DateTime.now();
     if (_granularity == 1) return _currentYear == now.year;
-    return _currentMonth.year == now.year &&
-        _currentMonth.month == now.month;
+    return _currentMonth.year == now.year && _currentMonth.month == now.month;
   }
 
   bool get _showTodayChip => _viewMode == 0 && !_isShowingTodayPeriod;
@@ -154,7 +177,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
               onTap: onTap,
               borderRadius: BorderRadius.circular(14),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
@@ -191,7 +215,9 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                               style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
-                                color: selected ? colors.primary : colors.onSurface,
+                                color: selected
+                                    ? colors.primary
+                                    : colors.onSurface,
                               )),
                           const SizedBox(height: 2),
                           Text(subtitle,
@@ -205,7 +231,9 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                       ),
                     ),
                     Icon(
-                      selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked,
                       size: 21,
                       color: selected
                           ? colors.primary
@@ -369,7 +397,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
   void _scheduleReload() {
     if (_reloadScheduled || !mounted) return;
     final last = _lastLoadedAt;
-    final elapsed = last == null ? _reloadThrottle : DateTime.now().difference(last);
+    final elapsed =
+        last == null ? _reloadThrottle : DateTime.now().difference(last);
     if (elapsed >= _reloadThrottle) {
       _kickReload();
     } else {
@@ -499,6 +528,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
       required String? cover,
       required double? rating,
       required List<String> creators,
+      String? status,
     }) {
       if (date == null || !inRange(date)) return;
       out.add(JournalEvent(
@@ -509,6 +539,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
         rating: rating,
         creators: creators,
         date: date,
+        status: status,
       ));
     }
 
@@ -524,6 +555,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           cover: m.posterPath,
           rating: m.rating,
           creators: m.directors,
+          status: m.status,
         );
       }
       for (final e in _episodes) {
@@ -538,6 +570,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           cover: m.posterPath,
           rating: m.rating,
           creators: m.directors,
+          status: m.status,
         );
       }
     }
@@ -553,6 +586,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           cover: b.coverPath,
           rating: b.rating,
           creators: b.authors,
+          status: b.status,
         );
       }
       for (final c in _chapters) {
@@ -567,6 +601,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           cover: b.coverPath,
           rating: b.rating,
           creators: b.authors,
+          status: b.status,
         );
       }
     }
@@ -582,6 +617,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           cover: g.coverPath,
           rating: g.rating,
           creators: g.developer,
+          status: g.status,
         );
       }
       if (byCreate) {
@@ -597,6 +633,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             cover: g.coverPath,
             rating: g.rating,
             creators: g.developer,
+            status: g.status,
           );
         }
       }
@@ -631,14 +668,16 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
     if (!_anyCloud) return;
     final key = _monthKey(y, m);
     if (_periodCache.containsKey(key) || _loadingKeys.contains(key)) return;
-    await _loadPeriod(key, () => CloudJournalService.instance.fetchMonth(y, m, _cloudDateMode));
+    await _loadPeriod(key,
+        () => CloudJournalService.instance.fetchMonth(y, m, _cloudDateMode));
   }
 
   Future<void> _ensureYearVisible(int y) async {
     if (!_anyCloud) return;
     final key = _yearKey(y);
     if (_periodCache.containsKey(key) || _loadingKeys.contains(key)) return;
-    await _loadPeriod(key, () => CloudJournalService.instance.fetchYear(y, _cloudDateMode));
+    await _loadPeriod(
+        key, () => CloudJournalService.instance.fetchYear(y, _cloudDateMode));
   }
 
   Future<void> _loadPeriod(
@@ -688,8 +727,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
   void _rebuildDayItems() {
     _dayItems.clear();
     final seen = <String>{};
-    final events =
-        _anyCloud ? _periodCache.values.expand((e) => e) : _localAll;
+    final events = _anyCloud ? _periodCache.values.expand((e) => e) : _localAll;
     for (final e in events) {
       final local = e.date.toLocal();
       final day = DateTime(local.year, local.month, local.day);
@@ -704,6 +742,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             rating: e.rating,
             creators: e.creators,
             date: e.date,
+            status: e.status,
           ));
     }
   }
@@ -712,7 +751,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
 
   String get _periodTitle {
     if (_granularity == 0) {
-      return '{y}年{m}月'.trf({'y': _currentMonth.year, 'm': _currentMonth.month});
+      return '{y}年{m}月'
+          .trf({'y': _currentMonth.year, 'm': _currentMonth.month});
     }
     return '{y}年'.trf({'y': _currentYear});
   }
@@ -726,8 +766,9 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
     return result;
   }
 
-  int _monthCount(int year, int month) =>
-      _itemsOfMonth(year, month).values.fold<int>(0, (sum, list) => sum + list.length);
+  int _monthCount(int year, int month) => _itemsOfMonth(year, month)
+      .values
+      .fold<int>(0, (sum, list) => sum + list.length);
 
   @override
   Widget build(BuildContext context) {
@@ -769,15 +810,18 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(Icons.cloud_off_rounded,
-                          size: 48, color: colors.onSurface.withValues(alpha: 0.25)),
+                          size: 48,
+                          color: colors.onSurface.withValues(alpha: 0.25)),
                       const SizedBox(height: 16),
                       Text(
                         '加载失败，请检查网络'.tr,
                         style: TextStyle(
-                            fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4)),
+                            fontSize: 13,
+                            color: colors.onSurface.withValues(alpha: 0.4)),
                       ),
                       const SizedBox(height: 16),
-                      OutlinedButton(onPressed: _loadData, child: Text('重试'.tr)),
+                      OutlinedButton(
+                          onPressed: _loadData, child: Text('重试'.tr)),
                     ],
                   ),
                 )
@@ -936,7 +980,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOut,
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4.5),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 13, vertical: 4.5),
                 decoration: BoxDecoration(
                   color: value == current ? colors.surface : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
@@ -954,7 +999,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                   label,
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: value == current ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight:
+                        value == current ? FontWeight.w700 : FontWeight.w500,
                     color: value == current
                         ? colors.onSurface
                         : colors.onSurface.withValues(alpha: 0.45),
@@ -1042,7 +1088,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           const SizedBox(width: 6),
           Text('云端记录加载失败'.tr,
               style: TextStyle(
-                  fontSize: 12, color: colors.onSurface.withValues(alpha: 0.45))),
+                  fontSize: 12,
+                  color: colors.onSurface.withValues(alpha: 0.45))),
           TextButton(
             onPressed: () => _retryPeriod(key),
             style: TextButton.styleFrom(
@@ -1076,7 +1123,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
     );
   }
 
-  Widget _buildMonthGrid(ColorScheme colors, DateTime today, double cellHeight, DateTime month) {
+  Widget _buildMonthGrid(
+      ColorScheme colors, DateTime today, double cellHeight, DateTime month) {
     final firstDay = DateTime(month.year, month.month, 1);
     final lastDay = DateTime(month.year, month.month + 1, 0);
     final startOffset = firstDay.weekday - 1;
@@ -1112,11 +1160,16 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                               : isToday
                                   ? colors.primary.withValues(alpha: 0.07)
                                   : null)
-                          : colors.surfaceContainerHighest.withValues(alpha: 0.55),
+                          : colors.surfaceContainerHighest
+                              .withValues(alpha: 0.55),
                       border: isSelected
-                          ? Border.all(color: colors.primary.withValues(alpha: 0.55), width: 1.4)
+                          ? Border.all(
+                              color: colors.primary.withValues(alpha: 0.55),
+                              width: 1.4)
                           : isToday
-                              ? Border.all(color: colors.primary.withValues(alpha: 0.8), width: 1.2)
+                              ? Border.all(
+                                  color: colors.primary.withValues(alpha: 0.8),
+                                  width: 1.2)
                               : null,
                     ),
                     child: items.isEmpty
@@ -1140,10 +1193,13 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                                         '$day',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                                          fontWeight: isToday
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
                                           color: isToday
                                               ? colors.primary
-                                              : colors.onSurface.withValues(alpha: 0.55),
+                                              : colors.onSurface
+                                                  .withValues(alpha: 0.55),
                                         ),
                                       ),
                                       const SizedBox(height: 0.5),
@@ -1152,10 +1208,14 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                                         maxLines: 1,
                                         style: TextStyle(
                                           fontSize: 8.5,
-                                          fontWeight: isToday ? FontWeight.w600 : FontWeight.w400,
+                                          fontWeight: isToday
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
                                           color: isToday
-                                              ? colors.primary.withValues(alpha: 0.85)
-                                              : colors.onSurface.withValues(alpha: 0.32),
+                                              ? colors.primary
+                                                  .withValues(alpha: 0.85)
+                                              : colors.onSurface
+                                                  .withValues(alpha: 0.32),
                                         ),
                                       ),
                                     ],
@@ -1177,7 +1237,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
 
   /// 封面拼贴格：1 张填满；2 张左右；3 张左一右二；4 张 2×2；超出显示 +N
   /// 笔记等无封面项用类型图标占位
-  Widget _buildMosaicCell(ColorScheme colors, int day, List<JournalItem> items, bool isToday) {
+  Widget _buildMosaicCell(
+      ColorScheme colors, int day, List<JournalItem> items, bool isToday) {
     final show = items.take(4).toList();
     const gap = 1.5;
     Widget thumb(JournalItem item) => _coverThumb(colors, item, radius: 0);
@@ -1199,17 +1260,21 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           Expanded(child: thumb(show[0])),
           const SizedBox(width: gap),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: thumb(show[1])),
-              const SizedBox(height: gap),
-              Expanded(child: thumb(show[2])),
-            ]),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: thumb(show[1])),
+                  const SizedBox(height: gap),
+                  Expanded(child: thumb(show[2])),
+                ]),
           ),
         ]);
       default: // 4：2×2
-        mosaic = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        mosaic =
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(child: thumb(show[0])),
               const SizedBox(width: gap),
               Expanded(child: thumb(show[1])),
@@ -1217,7 +1282,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
           ),
           const SizedBox(height: gap),
           Expanded(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(child: thumb(show[2])),
               const SizedBox(width: gap),
               Expanded(child: thumb(show[3])),
@@ -1237,7 +1303,9 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             const Positioned(
               left: 4,
               top: 3,
-              child: Icon(Icons.star, size: 13, color: Color(0xFFFFD54F),
+              child: Icon(Icons.star,
+                  size: 13,
+                  color: Color(0xFFFFD54F),
                   shadows: [Shadow(color: Colors.black54, blurRadius: 3)]),
             ),
           // 超出 4 条的 +N 遮罩
@@ -1246,14 +1314,18 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
               right: 4,
               top: 4,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.55),
                   borderRadius: BorderRadius.circular(7),
                 ),
                 child: Text(
                   '+${items.length - 4}',
-                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
+                  style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white),
                 ),
               ),
             ),
@@ -1262,7 +1334,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             left: 5,
             bottom: 5,
             child: Container(
-              padding: EdgeInsets.symmetric(horizontal: isToday ? 5 : 6, vertical: 2),
+              padding: EdgeInsets.symmetric(
+                  horizontal: isToday ? 5 : 6, vertical: 2),
               decoration: BoxDecoration(
                 color: isToday
                     ? const Color(0xFFFFD54F)
@@ -1294,12 +1367,14 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
   }
 
   /// 封面缩略；无封面（笔记）用类型色 + 图标占位
-  Widget _coverThumb(ColorScheme colors, JournalItem item, {double radius = 4}) {
+  Widget _coverThumb(ColorScheme colors, JournalItem item,
+      {double radius = 4}) {
     final content = item.path == null
         ? Container(
             color: _typeColor(item.type).withValues(alpha: 0.16),
             child: Center(
-              child: Icon(_typeIcon(item.type), size: 18, color: _typeColor(item.type)),
+              child: Icon(_typeIcon(item.type),
+                  size: 18, color: _typeColor(item.type)),
             ),
           )
         : FadeInLocalImage(
@@ -1315,7 +1390,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             ),
           );
     if (radius <= 0) return content;
-    return ClipRRect(borderRadius: BorderRadius.circular(radius), child: content);
+    return ClipRRect(
+        borderRadius: BorderRadius.circular(radius), child: content);
   }
 
   // ─── 选中日详情 ───
@@ -1333,12 +1409,17 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             children: [
               Text(
                 '{m}月{d}日'.trf({'m': d.month, 'd': d.day}),
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colors.onSurface),
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: colors.onSurface),
               ),
               const SizedBox(width: 8),
               Text(
                 '{n} 条'.trf({'n': items.length}),
-                style: TextStyle(fontSize: 12.5, color: colors.onSurface.withValues(alpha: 0.4)),
+                style: TextStyle(
+                    fontSize: 12.5,
+                    color: colors.onSurface.withValues(alpha: 0.4)),
               ),
             ],
           ),
@@ -1349,7 +1430,9 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             child: Center(
               child: Text(
                 '这天还没有标记'.tr,
-                style: TextStyle(fontSize: 13, color: colors.onSurface.withValues(alpha: 0.35)),
+                style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.35)),
               ),
             ),
           )
@@ -1395,31 +1478,40 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                     item.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: colors.onSurface),
+                    style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface),
                   ),
                   const SizedBox(height: 4),
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 1.5),
                         decoration: BoxDecoration(
                           color: accent.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           _typeLabel(item.type),
-                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: accent),
+                          style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w600,
+                              color: accent),
                         ),
                       ),
                       if (ratingText != null) ...[
                         const SizedBox(width: 7),
-                        const Icon(Icons.star_rounded, size: 12.5, color: Color(0xFFE8A33D)),
+                        const Icon(Icons.star_rounded,
+                            size: 12.5, color: Color(0xFFE8A33D)),
                         const SizedBox(width: 2),
                         Text(ratingText,
                             style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
-                                color: colors.onSurface.withValues(alpha: 0.65))),
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.65))),
                       ],
                       if (creators.isNotEmpty) ...[
                         const SizedBox(width: 7),
@@ -1430,7 +1522,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 fontSize: 11.5,
-                                color: colors.onSurface.withValues(alpha: 0.45)),
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.45)),
                           ),
                         ),
                       ],
@@ -1461,7 +1554,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
       if (!_anyCloud) {
         // 纯本地模式：provider 持有全量本地行，按 id 取回完整实体
         data = switch (item.type) {
-          'movie' => _firstOrNull(provider.movies, (m) => m.id == item.parentId),
+          'movie' =>
+            _firstOrNull(provider.movies, (m) => m.id == item.parentId),
           'book' => _firstOrNull(provider.books, (b) => b.id == item.parentId),
           'game' => _firstOrNull(provider.games, (g) => g.id == item.parentId),
           _ => null,
@@ -1547,7 +1641,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             itemBuilder: (context, i) {
               final month = i + 1;
               final monthItems = _itemsOfMonth(year, month);
-              final covers = monthItems.values.expand((e) => e).take(4).toList();
+              final covers =
+                  monthItems.values.expand((e) => e).take(4).toList();
               final count = _monthCount(year, month);
               return GestureDetector(
                 onTap: () => setState(() {
@@ -1559,7 +1654,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                 }),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
+                    color:
+                        colors.surfaceContainerHighest.withValues(alpha: 0.5),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   padding: const EdgeInsets.all(6),
@@ -1580,7 +1676,8 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                                   mainAxisSpacing: 2,
                                   crossAxisSpacing: 2,
                                   children: [
-                                    for (final item in covers) _coverThumb(colors, item, radius: 0),
+                                    for (final item in covers)
+                                      _coverThumb(colors, item, radius: 0),
                                   ],
                                 ),
                         ),
@@ -1593,7 +1690,9 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: count > 0 ? colors.onSurface : colors.onSurface.withValues(alpha: 0.4),
+                              color: count > 0
+                                  ? colors.onSurface
+                                  : colors.onSurface.withValues(alpha: 0.4),
                             ),
                           ),
                           const Spacer(),
@@ -1641,7 +1740,9 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             child: Center(
               child: Text(
                 '还没有任何标记'.tr,
-                style: TextStyle(fontSize: 13.5, color: colors.onSurface.withValues(alpha: 0.35)),
+                style: TextStyle(
+                    fontSize: 13.5,
+                    color: colors.onSurface.withValues(alpha: 0.35)),
               ),
             ),
           ),
@@ -1667,22 +1768,30 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
                   Container(
                     width: 8,
                     height: 8,
-                    decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
+                    decoration: BoxDecoration(
+                        color: colors.primary, shape: BoxShape.circle),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     '{m}月{d}日'.trf({'m': day.month, 'd': day.day}),
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colors.onSurface),
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurface),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     weekdays[day.weekday - 1],
-                    style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4)),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurface.withValues(alpha: 0.4)),
                   ),
                   const Spacer(),
                   Text(
                     '{n} 条'.trf({'n': items.length}),
-                    style: TextStyle(fontSize: 12.5, color: colors.onSurface.withValues(alpha: 0.4)),
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        color: colors.onSurface.withValues(alpha: 0.4)),
                   ),
                 ],
               ),
@@ -1709,6 +1818,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
         builder: (_) => JournalPosterPage(
           anchorMonth: _currentMonth,
           items: all,
+          dateMode: _dateMode,
           typeColor: _typeColor,
           typeLabel: _typeLabel,
           typeIcon: _typeIcon,
@@ -1717,4 +1827,3 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
     );
   }
 }
-

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
@@ -9,6 +10,7 @@ import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../l10n/app_strings.dart';
 import '../../widgets/app_back_button.dart';
+import '../../services/movie_share_service.dart';
 import '../../widgets/title_cover_placeholder.dart';
 import 'media_journal_page.dart';
 
@@ -16,6 +18,7 @@ import 'media_journal_page.dart';
 class JournalPosterPage extends StatefulWidget {
   final DateTime anchorMonth;
   final List<JournalItem> items;
+  final int dateMode;
   final Color Function(String) typeColor;
   final String Function(String) typeLabel;
   final IconData Function(String) typeIcon;
@@ -24,6 +27,7 @@ class JournalPosterPage extends StatefulWidget {
     super.key,
     required this.anchorMonth,
     required this.items,
+    this.dateMode = 0,
     required this.typeColor,
     required this.typeLabel,
     required this.typeIcon,
@@ -36,6 +40,7 @@ class JournalPosterPage extends StatefulWidget {
 class _JournalPosterPageState extends State<JournalPosterPage> {
   final _posterKey = GlobalKey();
   bool _generating = false;
+  bool _creatingLink = false;
   bool _capturing = false; // 截图期间隐藏编辑角标
   // true=截图态：临时挂回全量海报树（供 RepaintBoundary 完整光栅化）；
   // false=预览态：Sliver 懒加载，仅构建可见区，大数据量也不卡
@@ -274,9 +279,7 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
           children: [
             const Text('MookNote',
                 style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: _ink)),
+                    fontSize: 13.5, fontWeight: FontWeight.w700, color: _ink)),
             Text('简洁的书影管理工具'.tr,
                 style: TextStyle(
                     fontSize: 10.5, color: _ink.withValues(alpha: 0.45))),
@@ -394,7 +397,8 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(22, 22, 22, 24),
                   sliver: SliverToBoxAdapter(
-                    child: _showBrand ? _posterBrand() : const SizedBox.shrink(),
+                    child:
+                        _showBrand ? _posterBrand() : const SizedBox.shrink(),
                   ),
                 ),
               ],
@@ -504,7 +508,8 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
   static const _minListSlots = 6;
 
   /// 单个卡片格位（全量截图与懒加载预览共用）
-  Widget _gridTile(List<JournalItem> filtered, int layoutKey, int slot, double tileW) {
+  Widget _gridTile(
+      List<JournalItem> filtered, int layoutKey, int slot, double tileW) {
     final item = _slotItem(filtered, layoutKey, slot);
     return Stack(fit: StackFit.expand, children: [
       _posterImage(item, tileW),
@@ -542,9 +547,7 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: _ink),
+                      fontSize: 14, fontWeight: FontWeight.w700, color: _ink),
                 ),
                 const SizedBox(height: 5),
                 Row(
@@ -553,9 +556,8 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: widget
-                            .typeColor(item.type)
-                            .withValues(alpha: 0.14),
+                        color:
+                            widget.typeColor(item.type).withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
@@ -574,8 +576,7 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
                       Text(
                         _ratingText(item),
                         style: TextStyle(
-                            fontSize: 12,
-                            color: _ink.withValues(alpha: 0.55)),
+                            fontSize: 12, color: _ink.withValues(alpha: 0.55)),
                       ),
                     ],
                   ],
@@ -608,8 +609,7 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
                 height: 24,
                 decoration: const BoxDecoration(
                     color: Color(0xFFE53935), shape: BoxShape.circle),
-                child: const Icon(Icons.close,
-                    size: 15, color: Colors.white),
+                child: const Icon(Icons.close, size: 15, color: Colors.white),
               ),
             ),
           ],
@@ -856,9 +856,7 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
             child: Container(
               width: 24,
               height: 24,
-              decoration: isMarked
-                  ? const BoxDecoration(color: _ink)
-                  : null,
+              decoration: isMarked ? const BoxDecoration(color: _ink) : null,
               child: Center(
                 child: Text(
                   '$d',
@@ -1220,23 +1218,319 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
   }
 
   Widget _sharePanel(ColorScheme colors) {
+    final buttonStyle = FilledButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    );
+    final reportTitle = _scope == 0 ? '分享月度报告'.tr : '分享年度报告'.tr;
     return Center(
-      child: FilledButton.icon(
-        onPressed: _generating ? null : _share,
-        icon: _generating
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.ios_share_outlined),
-        label: Text(_generating ? '正在生成...'.tr : '分享海报'.tr),
-        style: FilledButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        ),
+      child: Wrap(
+        spacing: 10,
+        alignment: WrapAlignment.center,
+        children: [
+          FilledButton.icon(
+            onPressed: _generating || _creatingLink ? null : _share,
+            icon: _generating
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.ios_share_outlined),
+            label: Text(_generating ? '正在生成...'.tr : '分享海报'.tr),
+            style: buttonStyle,
+          ),
+          FilledButton.tonalIcon(
+            onPressed: _creatingLink || _generating ? null : _createReportLink,
+            icon: _creatingLink
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.link),
+            label: Text(_creatingLink ? '正在生成...'.tr : reportTitle),
+            style: buttonStyle,
+          ),
+        ],
       ),
     );
+  }
+
+  Future<bool?> _chooseReportAppearance() {
+    return showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: false,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        final colors = Theme.of(sheetContext).colorScheme;
+        var showPosters = true;
+
+        Widget optionTile({
+          required IconData icon,
+          required String title,
+          required String subtitle,
+          required bool selected,
+          required VoidCallback onTap,
+        }) {
+          return Material(
+            color: selected
+                ? colors.primary.withValues(alpha: 0.1)
+                : colors.surfaceContainerHighest.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: selected
+                        ? colors.primary.withValues(alpha: 0.45)
+                        : Colors.transparent,
+                    width: 1.2,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? colors.primary.withValues(alpha: 0.15)
+                            : colors.onSurface.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        icon,
+                        size: 20,
+                        color: selected
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.65),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: selected
+                                  ? colors.primary
+                                  : colors.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color:
+                                  colors.onSurface.withValues(alpha: 0.45),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked,
+                      size: 21,
+                      color: selected
+                          ? colors.primary
+                          : colors.onSurface.withValues(alpha: 0.3),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        return StatefulBuilder(
+          builder: (context, setSheetState) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colors.onSurface.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      '选择报告形式'.tr,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurface.withValues(alpha: 0.45),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  optionTile(
+                    icon: Icons.photo_library_outlined,
+                    title: '带图片'.tr,
+                    subtitle: '展示作品封面，最多 {n} 条'.trf({'n': 300}),
+                    selected: showPosters,
+                    onTap: () => setSheetState(() => showPosters = true),
+                  ),
+                  const SizedBox(height: 8),
+                  optionTile(
+                    icon: Icons.view_timeline_outlined,
+                    title: '不带图片'.tr,
+                    subtitle: '月度时间轴，年度按月分组'.tr,
+                    selected: !showPosters,
+                    onTap: () => setSheetState(() => showPosters = false),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: FilledButton.icon(
+                      onPressed: () =>
+                          Navigator.pop(sheetContext, showPosters),
+                      style: FilledButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      icon: const Icon(Icons.link, size: 19),
+                      label: Text(
+                        '生成分享链接'.tr,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _createReportLink() async {
+    final filtered = _filtered;
+    if (filtered.isEmpty) {
+      ToastUtil.show(context, '当前筛选下没有标记，无法生成海报'.tr);
+      return;
+    }
+    final showPosters = await _chooseReportAppearance();
+    if (showPosters == null || !mounted) return;
+
+    var items = showPosters
+        ? filtered
+            .where((item) => item.type == 'movie' || item.type == 'book')
+            .toList()
+        : filtered
+            .where((item) => journalItemReportStatus(item) != null)
+            .toList();
+    if (showPosters && items.isEmpty) {
+      if (!mounted) return;
+      ToastUtil.show(context, '当前海报没有影视或书籍记录，无法生成报告'.tr);
+      return;
+    }
+    if (!showPosters && items.isEmpty) {
+      if (!mounted) return;
+      ToastUtil.show(context, '当前没有已看或在看的影视、书籍或游戏记录'.tr);
+      return;
+    }
+    // 年报按月只保留同一作品一次，避免多集/多章事件重复占据月列表。
+    if (!showPosters && _scope == 1) {
+      final seen = <String>{};
+      items = items.where((item) {
+        final month = '${item.date.year}-${item.date.month}';
+        final identity = item.parentId.isNotEmpty
+            ? item.parentId
+            : '${item.type}|${item.title}';
+        return seen.add('$month|${item.type}|$identity');
+      }).toList();
+    }
+
+    setState(() {
+      _creatingLink = true;
+    });
+    final service = MovieShareService();
+    try {
+      final entries = items
+          .map((item) => AnnualReportShareEntry(
+                mediaType: item.type,
+                title: item.title,
+                date: item.date,
+                creators: item.creators,
+                rating: item.rating,
+                coverPath: item.path,
+                status: showPosters ? null : journalItemReportStatus(item),
+              ))
+          .toList();
+      final title = showPosters
+          ? (_scope == 0
+              ? '${_anchor.year} 年 ${_anchor.month} 月观影阅读报告'
+              : '${_anchor.year} 年度观影阅读报告')
+          : (_scope == 0
+              ? '${_anchor.year} 年 ${_anchor.month} 月记录'
+              : '${_anchor.year} 年度记录');
+      final result = _scope == 0
+          ? await service.createMonthlyReportShare(
+              year: _anchor.year,
+              month: _anchor.month,
+              dateMode: widget.dateMode,
+              entries: entries,
+              showPosters: showPosters,
+            )
+          : await service.createAnnualReportShare(
+              year: _anchor.year,
+              dateMode: widget.dateMode,
+              entries: entries,
+              showPosters: showPosters,
+            );
+      if (!mounted) return;
+      await Share.share(
+        result.url,
+        subject: title,
+      );
+    } catch (error) {
+      if (mounted) {
+        ToastUtil.show(context, '生成分享链接失败：{e}'.trf({'e': error}));
+      }
+    } finally {
+      service.dispose();
+      if (mounted) {
+        setState(() {
+          _creatingLink = false;
+          _capturing = false;
+          _renderForCapture = false;
+        });
+      }
+    }
   }
 
   Widget _layoutPanel(ColorScheme colors) {
@@ -1401,9 +1695,8 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
     for (final item in filtered) {
       final path = item.path;
       if (path == null || !paths.add(path)) continue;
-      providers.add(path.startsWith('http')
-          ? NetworkImage(path)
-          : FileImage(File(path)));
+      providers.add(
+          path.startsWith('http') ? NetworkImage(path) : FileImage(File(path)));
     }
 
     Future<void> warm(ImageProvider provider) async {
@@ -1430,6 +1723,27 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
     }
   }
 
+  Future<Uint8List> _capturePosterBytes(List<JournalItem> filtered) async {
+    await WidgetsBinding.instance.endOfFrame;
+    await _warmImages(filtered);
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    final boundary =
+        _posterKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) throw Exception('无法获取海报边界'.tr);
+    const maxTextureSide = 12000.0;
+    final longestSide = math.max(boundary.size.width, boundary.size.height);
+    final ratio = math.min(3.0, maxTextureSide / longestSide);
+    final image = await boundary.toImage(pixelRatio: ratio);
+    try {
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) throw Exception('无法生成图片数据'.tr);
+      return Uint8List.fromList(byteData.buffer.asUint8List());
+    } finally {
+      image.dispose();
+    }
+  }
+
   Future<void> _share() async {
     if (_filtered.isEmpty) {
       ToastUtil.show(context, '当前筛选下没有标记，无法生成海报'.tr);
@@ -1438,31 +1752,16 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
     final filtered = _filtered;
     setState(() {
       _generating = true;
-      _capturing = true; // 隐藏红色移除角标
-      // 切到全量树：预览态的懒加载 sliver 不会离屏绘制，无法直接长截图
+      _capturing = true;
       _renderForCapture = true;
     });
     try {
-      // 等全量树完成首帧布局，再预解码图片，最后多等两帧确保纹理上屏
-      await WidgetsBinding.instance.endOfFrame;
-      await _warmImages(filtered);
-      await WidgetsBinding.instance.endOfFrame;
-      await WidgetsBinding.instance.endOfFrame;
-      final boundary = _posterKey.currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
-      if (boundary == null) throw Exception('无法获取海报边界'.tr);
-      // 长海报（如全年列表/网格）逻辑高度可达上万像素，固定 3.0 倍率会超出
-      // GPU 纹理边长上限导致截图被截断；按实际尺寸自适应，限制输出最长边
-      const maxTextureSide = 12000.0;
-      final longestSide = math.max(boundary.size.width, boundary.size.height);
-      final ratio = math.min(3.0, maxTextureSide / longestSide);
-      final image = await boundary.toImage(pixelRatio: ratio);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) throw Exception('无法生成图片数据'.tr);
+      final posterBytes = await _capturePosterBytes(filtered);
+      if (!mounted) return;
       final tempDir = await getTemporaryDirectory();
       final file = File(
           '${tempDir.path}/journal_poster_${_anchor.year}${_anchor.month}_${_scope}_${DateTime.now().millisecondsSinceEpoch}.png');
-      await file.writeAsBytes(byteData.buffer.asUint8List());
+      await file.writeAsBytes(posterBytes);
       await Share.shareXFiles(
         [XFile(file.path)],
         text: '$_periodText${'海报墙 · MookNote'.tr}',
@@ -1474,7 +1773,7 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
         setState(() {
           _generating = false;
           _capturing = false;
-          _renderForCapture = false; // 回到懒加载预览
+          _renderForCapture = false;
         });
       }
     }

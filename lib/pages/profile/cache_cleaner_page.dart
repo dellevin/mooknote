@@ -31,7 +31,6 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
   bool _cleaning = false;
   Object? _analysisError;
   CacheScanProgress? _progress;
-  DateTime? _lastAnalysisAt;
   CacheCleanResult? _lastCleanResult;
 
   @override
@@ -56,10 +55,7 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
     try {
       final result = await _cleaner.analyze(onProgress: _onScanProgress);
       if (!mounted) return;
-      setState(() {
-        _scan = result;
-        _lastAnalysisAt = DateTime.now();
-      });
+      setState(() => _scan = result);
     } catch (error) {
       if (!mounted) return;
       setState(() => _analysisError = error);
@@ -138,6 +134,7 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheCategory.temp => '临时文件'.tr,
         CacheCategory.systemCache => '可再生成缓存'.tr,
         CacheCategory.emptyDirs => '空文件夹'.tr,
+        CacheCategory.orphanData => '孤立关联数据'.tr,
       };
 
   IconData _categoryIcon(CacheCategory category) => switch (category) {
@@ -145,6 +142,7 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheCategory.temp => Icons.folder_outlined,
         CacheCategory.systemCache => Icons.web_asset_off_outlined,
         CacheCategory.emptyDirs => Icons.folder_off_outlined,
+        CacheCategory.orphanData => Icons.link_off_outlined,
       };
 
   String _categoryDescription(CacheCategory category) => switch (category) {
@@ -153,6 +151,7 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheCategory.systemCache =>
           '仅包含 cache、code cache 和 WebView 缓存，可自动重新生成'.tr,
         CacheCategory.emptyDirs => '不包含文件；清理不会影响已保存内容'.tr,
+        CacheCategory.orphanData => '父记录已不存在的残留关联；默认不选，清理后不可恢复'.tr,
       };
 
   String _categorySource(CacheCategory category) => switch (category) {
@@ -161,6 +160,8 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheCategory.systemCache =>
           '应用缓存、code cache，以及 WebView 中明确识别的 cache/code cache 子目录。'.tr,
         CacheCategory.emptyDirs => '图片目录和缓存目录中的空文件夹，以及相关文件清理后可变空的文件夹。'.tr,
+        CacheCategory.orphanData =>
+          '数据库中父记录已物理删除，但仍残留的评价、章节、关卡、人物关联、角色、片单条目和自定义模块子记录。'.tr,
       };
 
   String _categoryReason(CacheCategory category) => switch (category) {
@@ -170,6 +171,8 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheCategory.systemCache =>
           '仅统计可重新生成的缓存目录；Cookies、Local Storage、IndexedDB 等持久站点数据不在扫描和清理范围内。'.tr,
         CacheCategory.emptyDirs => '目录本身没有文件，或只有清理所选类别后才会变空的目录才会归入此类。'.tr,
+        CacheCategory.orphanData =>
+          '仅当对应父记录在数据库中完全不存在时才会归入；仍处于回收站的软删除记录及其关联不会被清理。'.tr,
       };
 
   String _categoryRisk(CacheCategory category) => switch (category) {
@@ -179,6 +182,8 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
           '缓存会在使用应用时重新生成；部分页面首次重新加载可能变慢，不会清除已保存内容或登录数据。'.tr,
         CacheCategory.emptyDirs =>
           '只删除空文件夹，不会单独删除文件；与其他类别一起选择时，仍会按所选类别清理对应内容。'.tr,
+        CacheCategory.orphanData =>
+          '会永久删除无法再从父记录访问的数据库子记录；独立同步记录会同时写入删除墓碑，避免再次同步回来。'.tr,
       };
 
   String _categorySummary(CacheScanResult scan, CacheCategory category) {
@@ -188,12 +193,6 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
       'n': count,
       'size': CacheScanResult.formatSize(size),
     });
-  }
-
-  String _formatAnalysisTime(DateTime time) {
-    String twoDigits(int value) => value.toString().padLeft(2, '0');
-    return '${time.year}-${twoDigits(time.month)}-${twoDigits(time.day)} '
-        '${twoDigits(time.hour)}:${twoDigits(time.minute)}';
   }
 
   void _toggleCategory(CacheCategory category) {
@@ -283,6 +282,7 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheScanPhase.images => '正在扫描图片'.tr,
         CacheScanPhase.temp => '正在扫描临时文件'.tr,
         CacheScanPhase.systemCache => '正在扫描系统缓存'.tr,
+        CacheScanPhase.orphanData => '正在检查孤立关联数据'.tr,
         CacheScanPhase.summary => '正在汇总扫描结果'.tr,
       };
 
@@ -581,9 +581,12 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         _buildGroup(
           id: 'review',
           title: '建议检查'.tr,
-          subtitle: '删除前请确认图片不再需要'.tr,
+          subtitle: '孤立记录与未引用图片，清理后不可恢复'.tr,
           icon: Icons.fact_check_outlined,
-          categories: const [CacheCategory.images],
+          categories: const [
+            CacheCategory.orphanData,
+            CacheCategory.images,
+          ],
           scan: scan,
           colors: colors,
         ),
@@ -696,48 +699,32 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
               color: colors.onSurface.withValues(alpha: 0.45),
             ),
           ),
-          if (_lastAnalysisAt != null) ...[
-            const SizedBox(height: 14),
-            Text(
-              '上次分析：{time}'.trf({
-                'time': _formatAnalysisTime(_lastAnalysisAt!),
-              }),
-              key: const Key('cache-last-analysis'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.onSurface.withValues(alpha: 0.55),
+          const SizedBox(height: 14),
+          Wrap(
+            key: const Key('cache-scan-completeness'),
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Icon(
+                scan.isComplete
+                    ? Icons.check_circle_outline
+                    : Icons.warning_amber_outlined,
+                size: 15,
+                color: scan.isComplete ? colors.onSurfaceVariant : colors.error,
               ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              key: const Key('cache-scan-completeness'),
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Icon(
-                  scan.isComplete
-                      ? Icons.check_circle_outline
-                      : Icons.warning_amber_outlined,
-                  size: 15,
+              Text(
+                scan.isComplete ? '扫描完整'.tr : '扫描不完整'.tr,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                   color:
                       scan.isComplete ? colors.onSurfaceVariant : colors.error,
                 ),
-                Text(
-                  scan.isComplete ? '扫描完整'.tr : '扫描不完整'.tr,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: scan.isComplete
-                        ? colors.onSurfaceVariant
-                        : colors.error,
-                  ),
-                ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -760,92 +747,90 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
       key: Key('cache-category-${category.name}'),
       color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
       borderRadius: BorderRadius.circular(12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Expanded(
-            child: Semantics(
-              key: Key('cache-category-${category.name}-semantics'),
-              container: true,
-              checked: selected,
-              enabled: enabled,
-              label: '$label, $summary, $description',
+          Semantics(
+            key: Key('cache-category-${category.name}-semantics'),
+            container: true,
+            checked: selected,
+            enabled: enabled,
+            label: '$label, $summary, $description',
+            onTap: enabled ? () => _toggleCategory(category) : null,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
               onTap: enabled ? () => _toggleCategory(category) : null,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: enabled ? () => _toggleCategory(category) : null,
-                child: ExcludeSemantics(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 0, 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Checkbox(
-                          value: selected,
-                          onChanged:
-                              enabled ? (_) => _toggleCategory(category) : null,
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 48, 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Checkbox(
+                        value: selected,
+                        onChanged:
+                            enabled ? (_) => _toggleCategory(category) : null,
+                      ),
+                      const SizedBox(width: 4),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: Icon(
+                          _categoryIcon(category),
+                          size: 20,
+                          color: colors.onSurfaceVariant,
                         ),
-                        const SizedBox(width: 4),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 14),
-                          child: Icon(
-                            _categoryIcon(category),
-                            size: 20,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 10, bottom: 8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 2,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      label,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 10, bottom: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 2,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    label,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
                                     ),
-                                    Text(
-                                      cardSummary,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: colors.onSurface
-                                            .withValues(alpha: 0.55),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  description,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.35,
-                                    color: colors.onSurface
-                                        .withValues(alpha: 0.55),
                                   ),
+                                  Text(
+                                    cardSummary,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: colors.onSurface
+                                          .withValues(alpha: 0.55),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                description,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.35,
+                                  color:
+                                      colors.onSurface.withValues(alpha: 0.55),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6, right: 4),
+          Positioned(
+            top: 6,
+            right: 4,
             child: IconButton(
               key: Key('cache-category-details-${category.name}'),
               tooltip: '查看{category}详情'.trf({'category': label}),

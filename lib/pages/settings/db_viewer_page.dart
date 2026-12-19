@@ -784,8 +784,17 @@ class _DbQueryPageState extends State<DbQueryPage> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                IconButton.filled(
+                IconButton(
                   onPressed: _running ? null : _run,
+                  style: IconButton.styleFrom(
+                    foregroundColor: colors.onSurface,
+                    backgroundColor: colors.surfaceContainerHigh,
+                    disabledForegroundColor:
+                        colors.onSurface.withValues(alpha: 0.38),
+                    disabledBackgroundColor:
+                        colors.surfaceContainerHigh.withValues(alpha: 0.5),
+                    side: BorderSide(color: colors.outlineVariant),
+                  ),
                   icon: const Icon(Icons.play_arrow, size: 20),
                 ),
               ],

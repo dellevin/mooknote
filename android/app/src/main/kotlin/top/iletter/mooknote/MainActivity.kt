@@ -1,6 +1,7 @@
 package top.iletter.mooknote
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
@@ -31,6 +32,7 @@ class MainActivity : FlutterActivity() {
     private val IMAGE_SAVE_REQUEST_CODE = 8472
     private val FILE_EXPORT_REQUEST_CODE = 8473
     private val LAN_SYNC_CHANNEL = "top.iletter.mooknote/lan_sync"
+    private val DEBUG_STATS_CHANNEL = "top.iletter.mooknote/debug_stats"
     private var multicastLock: WifiManager.MulticastLock? = null
     private var pendingImageSaveResult: MethodChannel.Result? = null
     private var pendingImageBytes: ByteArray? = null
@@ -86,6 +88,24 @@ class MainActivity : FlutterActivity() {
                 }
                 "getCurrentIcon" -> {
                     result.success(getCurrentIcon())
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEBUG_STATS_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getMemoryStats" -> {
+                    Thread {
+                        try {
+                            val stats = getMemoryStats()
+                            runOnUiThread { result.success(stats) }
+                        } catch (e: Exception) {
+                            runOnUiThread {
+                                result.error("MEMORY_STATS_FAILED", e.message, null)
+                            }
+                        }
+                    }.start()
                 }
                 else -> result.notImplemented()
             }
@@ -196,6 +216,30 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /// 统计本应用全部进程的 PSS 内存总和（KB）与进程数，供调试悬浮窗显示。
+    private fun getMemoryStats(): Map<String, Any> {
+        val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val processPrefix = "$packageName:"
+        val pids = activityManager.runningAppProcesses
+            ?.filter {
+                it.processName == packageName || it.processName.startsWith(processPrefix)
+            }
+            ?.mapTo(mutableSetOf()) { it.pid }
+            ?: mutableSetOf()
+        // 某些设备的列表可能尚未包含当前进程，始终补上自己。
+        pids.add(android.os.Process.myPid())
+
+        var totalPssKb = 0L
+        val memoryInfos = activityManager.getProcessMemoryInfo(pids.toIntArray())
+        memoryInfos?.forEach { info ->
+            if (info != null) totalPssKb += info.totalPss
+        }
+        return mapOf(
+            "totalPssKb" to totalPssKb,
+            "processCount" to pids.size
+        )
     }
 
     private fun saveImageWithMediaStore(

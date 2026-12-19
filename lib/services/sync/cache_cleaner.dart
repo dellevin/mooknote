@@ -7,10 +7,18 @@ import '../../data/gallery/image_asset_dao.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/image_path_helper.dart';
 import '../../utils/user_prefs.dart';
+import 'incremental/sync_tombstones.dart';
 
-enum CacheCategory { images, temp, systemCache, emptyDirs }
+enum CacheCategory { images, temp, systemCache, emptyDirs, orphanData }
 
-enum CacheScanPhase { databaseReferences, images, temp, systemCache, summary }
+enum CacheScanPhase {
+  databaseReferences,
+  images,
+  temp,
+  systemCache,
+  orphanData,
+  summary,
+}
 
 class CacheScanProgress {
   final CacheScanPhase phase;
@@ -43,6 +51,7 @@ class CacheCleaner {
     var temp = const _DeleteStats();
     var systemCache = const _DeleteStats();
     var emptyDirs = const _DeleteStats();
+    var orphanData = const _DeleteStats();
     var metadataRemoved = 0;
     var metadataFailed = 0;
 
@@ -72,16 +81,21 @@ class CacheCleaner {
     if (categories.contains(CacheCategory.emptyDirs)) {
       emptyDirs = await _cleanEmptyDirectories();
     }
+    if (categories.contains(CacheCategory.orphanData)) {
+      orphanData = await _cleanOrphanData();
+    }
 
     return CacheCleanResult(
       images: images.deleted,
       temp: temp.deleted,
       systemCache: systemCache.deleted,
       emptyDirs: emptyDirs.deleted,
+      orphanData: orphanData.deleted,
       failed: images.failed +
           temp.failed +
           systemCache.failed +
           emptyDirs.failed +
+          orphanData.failed +
           metadataFailed,
       protected: images.protected,
       metadataRemoved: metadataRemoved,
@@ -161,7 +175,7 @@ class CacheCleaner {
               failures++;
             }
           } else if (entity is Directory &&
-              path.basename(entity.path).startsWith(_restoreStagingPrefix)) {
+              isMooknoteTempDirectory(path.basename(entity.path))) {
             try {
               final stat = await entity.stat();
               if (_isAtLeastOneHourOld(stat.modified, now)) {
@@ -194,6 +208,10 @@ class CacheCleaner {
         cacheAnalysis.system + await _scanSystemCache(onFile: fileScanned);
     failures += system.failed;
 
+    startPhase(CacheScanPhase.orphanData);
+    final orphanData = await _scanOrphanData();
+    failures += orphanData.$2;
+
     startPhase(CacheScanPhase.summary);
     return CacheScanResult(
       images: imageAnalysis.scan.files,
@@ -207,6 +225,7 @@ class CacheCleaner {
         imageAnalysis.emptyDirsByRequiredMask,
         cacheAnalysis.emptyDirsByRequiredMask,
       ),
+      orphanData: orphanData.$1,
       scanFailures: failures,
     );
   }
@@ -289,7 +308,7 @@ class CacheCleaner {
             : null,
         includeDirectory: isApplicationCache
             ? (directory) =>
-                !path.basename(directory.path).startsWith(_restoreStagingPrefix)
+                !isMooknoteTempDirectory(path.basename(directory.path))
             : null,
       );
     }
@@ -388,7 +407,7 @@ class CacheCleaner {
       try {
         await for (final entity in dir.list(followLinks: false)) {
           if (entity is Directory) {
-            if (path.basename(entity.path).startsWith(_restoreStagingPrefix)) {
+            if (isMooknoteTempDirectory(path.basename(entity.path))) {
               try {
                 final stat = await entity.stat();
                 if (_isAtLeastOneHourOld(stat.modified, now)) {
@@ -682,15 +701,26 @@ class CacheCleaner {
     'note_share_',
     'mooknote_download',
     'mooknote_bidir',
+    'mooknote_lan_',
     'mooknote_backup_temp_',
     'mooknote_data_',
     'mooknote_export_',
   ];
 
-  static const _restoreStagingPrefix = 'mooknote_restore_';
+  static const _tempDirectoryPrefixes = [
+    'mooknote_restore_',
+    'mooknote_dl_',
+  ];
 
   static bool isMooknoteTempFile(String name) {
     for (final prefix in _tempPrefixes) {
+      if (name.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
+  static bool isMooknoteTempDirectory(String name) {
+    for (final prefix in _tempDirectoryPrefixes) {
       if (name.startsWith(prefix)) return true;
     }
     return false;
@@ -727,7 +757,7 @@ class CacheCleaner {
             result += const _DeleteStats(failed: 1);
           }
         } else if (entity is Directory &&
-            path.basename(entity.path).startsWith(_restoreStagingPrefix)) {
+            isMooknoteTempDirectory(path.basename(entity.path))) {
           try {
             final stat = await entity.stat();
             if (_isAtLeastOneHourOld(stat.modified, now)) {
@@ -753,7 +783,7 @@ class CacheCleaner {
     try {
       await for (final entity in dir.list(followLinks: false)) {
         if (entity is Directory) {
-          if (path.basename(entity.path).startsWith(_restoreStagingPrefix)) {
+          if (isMooknoteTempDirectory(path.basename(entity.path))) {
             try {
               final stat = await entity.stat();
               if (_isAtLeastOneHourOld(stat.modified, now)) {
@@ -870,6 +900,47 @@ class CacheCleaner {
     return result;
   }
 
+  Future<(int, int)> _scanOrphanData() async {
+    final db = await DatabaseHelper.instance.database;
+    var count = 0;
+    var failed = 0;
+    for (final rule in _orphanRules) {
+      try {
+        final rows = await db.rawQuery(
+          'SELECT COUNT(*) AS count FROM ${rule.table} WHERE ${rule.where}',
+        );
+        count += (rows.first['count'] as num?)?.toInt() ?? 0;
+      } catch (_) {
+        failed++;
+      }
+    }
+    return (count, failed);
+  }
+
+  Future<_DeleteStats> _cleanOrphanData() async {
+    final db = await DatabaseHelper.instance.database;
+    var deleted = 0;
+    var failed = 0;
+    await db.transaction((txn) async {
+      for (final rule in _orphanRules) {
+        try {
+          if (rule.recordTombstone) {
+            final rows = await txn.rawQuery(
+              'SELECT id FROM ${rule.table} WHERE ${rule.where}',
+            );
+            for (final row in rows) {
+              await SyncTombstones.record(rule.table, row['id'] as String, txn);
+            }
+          }
+          deleted += await txn.delete(rule.table, where: rule.where);
+        } catch (_) {
+          failed++;
+        }
+      }
+    });
+    return _DeleteStats(deleted: deleted, failed: failed);
+  }
+
   Future<_DeleteStats> _cleanEmptyDirectories() async {
     final appDirPath = await ImagePathHelper.getAppDir();
     final cacheDir = await getApplicationCacheDirectory();
@@ -906,11 +977,71 @@ class CacheCleaner {
   }
 }
 
+class _OrphanRule {
+  final String table;
+  final String where;
+  final bool recordTombstone;
+
+  const _OrphanRule(this.table, this.where, {this.recordTombstone = true});
+}
+
+const _orphanRules = [
+  _OrphanRule('movie_reviews',
+      'NOT EXISTS (SELECT 1 FROM movies parent WHERE parent.id = movie_id)'),
+  _OrphanRule('movie_posters',
+      'NOT EXISTS (SELECT 1 FROM movies parent WHERE parent.id = movie_id)',
+      recordTombstone: false),
+  _OrphanRule('movie_episodes',
+      'NOT EXISTS (SELECT 1 FROM movies parent WHERE parent.id = movie_id)',
+      recordTombstone: false),
+  _OrphanRule('movie_people',
+      'NOT EXISTS (SELECT 1 FROM movies parent WHERE parent.id = movie_id) OR NOT EXISTS (SELECT 1 FROM people parent WHERE parent.id = person_id)',
+      recordTombstone: false),
+  _OrphanRule('movie_characters',
+      'NOT EXISTS (SELECT 1 FROM movies parent WHERE parent.id = movie_id)'),
+  _OrphanRule('book_reviews',
+      'NOT EXISTS (SELECT 1 FROM books parent WHERE parent.id = book_id)'),
+  _OrphanRule('book_excerpts',
+      'NOT EXISTS (SELECT 1 FROM books parent WHERE parent.id = book_id)'),
+  _OrphanRule('book_chapters',
+      'NOT EXISTS (SELECT 1 FROM books parent WHERE parent.id = book_id)',
+      recordTombstone: false),
+  _OrphanRule('book_people',
+      'NOT EXISTS (SELECT 1 FROM books parent WHERE parent.id = book_id) OR NOT EXISTS (SELECT 1 FROM people parent WHERE parent.id = person_id)',
+      recordTombstone: false),
+  _OrphanRule('book_characters',
+      'NOT EXISTS (SELECT 1 FROM books parent WHERE parent.id = book_id)'),
+  _OrphanRule('game_reviews',
+      'NOT EXISTS (SELECT 1 FROM games parent WHERE parent.id = game_id)'),
+  _OrphanRule('game_screenshots',
+      'NOT EXISTS (SELECT 1 FROM games parent WHERE parent.id = game_id)',
+      recordTombstone: false),
+  _OrphanRule('game_completions',
+      'NOT EXISTS (SELECT 1 FROM games parent WHERE parent.id = game_id)',
+      recordTombstone: false),
+  _OrphanRule('game_levels',
+      'NOT EXISTS (SELECT 1 FROM games parent WHERE parent.id = game_id)',
+      recordTombstone: false),
+  _OrphanRule('game_people',
+      'NOT EXISTS (SELECT 1 FROM games parent WHERE parent.id = game_id) OR NOT EXISTS (SELECT 1 FROM people parent WHERE parent.id = person_id)',
+      recordTombstone: false),
+  _OrphanRule('game_characters',
+      'NOT EXISTS (SELECT 1 FROM games parent WHERE parent.id = game_id)'),
+  _OrphanRule('playlist_items',
+      'NOT EXISTS (SELECT 1 FROM playlists parent WHERE parent.id = playlist_id)',
+      recordTombstone: false),
+  _OrphanRule('custom_module_designs',
+      'NOT EXISTS (SELECT 1 FROM custom_modules parent WHERE parent.id = module_id)'),
+  _OrphanRule('custom_module_items',
+      'NOT EXISTS (SELECT 1 FROM custom_modules parent WHERE parent.id = module_id)'),
+];
+
 class CacheCleanResult {
   final int images;
   final int temp;
   final int systemCache;
   final int emptyDirs;
+  final int orphanData;
   final int failed;
   final int protected;
   final int metadataRemoved;
@@ -920,12 +1051,13 @@ class CacheCleanResult {
     required this.temp,
     required this.systemCache,
     required this.emptyDirs,
+    this.orphanData = 0,
     this.failed = 0,
     this.protected = 0,
     this.metadataRemoved = 0,
   });
 
-  int get total => images + temp + systemCache + emptyDirs;
+  int get total => images + temp + systemCache + emptyDirs + orphanData;
   bool get partiallyCompleted => failed > 0;
 
   String get description {
@@ -950,6 +1082,7 @@ class CacheScanResult {
   final int systemCache;
   final int systemCacheSize;
   final int emptyDirs;
+  final int orphanData;
   final Map<int, int> emptyDirsByRequiredMask;
   final int scanFailures;
 
@@ -961,11 +1094,12 @@ class CacheScanResult {
     required this.systemCache,
     required this.systemCacheSize,
     required this.emptyDirs,
+    this.orphanData = 0,
     this.emptyDirsByRequiredMask = const {},
     this.scanFailures = 0,
   });
 
-  int get total => images + temp + systemCache + emptyDirs;
+  int get total => images + temp + systemCache + emptyDirs + orphanData;
   int get totalSize => imagesSize + tempSize + systemCacheSize;
   bool get isComplete => scanFailures == 0;
 
@@ -974,6 +1108,7 @@ class CacheScanResult {
         CacheCategory.temp => temp,
         CacheCategory.systemCache => systemCache,
         CacheCategory.emptyDirs => emptyDirs,
+        CacheCategory.orphanData => orphanData,
       };
 
   int sizeFor(CacheCategory category) => switch (category) {
@@ -981,6 +1116,7 @@ class CacheScanResult {
         CacheCategory.temp => tempSize,
         CacheCategory.systemCache => systemCacheSize,
         CacheCategory.emptyDirs => 0,
+        CacheCategory.orphanData => 0,
       };
 
   int countForCategories(Set<CacheCategory> categories) {

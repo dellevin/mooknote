@@ -27,6 +27,7 @@ import 'providers/app_provider.dart';
 import 'l10n/app_strings.dart';
 import 'widgets/frosted_background.dart';
 import 'widgets/app_system_bars.dart';
+import 'widgets/debug_memory_overlay.dart';
 import './widgets/app_overlay.dart';
 import 'package:umeng_common_sdk/umeng_common_sdk.dart';
 
@@ -634,12 +635,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                       ],
                     );
                   }
-                  // Android: 点击空白区域收起键盘
+                  // Android: 点击空白区域收起键盘；调试模式下叠加内存/进程悬浮窗
                   if (Platform.isAndroid) {
                     shell = GestureDetector(
                       onTap: () =>
                           FocusManager.instance.primaryFocus?.unfocus(),
-                      child: shell,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          shell,
+                          const DebugMemoryOverlay(),
+                        ],
+                      ),
                     );
                   }
                   return Platform.isAndroid
