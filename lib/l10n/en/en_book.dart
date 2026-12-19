@@ -173,6 +173,15 @@ const Map<String, String> enBook = {
 
   // 分享
   '分享海报': 'Share Poster',
+  '简约海报': 'Minimal Poster',
+  '书页签': 'Page Mark',
+  '藏书票': 'Bookplate',
+  '经典书籍信息海报': 'Classic book information poster',
+  '温暖纸张与书签布局': 'Warm paper and bookmark layout',
+  '复古藏书卡片布局': 'Vintage bookplate card layout',
+  '阅读档案': 'Reading Archive',
+  '扫码打开书籍详情': 'Scan to open book details',
+  '私人藏书票': 'Private Bookplate',
   '分享书籍：{title}': 'Shared book: {title}',
   '分享摘抄': 'Share Excerpt',
   '分享摘抄：{title}': 'Shared excerpt: {title}',

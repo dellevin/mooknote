@@ -9,6 +9,7 @@ import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../l10n/app_strings.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/title_cover_placeholder.dart';
 import 'media_journal_page.dart';
 
 /// 月度海报工作台：布局/筛选/元素可编辑，截图后系统分享
@@ -891,21 +892,17 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
   /// 同路径直接复用 ImageCache；cacheWidth 按显示像素限制解码尺寸。
   /// tileW 为逻辑像素的显示宽度。
   Widget _posterImage(JournalItem item, double tileW) {
+    final titleCover = TitleCoverPlaceholder(
+      title: item.title,
+      backgroundColor: widget.typeColor(item.type).withValues(alpha: 0.16),
+      textColor: widget.typeColor(item.type),
+      fontSize: (tileW * 0.13).clamp(8.0, 16.0).toDouble(),
+    );
     if (item.path == null) {
-      return Container(
-        color: widget.typeColor(item.type).withValues(alpha: 0.16),
-        child: Center(
-          child: Icon(widget.typeIcon(item.type),
-              size: 22, color: widget.typeColor(item.type)),
-        ),
-      );
+      return titleCover;
     }
     final cacheW = (tileW * MediaQuery.devicePixelRatioOf(context)).round();
-    final errorWidget = Container(
-      color: Colors.white.withValues(alpha: 0.6),
-      child: Icon(Icons.image_outlined,
-          size: 20, color: _ink.withValues(alpha: 0.25)),
-    );
+    final errorWidget = titleCover;
     final path = item.path!;
     if (path.startsWith('http')) {
       return Image.network(

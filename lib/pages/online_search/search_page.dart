@@ -8,6 +8,8 @@ import '../book/book_detail_page.dart';
 import '../note/note_detail_page.dart';
 import '../game/game_detail_page.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/app_overlay.dart';
+import '../../widgets/edit_sheets.dart';
 import '../../data/custom_module/custom_module_design_dao.dart';
 import '../custom_module/custom_module_detail_page.dart';
 import '../../utils/slide_up_page_route.dart';
@@ -57,6 +59,11 @@ class _SearchPageBodyState extends State<SearchPageBody> {
   bool _hasSearched = false;
   List<String> _matchingTags = [];
   String? _selectedTag;
+
+  String? _dateField;
+  bool _dateRangeMode = false;
+  DateTime? _dateStart;
+  DateTime? _dateEnd;
 
   // 模块激活设计缓存：moduleId -> design（null 表示无激活设计，仅匹配标题）
   final Map<String, CustomModuleDesign?> _designCache = {};
@@ -169,10 +176,359 @@ class _SearchPageBodyState extends State<SearchPageBody> {
     return design;
   }
 
+  bool get _hasDateFilter =>
+      _dateField != null &&
+      _dateStart != null &&
+      (!_dateRangeMode || _dateEnd != null);
+
+  List<(String, String)> get _dateFieldOptions => [
+        ('created', '创建时间'.tr),
+        ('movieRelease', '${'影视'.tr} · ${'上映时间'.tr}'),
+        ('movieWatch', '${'影视'.tr} · ${'观看日期'.tr}'),
+        ('bookPublish', '${'书籍'.tr} · ${'出版时间'.tr}'),
+        ('bookStart', '${'书籍'.tr} · ${'开始阅读时间'.tr}'),
+        ('bookFinish', '${'书籍'.tr} · ${'读完日期'.tr}'),
+        ('gameRelease', '${'游戏'.tr} · ${'发售时间'.tr}'),
+        ('gamePurchase', '${'游戏'.tr} · ${'购买时间'.tr}'),
+      ];
+
+  String _dateFieldLabel(String key) => _dateFieldOptions
+      .firstWhere((option) => option.$1 == key, orElse: () => (key, key))
+      .$2;
+
+  DateTime? _dateValue(String type, dynamic data) {
+    return switch (_dateField) {
+      'created' => switch (data) {
+          Movie m => m.createdAt,
+          Book b => b.createdAt,
+          Note n => n.createdAt,
+          Game g => g.createdAt,
+          CustomModuleItem item => item.createdAt,
+          _ => null,
+        },
+      'movieRelease' when type == 'movie' => (data as Movie).releaseDate,
+      'movieWatch' when type == 'movie' => (data as Movie).watchDate,
+      'bookPublish' when type == 'book' => (data as Book).publishDate,
+      'bookStart' when type == 'book' => (data as Book).startDate,
+      'bookFinish' when type == 'book' => (data as Book).finishDate,
+      'gameRelease' when type == 'game' => (data as Game).releaseDate,
+      'gamePurchase' when type == 'game' => (data as Game).purchaseDate,
+      _ => null,
+    };
+  }
+
+  DateTime _dateOnly(DateTime date) {
+    final local = date.toLocal();
+    return DateTime(local.year, local.month, local.day);
+  }
+
+  bool _matchesDateFilter(String type, dynamic data) {
+    if (!_hasDateFilter) return true;
+    final value = _dateValue(type, data);
+    if (value == null) return false;
+    final date = _dateOnly(value);
+    final start = _dateOnly(_dateStart!);
+    final end = _dateRangeMode ? _dateOnly(_dateEnd!) : start;
+    return !date.isBefore(start) && !date.isAfter(end);
+  }
+
+  void _addResult(List<_SearchResult> results, String type, dynamic data) {
+    if (_matchesDateFilter(type, data)) {
+      results.add(_SearchResult(type: type, data: data));
+    }
+  }
+
+  String _formatFilterDate(DateTime date) =>
+      '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}';
+
+  String get _dateFilterLabel {
+    if (!_hasDateFilter) return '时间筛选'.tr;
+    final field = _dateFieldLabel(_dateField!);
+    final start = _formatFilterDate(_dateStart!);
+    if (!_dateRangeMode) return '$field · $start';
+    return '$field · $start–${_formatFilterDate(_dateEnd!)}';
+  }
+
+  void _clearDateFilter() {
+    setState(() {
+      _dateField = null;
+      _dateRangeMode = false;
+      _dateStart = null;
+      _dateEnd = null;
+    });
+    _performSearch();
+  }
+
+  Future<void> _showDateFilterSheet() async {
+    var field = _dateField ?? 'created';
+    var rangeMode = _dateRangeMode;
+    var start = _dateStart ?? DateTime.now();
+    var end = _dateEnd ?? start;
+    final colors = Theme.of(context).colorScheme;
+    final applied = await appModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: colors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          Widget modeButton(String label, bool selected, VoidCallback onTap) {
+            return Expanded(
+              child: GestureDetector(
+                onTap: onTap,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  decoration: BoxDecoration(
+                    color: selected ? colors.primary : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(label, style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? colors.onPrimary : colors.onSurface.withValues(alpha: 0.55),
+                  )),
+                ),
+              ),
+            );
+          }
+
+          Widget fieldButton(
+              String key, String label, IconData icon, double width) {
+            final selected = field == key;
+            return SizedBox(
+              width: width,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => setSheetState(() => field = key),
+                  borderRadius: BorderRadius.circular(10),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? colors.primary.withValues(alpha: 0.1)
+                          : colors.surfaceContainerHighest
+                              .withValues(alpha: 0.42),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: selected
+                            ? colors.primary.withValues(alpha: 0.5)
+                            : colors.outlineVariant.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(children: [
+                      Icon(icon,
+                          size: 16,
+                          color: selected
+                              ? colors.primary
+                              : colors.onSurface.withValues(alpha: 0.45)),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: selected
+                                  ? colors.primary
+                                  : colors.onSurface.withValues(alpha: 0.7),
+                            )),
+                      ),
+                      if (selected) ...[
+                        const SizedBox(width: 4),
+                        Icon(Icons.check_circle_rounded,
+                            size: 15, color: colors.primary),
+                      ],
+                    ]),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          Widget fieldGroup(String label,
+              List<(String, String, IconData)> options) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 2, bottom: 6),
+                    child: Text(label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface.withValues(alpha: 0.38),
+                        )),
+                  ),
+                  LayoutBuilder(builder: (context, constraints) {
+                    final width = options.length == 1
+                        ? constraints.maxWidth
+                        : (constraints.maxWidth - 8) / 2;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final option in options)
+                          fieldButton(
+                              option.$1, option.$2, option.$3, width),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            );
+          }
+
+          Widget dateRow(String label, DateTime date, VoidCallback onTap) {
+            return ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              leading: Icon(Icons.calendar_today_outlined, size: 19, color: colors.primary),
+              title: Text(label, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.45))),
+              subtitle: Text(_formatFilterDate(date), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: colors.onSurface)),
+              trailing: Icon(Icons.chevron_right, color: colors.onSurface.withValues(alpha: 0.3)),
+              onTap: onTap,
+            );
+          }
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 12, bottom: 8),
+                    decoration: BoxDecoration(
+                      color: colors.onSurface.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 8, 8),
+                  child: Row(children: [
+                    Expanded(child: Text('时间筛选'.tr, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colors.onSurface))),
+                    if (_hasDateFilter)
+                      TextButton(onPressed: () => Navigator.pop(sheetContext, false), child: Text('清除筛选'.tr)),
+                    TextButton(onPressed: () => Navigator.pop(sheetContext, true), child: Text('确定'.tr)),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text('时间字段'.tr,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: colors.onSurface,
+                            )),
+                      ),
+                      fieldGroup('通用'.tr, [
+                        ('created', '创建时间'.tr,
+                            Icons.calendar_month_outlined),
+                      ]),
+                      fieldGroup('影视'.tr, [
+                        ('movieRelease', '上映时间'.tr,
+                            Icons.movie_creation_outlined),
+                        ('movieWatch', '观看日期'.tr,
+                            Icons.visibility_outlined),
+                      ]),
+                      fieldGroup('书籍'.tr, [
+                        ('bookPublish', '出版时间'.tr,
+                            Icons.auto_stories_outlined),
+                        ('bookStart', '开始阅读时间'.tr,
+                            Icons.play_arrow_outlined),
+                        ('bookFinish', '读完日期'.tr,
+                            Icons.task_alt_outlined),
+                      ]),
+                      fieldGroup('游戏'.tr, [
+                        ('gameRelease', '发售时间'.tr,
+                            Icons.event_outlined),
+                        ('gamePurchase', '购买时间'.tr,
+                            Icons.shopping_bag_outlined),
+                      ]),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Row(children: [
+                    modeButton('固定日期'.tr, !rangeMode, () => setSheetState(() => rangeMode = false)),
+                    modeButton('日期区间'.tr, rangeMode, () => setSheetState(() => rangeMode = true)),
+                  ]),
+                ),
+                const SizedBox(height: 8),
+                dateRow(rangeMode ? '开始日期'.tr : '固定日期'.tr, start, () async {
+                  final picked = await showDatePickerSheet(
+                    context: sheetContext,
+                    title: rangeMode ? '开始日期'.tr : '固定日期'.tr,
+                    initial: start,
+                    firstDate: DateTime(1900),
+                    lastDate: rangeMode ? end : DateTime(2100, 12, 31),
+                  );
+                  if (picked != null) setSheetState(() => start = picked);
+                }),
+                if (rangeMode)
+                  dateRow('结束日期'.tr, end, () async {
+                    final picked = await showDatePickerSheet(
+                      context: sheetContext,
+                      title: '结束日期'.tr,
+                      initial: end,
+                      firstDate: start,
+                      lastDate: DateTime(2100, 12, 31),
+                    );
+                    if (picked != null) setSheetState(() => end = picked);
+                  }),
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+        );
+        },
+      ),
+    );
+    if (applied == null) return;
+    if (!applied) {
+      _clearDateFilter();
+      return;
+    }
+    setState(() {
+      _dateField = field;
+      _dateRangeMode = rangeMode;
+      _dateStart = start;
+      _dateEnd = rangeMode ? end : null;
+    });
+    _performSearch();
+  }
+
   Future<void> _performSearch() async {
     final token = ++_searchToken;
     final keyword = _searchController.text.trim();
-    if (keyword.isEmpty) {
+    if (keyword.isEmpty && !_hasDateFilter) {
       setState(() {
         _results = [];
         _hasSearched = false;
@@ -185,31 +541,31 @@ class _SearchPageBodyState extends State<SearchPageBody> {
     final kw = keyword.toLowerCase();
     final results = <_SearchResult>[];
 
-    final searchTags = parseTagSearchQuery(keyword);
+    final searchTags = keyword.isEmpty ? const <String>[] : parseTagSearchQuery(keyword);
 
     if (searchTags.isNotEmpty) {
       if (_showMovies) {
         for (final movie in provider.movies.where((m) =>
             !m.isDeleted && matchesAllSearchTags(m.genres, searchTags))) {
-          results.add(_SearchResult(type: 'movie', data: movie));
+          _addResult(results, 'movie', movie);
         }
       }
       if (_showBooks) {
         for (final book in provider.books.where((b) =>
             !b.isDeleted && matchesAllSearchTags(b.genres, searchTags))) {
-          results.add(_SearchResult(type: 'book', data: book));
+          _addResult(results, 'book', book);
         }
       }
       if (_showNotes) {
         for (final note in provider.notes.where(
             (n) => !n.isDeleted && matchesAllSearchTags(n.tags, searchTags))) {
-          results.add(_SearchResult(type: 'note', data: note));
+          _addResult(results, 'note', note);
         }
       }
       if (_showGames) {
         for (final game in provider.games.where((g) =>
             !g.isDeleted && matchesAllSearchTags(g.genres, searchTags))) {
-          results.add(_SearchResult(type: 'game', data: game));
+          _addResult(results, 'game', game);
         }
       }
 
@@ -223,62 +579,70 @@ class _SearchPageBodyState extends State<SearchPageBody> {
       return;
     }
 
-    // 云模式：影视/书籍/游戏在服务端，直接走服务器关键词搜索（标题/别名），
-    // 不参与本地内存过滤与分集/章节/关卡命中；笔记为全量实体，仍走内存
+    // 云模式下，关键词搜索沿用服务端搜索；仅按时间筛选时拉取完整列表。
     final cloudMode = provider.isCloudMovieMode;
     final cloudBookMode = provider.isCloudBookMode;
     final cloudGameMode = provider.isCloudGameMode;
     List<Movie> cloudMovies = const [];
-    if (cloudMode) {
+    if (cloudMode && _showMovies) {
       try {
-        cloudMovies = await provider.searchCloudMovies(keyword);
+        cloudMovies = keyword.isEmpty
+            ? await provider.cloudAllMovies()
+            : await provider.searchCloudMovies(keyword);
       } catch (e) {
         if (mounted) ToastUtil.show(context, '加载失败，请检查网络'.tr);
-        cloudMovies = const [];
       }
     }
     List<Book> cloudBooks = const [];
-    if (cloudBookMode) {
+    if (cloudBookMode && _showBooks) {
       try {
-        cloudBooks = await provider.searchCloudBooks(keyword);
+        cloudBooks = keyword.isEmpty
+            ? await provider.cloudAllBooks()
+            : await provider.searchCloudBooks(keyword);
       } catch (e) {
         if (mounted) ToastUtil.show(context, '加载失败，请检查网络'.tr);
-        cloudBooks = const [];
       }
     }
     List<Game> cloudGames = const [];
-    if (cloudGameMode) {
+    if (cloudGameMode && _showGames) {
       try {
-        cloudGames = await provider.searchCloudGames(keyword);
+        cloudGames = keyword.isEmpty
+            ? await provider.cloudAllGames()
+            : await provider.searchCloudGames(keyword);
       } catch (e) {
         if (mounted) ToastUtil.show(context, '加载失败，请检查网络'.tr);
-        cloudGames = const [];
       }
     }
 
-    // 分集/章节/关卡命中并入父类（云模式影视分集不在本地，跳过）
     final episodeParents = <String>{};
-    if (!cloudMode) {
-      final episodes = await provider.getAllMovieEpisodes();
-      episodeParents
-          .addAll(_matchingParentIds(episodes, (e) => _episodeMatch(e, kw), (e) => e.movieId));
+    final chapterParents = <String>{};
+    final levelParents = <String>{};
+    if (keyword.isNotEmpty) {
+      if (!cloudMode) {
+        final episodes = await provider.getAllMovieEpisodes();
+        episodeParents.addAll(_matchingParentIds(
+            episodes, (e) => _episodeMatch(e, kw), (e) => e.movieId));
+      }
+      final chapters = await provider.getAllBookChapters();
+      final levels = await provider.getAllGameLevels();
+      chapterParents.addAll(_matchingParentIds(
+          chapters, (c) => _chapterMatch(c, kw), (c) => c.bookId));
+      levelParents.addAll(_matchingParentIds(
+          levels, (l) => _levelMatch(l, kw), (l) => l.gameId));
     }
-    final chapters = await provider.getAllBookChapters();
-    final levels = await provider.getAllGameLevels();
-    final chapterParents =
-        _matchingParentIds(chapters, (c) => _chapterMatch(c, kw), (c) => c.bookId);
-    final levelParents =
-        _matchingParentIds(levels, (l) => _levelMatch(l, kw), (l) => l.gameId);
-    bool movieHit(Movie m) => _movieMatch(m, kw) || episodeParents.contains(m.id);
-    bool bookHit(Book b) => _bookMatch(b, kw) || chapterParents.contains(b.id);
-    bool gameHit(Game g) => _gameMatch(g, kw) || levelParents.contains(g.id);
+    bool movieHit(Movie m) => keyword.isEmpty ||
+        _movieMatch(m, kw) || episodeParents.contains(m.id);
+    bool bookHit(Book b) => keyword.isEmpty ||
+        _bookMatch(b, kw) || chapterParents.contains(b.id);
+    bool gameHit(Game g) => keyword.isEmpty ||
+        _gameMatch(g, kw) || levelParents.contains(g.id);
 
     if (_showMovies) {
       final movieHits = cloudMode
           ? cloudMovies
           : provider.movies.where((m) => !m.isDeleted && movieHit(m));
       for (final movie in movieHits) {
-        results.add(_SearchResult(type: 'movie', data: movie));
+        _addResult(results, 'movie', movie);
       }
     }
     if (_showBooks) {
@@ -286,12 +650,13 @@ class _SearchPageBodyState extends State<SearchPageBody> {
           ? cloudBooks
           : provider.books.where((b) => !b.isDeleted && bookHit(b));
       for (final book in bookHits) {
-        results.add(_SearchResult(type: 'book', data: book));
+        _addResult(results, 'book', book);
       }
     }
     if (_showNotes) {
-      for (final note in provider.notes.where((n) => !n.isDeleted && _noteMatch(n, kw))) {
-        results.add(_SearchResult(type: 'note', data: note));
+      for (final note in provider.notes.where(
+          (n) => !n.isDeleted && (keyword.isEmpty || _noteMatch(n, kw)))) {
+        _addResult(results, 'note', note);
       }
     }
     if (_showGames) {
@@ -299,15 +664,19 @@ class _SearchPageBodyState extends State<SearchPageBody> {
           ? cloudGames
           : provider.games.where((g) => !g.isDeleted && gameHit(g));
       for (final game in gameHits) {
-        results.add(_SearchResult(type: 'game', data: game));
+        _addResult(results, 'game', game);
       }
     }
     final customItems = await provider.ensureCustomItemsLoaded();
     if (_showCustom) {
       for (final item in customItems) {
+        if (keyword.isEmpty) {
+          _addResult(results, 'custom', item);
+          continue;
+        }
         final design = await _designFor(item.moduleId);
         if (_customItemMatch(item, kw, design)) {
-          results.add(_SearchResult(type: 'custom', data: item));
+          _addResult(results, 'custom', item);
         }
       }
     }
@@ -317,7 +686,7 @@ class _SearchPageBodyState extends State<SearchPageBody> {
     setState(() {
       _results = results;
       _hasSearched = true;
-      _matchingTags = _collectMatchingTags(kw);
+      _matchingTags = keyword.isEmpty ? [] : _collectMatchingTags(kw);
       _selectedTag = null;
     });
   }
@@ -359,19 +728,25 @@ class _SearchPageBodyState extends State<SearchPageBody> {
       _selectedTag = tag;
       final results = <_SearchResult>[];
       // 云模式影视标签无法在本地完整过滤，跳过影视结果
-      if (!provider.isCloudMovieMode) {
+      if (!provider.isCloudMovieMode && _showMovies) {
         for (final m in provider.movies.where((m) => !m.isDeleted)) {
-          if (m.genres.contains(tag)) results.add(_SearchResult(type: 'movie', data: m));
+          if (m.genres.contains(tag)) _addResult(results, 'movie', m);
         }
       }
-      for (final b in provider.books.where((b) => !b.isDeleted)) {
-        if (b.genres.contains(tag)) results.add(_SearchResult(type: 'book', data: b));
+      if (_showBooks) {
+        for (final b in provider.books.where((b) => !b.isDeleted)) {
+          if (b.genres.contains(tag)) _addResult(results, 'book', b);
+        }
       }
-      for (final n in provider.notes.where((n) => !n.isDeleted)) {
-        if (n.tags.contains(tag)) results.add(_SearchResult(type: 'note', data: n));
+      if (_showNotes) {
+        for (final n in provider.notes.where((n) => !n.isDeleted)) {
+          if (n.tags.contains(tag)) _addResult(results, 'note', n);
+        }
       }
-      for (final g in provider.games.where((g) => !g.isDeleted)) {
-        if (g.genres.contains(tag)) results.add(_SearchResult(type: 'game', data: g));
+      if (_showGames) {
+        for (final g in provider.games.where((g) => !g.isDeleted)) {
+          if (g.genres.contains(tag)) _addResult(results, 'game', g);
+        }
       }
       _results = results;
     });
@@ -448,6 +823,8 @@ class _SearchPageBodyState extends State<SearchPageBody> {
           _filterChip('游戏'.tr, Icons.sports_esports_outlined, _showGames, () { setState(() { _showGames = !_showGames; _performSearch(); }); }),
           const SizedBox(width: 8),
           _filterChip('自定义'.tr, Icons.dashboard_customize_outlined, _showCustom, () { setState(() { _showCustom = !_showCustom; _performSearch(); }); }),
+          const SizedBox(width: 8),
+          _filterChip(_dateFilterLabel, Icons.date_range_outlined, _hasDateFilter, _showDateFilterSheet),
         ],
         ),
       ),

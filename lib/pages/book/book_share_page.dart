@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import '../../utils/markdown_utils.dart';
 import 'dart:ui' as ui;
@@ -5,12 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/data_models.dart';
 import '../../services/movie_share_service.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/share_link_text.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/title_cover_placeholder.dart';
+import '../../widgets/app_overlay.dart';
 import '../../widgets/share_options_sheet.dart';
 import 'package:mooknote/l10n/app_strings.dart';
 
@@ -30,6 +34,8 @@ class _BookSharePageState extends State<BookSharePage> {
   bool _isGenerating = false;
   bool _isCreatingLink = false;
   String? _shareUrl;
+  int _currentStyle = 0;
+  static const _styleNames = ['简约海报', '书页签', '藏书票'];
   late final MovieShareService _shareService;
   late final bool _ownsShareService;
 
@@ -40,6 +46,9 @@ class _BookSharePageState extends State<BookSharePage> {
     super.initState();
     _shareService = widget.shareService ?? MovieShareService();
     _ownsShareService = widget.shareService == null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_ensureShareUrl(silent: true));
+    });
   }
 
   @override
@@ -71,6 +80,12 @@ class _BookSharePageState extends State<BookSharePage> {
         centerTitle: true,
         actions: [
           IconButton(
+            icon: Icon(Icons.palette_outlined,
+                color: colors.onSurface, size: 22),
+            tooltip: '选择样式'.tr,
+            onPressed: _isBusy ? null : _showStylePicker,
+          ),
+          IconButton(
             icon: _isCreatingLink
                 ? const SizedBox(
                     width: 20,
@@ -89,9 +104,107 @@ class _BookSharePageState extends State<BookSharePage> {
           padding: const EdgeInsets.all(24),
           child: RepaintBoundary(
             key: _posterKey,
-            child: _buildPosterWidget(),
+            child: _buildPosterBody(),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPosterBody() {
+    return switch (_currentStyle) {
+      1 => _buildPageMarkPoster(),
+      2 => _buildBookplatePoster(),
+      _ => _buildPosterWidget(),
+    };
+  }
+
+  void _showStylePicker() {
+    final colors = Theme.of(context).colorScheme;
+    const icons = [
+      Icons.image_outlined,
+      Icons.bookmark_border_rounded,
+      Icons.local_library_outlined,
+    ];
+    const subtitles = [
+      '经典书籍信息海报',
+      '温暖纸张与书签布局',
+      '复古藏书卡片布局',
+    ];
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: colors.onSurface.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('选择样式'.tr,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface,
+                )),
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < _styleNames.length; i++) ...[
+            if (i > 0)
+              Divider(height: 0.5, color: colors.outlineVariant),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icons[i],
+                    size: 20,
+                    color: _currentStyle == i
+                        ? colors.primary
+                        : colors.onSurface.withValues(alpha: 0.6)),
+              ),
+              title: Text(_styleNames[i].tr,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: _currentStyle == i
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: colors.onSurface,
+                  )),
+              subtitle: Text(subtitles[i].tr,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: colors.onSurface.withValues(alpha: 0.4),
+                  )),
+              trailing: _currentStyle == i
+                  ? Icon(Icons.check_circle, size: 20, color: colors.primary)
+                  : Icon(Icons.chevron_right,
+                      color: colors.onSurface.withValues(alpha: 0.25)),
+              onTap: () {
+                setState(() => _currentStyle = i);
+                Navigator.pop(sheetContext);
+                if (i > 0 && _shareUrl == null) {
+                  unawaited(_ensureShareUrl(silent: true));
+                }
+              },
+            ),
+          ],
+          const SizedBox(height: 12),
+        ]),
       ),
     );
   }
@@ -247,21 +360,24 @@ class _BookSharePageState extends State<BookSharePage> {
                 Divider(height: 1, color: colors.outline),
                 const SizedBox(height: 12),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Icon(
-                      Icons.book_outlined,
-                      size: 14,
-                      color: colors.onSurface.withValues(alpha: 0.5),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '来自 MookNote'.tr,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colors.onSurface.withValues(alpha: 0.5),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Image.asset(
+                          'assets/images/mooknote.png',
+                          width: 112,
+                          height: 63,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) =>
+                              const SizedBox(width: 112, height: 63),
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 16),
+                    _buildQrCode(
+                        72, colors.onSurface.withValues(alpha: 0.55)),
                   ],
                 ),
               ],
@@ -270,6 +386,378 @@ class _BookSharePageState extends State<BookSharePage> {
         ],
       ),
     );
+  }
+
+  Widget _buildPageMarkPoster() {
+    const paper = Color(0xFFF4EBDD);
+    const ink = Color(0xFF342A22);
+    const accent = Color(0xFFA64B3C);
+    final book = widget.book;
+
+    return Container(
+      width: 320,
+      decoration: BoxDecoration(
+        color: paper,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(height: 7, color: accent),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                const Expanded(
+                  child: Text('MOOKNOTE · READING',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.6,
+                        color: accent,
+                      )),
+                ),
+                Text('阅读档案'.tr,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: ink.withValues(alpha: 0.5),
+                    )),
+              ]),
+              const SizedBox(height: 16),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _buildBookCover(
+                  width: 104,
+                  height: 148,
+                  backgroundColor: const Color(0xFFE4D4BF),
+                  textColor: ink,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: SizedBox(
+                    height: 148,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(book.title,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 21,
+                              height: 1.18,
+                              fontWeight: FontWeight.w800,
+                              color: ink,
+                            )),
+                        if (book.authors.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(book.authors.join(' / '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.35,
+                                color: ink.withValues(alpha: 0.62),
+                              )),
+                        ],
+                        const Spacer(),
+                        if (book.rating != null && book.rating! > 0)
+                          Row(children: [
+                            const Icon(Icons.star_rounded,
+                                size: 16, color: accent),
+                            const SizedBox(width: 4),
+                            Text(book.rating!.toStringAsFixed(1),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: accent,
+                                )),
+                          ]),
+                      ],
+                    ),
+                  ),
+                ),
+              ]),
+              if (book.summary != null && book.summary!.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.only(left: 12),
+                  decoration: const BoxDecoration(
+                    border: Border(left: BorderSide(color: accent, width: 2)),
+                  ),
+                  child: Text(markdownToPlainText(book.summary!),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.55,
+                        color: ink.withValues(alpha: 0.68),
+                      )),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Container(height: 0.7, color: ink.withValues(alpha: 0.16)),
+              const SizedBox(height: 14),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (book.publisher != null && book.publisher!.isNotEmpty)
+                        Text(book.publisher!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: ink,
+                            )),
+                      if (book.publishDate != null) ...[
+                        const SizedBox(height: 4),
+                        Text(_formatDate(book.publishDate!),
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: ink.withValues(alpha: 0.45),
+                            )),
+                      ],
+                      const SizedBox(height: 10),
+                      Text('扫码打开书籍详情'.tr,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: ink.withValues(alpha: 0.5),
+                          )),
+                    ],
+                  ),
+                ),
+                _buildQrCode(72, accent),
+              ]),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _buildBookplatePoster() {
+    const cream = Color(0xFFF7F1E5);
+    const green = Color(0xFF173F35);
+    const gold = Color(0xFFB89555);
+    const ink = Color(0xFF25312D);
+    final book = widget.book;
+
+    return Container(
+      width: 320,
+      decoration: BoxDecoration(
+        color: cream,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: gold.withValues(alpha: 0.65), width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: double.infinity,
+          color: green,
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('EX LIBRIS · MOOKNOTE',
+                  style: TextStyle(
+                    fontSize: 9,
+                    letterSpacing: 1.8,
+                    fontWeight: FontWeight.w600,
+                    color: gold,
+                  )),
+              const SizedBox(height: 12),
+              Text(book.title,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    height: 1.18,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  )),
+              if (book.authors.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(book.authors.join(' / '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.white.withValues(alpha: 0.68),
+                    )),
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+          child: Column(children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _buildBookCover(
+                width: 96,
+                height: 136,
+                backgroundColor: const Color(0xFFE4DAC7),
+                textColor: green,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _bookplateInfo('出版社'.tr,
+                        book.publisher?.isNotEmpty == true ? book.publisher! : '--'),
+                    _bookplateInfo('出版'.tr,
+                        book.publishDate == null ? '--' : _formatDate(book.publishDate!)),
+                    _bookplateInfo('类型'.tr,
+                        book.genres.isEmpty ? '--' : book.genres.take(2).join(' / ')),
+                    _bookplateInfo('ISBN',
+                        book.isbn?.isNotEmpty == true ? book.isbn! : '--'),
+                  ],
+                ),
+              ),
+            ]),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border.all(color: gold.withValues(alpha: 0.45)),
+                color: Colors.white.withValues(alpha: 0.38),
+              ),
+              child: Row(children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('私人藏书票'.tr,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: green,
+                          )),
+                      const SizedBox(height: 5),
+                      Text('扫码打开书籍详情'.tr,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: ink.withValues(alpha: 0.52),
+                          )),
+                    ],
+                  ),
+                ),
+                _buildQrCode(78, green),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _bookplateInfo(String label, String value) {
+    const ink = Color(0xFF25312D);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label,
+            style: TextStyle(
+              fontSize: 9,
+              letterSpacing: 0.5,
+              color: ink.withValues(alpha: 0.42),
+            )),
+        const SizedBox(height: 2),
+        Text(value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: ink,
+            )),
+      ]),
+    );
+  }
+
+  Widget _buildBookCover({
+    required double width,
+    required double height,
+    required Color backgroundColor,
+    required Color textColor,
+  }) {
+    final fallback = TitleCoverPlaceholder(
+      title: widget.book.title,
+      backgroundColor: backgroundColor,
+      textColor: textColor.withValues(alpha: 0.72),
+      fontSize: 13,
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: FadeInLocalImage(
+          path: widget.book.coverPath,
+          fit: BoxFit.cover,
+          placeholder: fallback,
+          errorWidget: fallback,
+        ),
+      ),
+    );
+  }
+
+  String _formatDate(DateTime date) =>
+      '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}';
+
+  Widget _buildQrFallback(double size) {
+    return Image.asset(
+      'assets/images/qr.png',
+      key: const ValueKey('book-share-qr-fallback'),
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => SizedBox(width: size, height: size),
+    );
+  }
+
+  Widget _buildQrCode(double size, Color progressColor) {
+    final url = _shareUrl;
+    if (url != null) {
+      return QrImageView(
+        data: url,
+        size: size,
+        padding: const EdgeInsets.all(5),
+        backgroundColor: Colors.white,
+        errorCorrectionLevel: QrErrorCorrectLevel.M,
+        errorStateBuilder: (_, __) => _buildQrFallback(size),
+      );
+    }
+    if (_isCreatingLink) {
+      return Container(
+        key: const ValueKey('book-share-qr-pending'),
+        width: size,
+        height: size,
+        color: Colors.white,
+        padding: EdgeInsets.all(size * 0.34),
+        child: CircularProgressIndicator(
+          strokeWidth: 1.5,
+          color: progressColor,
+        ),
+      );
+    }
+    return _buildQrFallback(size);
   }
 
   /// 构建信息行
@@ -344,7 +832,7 @@ class _BookSharePageState extends State<BookSharePage> {
     }
   }
 
-  Future<String?> _ensureShareUrl() async {
+  Future<String?> _ensureShareUrl({bool silent = false}) async {
     if (_shareUrl != null) return _shareUrl;
     setState(() => _isCreatingLink = true);
     try {
@@ -353,7 +841,9 @@ class _BookSharePageState extends State<BookSharePage> {
       setState(() => _shareUrl = result.url);
       return result.url;
     } catch (e) {
-      if (mounted) ToastUtil.show(context, '生成分享链接失败：{e}'.trf({'e': e}));
+      if (mounted && !silent) {
+        ToastUtil.show(context, '生成分享链接失败：{e}'.trf({'e': e}));
+      }
       return null;
     } finally {
       if (mounted) setState(() => _isCreatingLink = false);

@@ -17,6 +17,7 @@ import '../../widgets/animated_star_rating.dart';
 import '../../widgets/shimmer_skeleton.dart';
 import '../../widgets/top_fade_scrim.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/title_cover_placeholder.dart';
 import '../../widgets/entrance_slide_up.dart';
 import 'package:mooknote/l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
@@ -670,11 +671,18 @@ class _BookTabViewState extends State<_BookTabView>
                 ? FadeInLocalImage(
                     path: book.coverPath,
                     fit: BoxFit.cover,
-                    errorWidget: Icon(Icons.menu_book_outlined,
-                        size: 22,
-                        color: colors.onSurface.withValues(alpha: 0.25)))
-                : Icon(Icons.menu_book_outlined,
-                    size: 22, color: colors.onSurface.withValues(alpha: 0.25)),
+                    errorWidget: TitleCoverPlaceholder(
+                      title: book.title,
+                      backgroundColor: colors.surfaceContainerHighest,
+                      textColor: colors.onSurface.withValues(alpha: 0.55),
+                      fontSize: 10,
+                    ))
+                : TitleCoverPlaceholder(
+                    title: book.title,
+                    backgroundColor: colors.surfaceContainerHighest,
+                    textColor: colors.onSurface.withValues(alpha: 0.55),
+                    fontSize: 10,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -770,14 +778,22 @@ class _BookTabViewState extends State<_BookTabView>
           // 封面背景
           if (book.coverPath != null && book.coverPath!.isNotEmpty)
             FadeInLocalImage(
-                path: book.coverPath,
-                fit: BoxFit.cover,
-                errorWidget: Container(color: colors.surfaceContainerHighest))
+              path: book.coverPath,
+              fit: BoxFit.cover,
+              errorWidget: TitleCoverPlaceholder(
+                title: book.title,
+                backgroundColor: colors.surfaceContainerHighest,
+                textColor: colors.onSurface.withValues(alpha: 0.55),
+                fontSize: 24,
+              ),
+            )
           else
-            Container(
-                color: colors.surfaceContainerHighest,
-                child: Icon(Icons.menu_book_outlined,
-                    size: 48, color: colors.onSurface.withValues(alpha: 0.15))),
+            TitleCoverPlaceholder(
+              title: book.title,
+              backgroundColor: colors.surfaceContainerHighest,
+              textColor: colors.onSurface.withValues(alpha: 0.55),
+              fontSize: 24,
+            ),
           // 底部渐变遮罩
           Positioned.fill(
             child: DecoratedBox(

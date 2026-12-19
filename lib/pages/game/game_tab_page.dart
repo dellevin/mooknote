@@ -15,6 +15,7 @@ import '../../widgets/animated_star_rating.dart';
 import '../../widgets/shimmer_skeleton.dart';
 import '../../widgets/top_fade_scrim.dart';
 import '../../widgets/fade_in_local_image.dart';
+import '../../widgets/title_cover_placeholder.dart';
 import '../../widgets/entrance_slide_up.dart';
 import '../../utils/responsive.dart';
 import '../../utils/status_labels.dart';
@@ -670,11 +671,18 @@ class _GameTabViewState extends State<_GameTabView>
                 ? FadeInLocalImage(
                     path: game.coverPath,
                     fit: BoxFit.cover,
-                    errorWidget: Icon(Icons.sports_esports_outlined,
-                        size: 22,
-                        color: colors.onSurface.withValues(alpha: 0.25)))
-                : Icon(Icons.sports_esports_outlined,
-                    size: 22, color: colors.onSurface.withValues(alpha: 0.25)),
+                    errorWidget: TitleCoverPlaceholder(
+                      title: game.title,
+                      backgroundColor: colors.surfaceContainerHighest,
+                      textColor: colors.onSurface.withValues(alpha: 0.55),
+                      fontSize: 10,
+                    ))
+                : TitleCoverPlaceholder(
+                    title: game.title,
+                    backgroundColor: colors.surfaceContainerHighest,
+                    textColor: colors.onSurface.withValues(alpha: 0.55),
+                    fontSize: 10,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -776,14 +784,22 @@ class _GameTabViewState extends State<_GameTabView>
         child: Stack(fit: StackFit.expand, children: [
           if (game.coverPath != null && game.coverPath!.isNotEmpty)
             FadeInLocalImage(
-                path: game.coverPath,
-                fit: BoxFit.cover,
-                errorWidget: Container(color: colors.surfaceContainerHighest))
+              path: game.coverPath,
+              fit: BoxFit.cover,
+              errorWidget: TitleCoverPlaceholder(
+                title: game.title,
+                backgroundColor: colors.surfaceContainerHighest,
+                textColor: colors.onSurface.withValues(alpha: 0.55),
+                fontSize: 24,
+              ),
+            )
           else
-            Container(
-                color: colors.surfaceContainerHighest,
-                child: Icon(Icons.sports_esports_outlined,
-                    size: 48, color: colors.onSurface.withValues(alpha: 0.15))),
+            TitleCoverPlaceholder(
+              title: game.title,
+              backgroundColor: colors.surfaceContainerHighest,
+              textColor: colors.onSurface.withValues(alpha: 0.55),
+              fontSize: 24,
+            ),
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(

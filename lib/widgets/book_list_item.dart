@@ -4,6 +4,7 @@ import '../models/data_models.dart';
 import '../providers/app_provider.dart';
 import '../utils/user_prefs.dart';
 import '../widgets/fade_in_local_image.dart';
+import 'title_cover_placeholder.dart';
 import '../widgets/animated_star_rating.dart';
 import '../widgets/pressable_scale.dart';
 import '../utils/toast_util.dart';
@@ -134,12 +135,16 @@ class BookListItem extends StatelessWidget {
       child: FadeInLocalImage(
         path: book.coverPath,
         fit: BoxFit.cover,
-        placeholder: Center(
-            child: Icon(Icons.menu_book_outlined,
-                size: 32, color: colors.onSurface.withValues(alpha: 0.25))),
-        errorWidget: Center(
-            child: Icon(Icons.menu_book_outlined,
-                size: 32, color: colors.onSurface.withValues(alpha: 0.25))),
+        placeholder: TitleCoverPlaceholder(
+          title: book.title,
+          backgroundColor: colors.surfaceContainerHighest,
+          textColor: colors.onSurface.withValues(alpha: 0.55),
+        ),
+        errorWidget: TitleCoverPlaceholder(
+          title: book.title,
+          backgroundColor: colors.surfaceContainerHighest,
+          textColor: colors.onSurface.withValues(alpha: 0.55),
+        ),
       ),
     );
   }

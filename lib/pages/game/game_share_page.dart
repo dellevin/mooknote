@@ -550,12 +550,16 @@ class _GameSharePageState extends State<GameSharePage>
                 width: 14,
                 height: 0.8,
                 color: _holoColors[2].withValues(alpha: 0.5)),
-            const Spacer(),
-            Text(serial,
-                style: TextStyle(
-                    fontSize: 7.5,
-                    letterSpacing: 1,
-                    color: ink.withValues(alpha: 0.35))),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(serial,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                        fontSize: 7.5,
+                        letterSpacing: 1,
+                        color: ink.withValues(alpha: 0.35)))),
           ])),
       // 封面（竖版海报比例，无封面时用占位块保持比例）
       Padding(

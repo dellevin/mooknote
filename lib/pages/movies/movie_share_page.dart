@@ -588,20 +588,14 @@ class _MovieSharePageState extends State<MovieSharePage> {
                       const SizedBox(height: 12),
                       Row(children: [
                         Expanded(
-                            child: Row(children: [
-                          Icon(Icons.movie_outlined,
-                              size: 14,
-                              color: colors.onSurface.withValues(alpha: 0.5)),
-                          const SizedBox(width: 6),
-                          Flexible(
-                              child: Text('来自 MookNote'.tr,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: colors.onSurface
-                                          .withValues(alpha: 0.5)))),
-                        ])),
+                            child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: _buildMookNoteLogo(
+                            width: 86,
+                            height: 26,
+                            backgroundColor: colors.surface,
+                          ),
+                        )),
                         _buildQrCode(
                             72, colors.onSurface.withValues(alpha: 0.55)),
                       ]),
@@ -729,19 +723,14 @@ class _MovieSharePageState extends State<MovieSharePage> {
                                 color: c.withValues(alpha: 0.5))),
                       ),
                       const SizedBox(height: 10),
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.movie_outlined,
-                            size: 12, color: c.withValues(alpha: 0.3)),
-                        const SizedBox(width: 4),
-                        Flexible(
-                            child: Text('MookNote',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 9,
-                                    letterSpacing: 1,
-                                    color: c.withValues(alpha: 0.3)))),
-                      ]),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: _buildMookNoteLogo(
+                          width: 64,
+                          height: 20,
+                          backgroundColor: const Color(0xFFFFFBF5),
+                        ),
+                      ),
                     ])),
                 const SizedBox(width: 16),
                 Column(mainAxisSize: MainAxisSize.min, children: [
@@ -943,29 +932,26 @@ class _MovieSharePageState extends State<MovieSharePage> {
                             ? _platformCtrl.text
                             : '平台'.tr,
                         '已出票'.tr),
-                    const SizedBox(height: 4),
-                    Text(_ticketCodeCtrl.text,
-                        style: const TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 9,
-                            letterSpacing: 0.8,
-                            color: muted)),
+                    _ticketDetail('编码'.tr, _ticketCodeCtrl.text,
+                        isCode: true),
                   ])),
             ])),
       ]),
     );
   }
 
-  Widget _ticketDetail(String label, String value, {bool isPrice = false}) {
+  Widget _ticketDetail(String label, String value,
+      {bool isPrice = false, bool isCode = false}) {
     return Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Row(children: [
-          Flexible(
+          Expanded(
               child: Text(label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style:
-                      const TextStyle(fontSize: 11, color: Color(0xFF999999)))),
+                  textAlign: TextAlign.left,
+                  style: const TextStyle(
+                      fontSize: 11, color: Color(0xFF999999)))),
           const SizedBox(width: 8),
           Expanded(
               child: Text(value,
@@ -978,6 +964,8 @@ class _MovieSharePageState extends State<MovieSharePage> {
                     color: isPrice
                         ? const Color(0xFFE5342F)
                         : const Color(0xFF1A1A1A),
+                    fontFamily: isCode ? 'monospace' : null,
+                    letterSpacing: isCode ? 0.5 : 0,
                   ))),
         ]));
   }
@@ -1128,13 +1116,14 @@ class _MovieSharePageState extends State<MovieSharePage> {
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
             child: Row(children: [
               Expanded(
-                  child: Text('MOOKNOTE MOVIE · TICKET',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 9,
-                          letterSpacing: 1,
-                          color: light.withValues(alpha: 0.7)))),
+                  child: Align(
+                alignment: Alignment.centerLeft,
+                child: _buildMookNoteLogo(
+                  width: 68,
+                  height: 18,
+                  backgroundColor: const Color(0xFFFFFFFB),
+                ),
+              )),
               const SizedBox(width: 8),
               Flexible(
                   child: Text(_ticketCodeCtrl.text,
@@ -1207,6 +1196,34 @@ class _MovieSharePageState extends State<MovieSharePage> {
         ]));
   }
 
+  Widget _buildMookNoteLogo({
+    required double width,
+    required double height,
+    required Color backgroundColor,
+  }) {
+    return Image.asset(
+      'assets/images/mooknote.png',
+      width: width,
+      height: height,
+      fit: BoxFit.fitWidth,
+      alignment: Alignment.center,
+      color: backgroundColor,
+      colorBlendMode: BlendMode.multiply,
+      errorBuilder: (_, __, ___) => SizedBox(width: width, height: height),
+    );
+  }
+
+  Widget _buildQrFallback(double size) {
+    return Image.asset(
+      'assets/images/qr.png',
+      key: const ValueKey('movie-share-qr-brand'),
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => SizedBox(width: size, height: size),
+    );
+  }
+
   Widget _buildQrCode(double size, Color placeholderColor) {
     final url = _shareUrl;
     if (url != null) {
@@ -1215,7 +1232,8 @@ class _MovieSharePageState extends State<MovieSharePage> {
           size: size,
           padding: const EdgeInsets.all(6),
           backgroundColor: Colors.white,
-          errorCorrectionLevel: QrErrorCorrectLevel.M);
+          errorCorrectionLevel: QrErrorCorrectLevel.M,
+          errorStateBuilder: (_, __) => _buildQrFallback(size));
     }
     if (_isCreatingLink) {
       return Container(
@@ -1228,15 +1246,7 @@ class _MovieSharePageState extends State<MovieSharePage> {
             strokeWidth: 1.5, color: placeholderColor),
       );
     }
-    return Container(
-      key: const ValueKey('movie-share-qr-brand'),
-      width: size,
-      height: size,
-      color: Colors.white,
-      alignment: Alignment.center,
-      child: Icon(Icons.movie_outlined,
-          size: size * 0.3, color: placeholderColor.withValues(alpha: 0.3)),
-    );
+    return _buildQrFallback(size);
   }
 
   // ─── 通用组件 ───
