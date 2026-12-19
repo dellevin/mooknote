@@ -144,7 +144,7 @@ class DetailPageDesignDao {
         });
       });
 
-  /// 更新名称和模块配置；激活、删除状态及媒体类型不能由普通更新改变。
+  /// 更新名称、模块配置及方案级布局/主题；激活、删除状态及媒体类型不能由普通更新改变。
   Future<int> updateDesign(DetailPageDesign design) =>
       _wrap('updateDesign', () async {
         _validateMediaType(design.mediaType);
@@ -162,6 +162,7 @@ class DetailPageDesignDao {
             'name': values['name'],
             'modules_json': values['modules_json'],
             'content_layout': values['content_layout'],
+            'theme': values['theme'],
             'updated_at': _nextTimestamp(current.updatedAt),
           });
           return 1;
@@ -188,6 +189,7 @@ class DetailPageDesignDao {
               'name': values['name'],
               'modules_json': values['modules_json'],
               'content_layout': values['content_layout'],
+              'theme': values['theme'],
               'updated_at': _nextTimestamp(previous),
             },
             where: 'id = ? AND is_deleted = 0',

@@ -32,6 +32,7 @@ import 'game_share_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
 import '../../widgets/app_overlay.dart';
+import '../../widgets/frosted_detail_theme.dart';
 
 /// 游戏详情页 - 极简主义设计
 class GameDetailPage extends StatefulWidget {
@@ -158,9 +159,17 @@ class _GameDetailPageState extends State<GameDetailPage> {
     super.dispose();
   }
 
+  ColorScheme get _colors {
+    final scheme = Theme.of(context).colorScheme;
+    if (_designController.design?.theme == DetailPageTheme.frosted) {
+      return frostedDetailColorScheme(scheme);
+    }
+    return scheme;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     // 只订阅当前这一条：无关的 provider 变更不再重建整个详情页
     final game = context.select<AppProvider, Game?>(
           (p) => p.games.where((g) => g.id == widget.game.id).firstOrNull,
@@ -168,8 +177,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
         widget.game;
 
     final design = _designController.design;
+    final frosted = design?.theme == DetailPageTheme.frosted;
+    final Widget page;
     if (design != null) {
-      return switch (ActiveDetailPageDesignController.headerOf(design).style) {
+      page = switch (ActiveDetailPageDesignController.headerOf(design).style) {
         DetailPageModuleStyle.minimal =>
           _buildMinimalLayeredStyle(game, colors),
         DetailPageModuleStyle.douban => _buildDoubanStyle(game, colors),
@@ -177,13 +188,18 @@ class _GameDetailPageState extends State<GameDetailPage> {
         DetailPageModuleStyle.magazine => _buildMagazineStyle(game, colors),
         _ => _buildStandardStyle(game, colors),
       };
+    } else {
+      page = switch (_detailStyle) {
+        1 => _buildOverlayStyle(game, colors),
+        2 => _buildMinimalLayeredStyle(game, colors),
+        3 => _buildDoubanStyle(game, colors),
+        _ => _buildStandardStyle(game, colors),
+      };
     }
-    return switch (_detailStyle) {
-      1 => _buildOverlayStyle(game, colors),
-      2 => _buildMinimalLayeredStyle(game, colors),
-      3 => _buildDoubanStyle(game, colors),
-      _ => _buildStandardStyle(game, colors),
-    };
+    if (frosted) {
+      return FrostedDetailTheme(imagePath: game.coverPath, child: page);
+    }
+    return page;
   }
 
   /// 无方案时沿用旧版模块配置；有方案时按方案顺序、显隐和样式生成内容。
@@ -1384,7 +1400,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   /// 浅色极简：居中封面卡片
   Widget _buildLayeredCover(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final hasCover = game.coverPath != null && game.coverPath!.isNotEmpty;
     return Container(
       width: 160,
@@ -1412,7 +1428,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   /// 浅色极简：居中标题 + 评分/状态/分类
   Widget _buildLayeredHeader(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -1486,7 +1502,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   /// 浅色极简：类型卡片
   Widget _buildLayeredGenres(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
@@ -1530,7 +1546,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   /// 浅色极简：简介卡片
   Widget _buildLayeredSummary(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
@@ -1649,7 +1665,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   }
 
   Widget _buildLayeredExtraSections(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final children = _extraChildren(game, frosted: false);
     if (children.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1740,7 +1756,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
         : '';
     if (label.isEmpty) return const SizedBox.shrink();
     final c =
-        AppTheme.statusOverlayColors(Theme.of(context).colorScheme, status);
+        AppTheme.statusOverlayColors(_colors, status);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration:
@@ -1804,7 +1820,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   Widget _buildSummarySection(Game game) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -1955,12 +1971,12 @@ class _GameDetailPageState extends State<GameDetailPage> {
       onEdit: () => _navigateToEdit(context),
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(game),
-      onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: game.id, mediaType: 'game'),
+      onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: game.id, mediaType: 'game', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
     );
   }
 
   Widget _buildCoverSection(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final hasCover = game.coverPath != null && game.coverPath!.isNotEmpty;
 
     // 横图：直接居中裁剪填满，无需拖拽偏移
@@ -2120,7 +2136,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   }
 
   Widget _buildCoverPlaceholder() {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -2138,7 +2154,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   }
 
   Widget _buildBasicInfo(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -2176,7 +2192,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   }
 
   Widget _buildStatusTag(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     String label;
     Color bgColor;
     Color textColor;
@@ -2213,7 +2229,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   }
 
   Widget _buildCategoryTag(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     const labels = {'digital': '数字版', 'cartridge': '卡带', 'disc': '光盘'};
     final label = labels[game.category];
     if (label == null) return const SizedBox.shrink();
@@ -2232,7 +2248,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   Widget _buildInfoSection(String label, String value,
       {bool markdown = false}) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
       child: Row(
@@ -2262,7 +2278,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   }
 
   Widget _buildGenresSection(Game game) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
       child: Row(
@@ -2308,7 +2324,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
     Game game, {
     String style = DetailPageModuleStyle.standard,
   }) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final children = _extraChildren(game, frosted: false, style: style);
     if (children.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -2349,7 +2365,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
     required VoidCallback onTap,
     String style = DetailPageModuleStyle.standard,
   }) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return GestureDetector(
       key: ValueKey('game-extra-entry-$style'),
       onTap: onTap,
@@ -2456,7 +2472,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
     await _designController.load();
     if (!mounted) return;
     final design = _designController.design;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final currentStyle = UserPrefs().detailPageStyleForType('game');
     const names = ['默认样式', '毛玻璃层叠', '浅色极简', '豆瓣风格'];
     const icons = [
@@ -2473,6 +2489,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
     ];
     appModalBottomSheet(
       context: context,
+      forceFrosted: _designController.design?.theme == DetailPageTheme.frosted,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: colors.surface,
@@ -2533,6 +2550,8 @@ class _GameDetailPageState extends State<GameDetailPage> {
             Divider(height: 0.5, color: colors.outlineVariant),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              textColor: colors.onSurface,
+              iconColor: colors.onSurface.withValues(alpha: 0.6),
               enabled: design != null,
               leading: Container(
                 width: 36,
@@ -2562,6 +2581,8 @@ class _GameDetailPageState extends State<GameDetailPage> {
             Divider(height: 0.5, color: colors.outlineVariant),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              textColor: colors.onSurface,
+              iconColor: colors.onSurface.withValues(alpha: 0.6),
               leading: const Icon(Icons.tune),
               title: Text('设置自定义方案'.tr),
               trailing: const Icon(Icons.chevron_right),
@@ -2601,9 +2622,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
   }
 
   void _showDeleteDialog(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     appDialog(
       context: context,
+      forceFrosted: _designController.design?.theme == DetailPageTheme.frosted,
       builder: (context) => AlertDialog(
         backgroundColor: colors.surface,
         elevation: 0,

@@ -82,6 +82,7 @@ void main() {
         'name',
         'modules_json',
         'content_layout',
+        'theme',
         'is_active',
         'created_at',
         'updated_at',
@@ -105,6 +106,7 @@ void main() {
       }
       expect(
           byName['content_layout'], containsPair('dflt_value', "'vertical'"));
+      expect(byName['theme'], containsPair('dflt_value', "'minimal'"));
       for (final name in ['is_active', 'is_deleted']) {
         expect(byName[name], containsPair('type', 'INTEGER'));
         expect(byName[name], containsPair('notnull', 1));

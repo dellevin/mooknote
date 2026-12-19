@@ -58,6 +58,29 @@ void main() {
       );
     });
 
+    test('round-trips frosted theme and defaults legacy designs to minimal', () {
+      final design = DetailPageDesign.template(
+        id: 'theme',
+        mediaType: DetailPageMediaType.book,
+        name: 'Theme',
+        style: DetailPageModuleStyle.standard,
+        createdAt: createdAt,
+      ).copyWith(theme: DetailPageTheme.frosted);
+
+      final restored = DetailPageDesign.fromJson(design.toJson());
+      expect(restored.theme, DetailPageTheme.frosted);
+      expect(
+        restored.copyWith(theme: 'unknown').theme,
+        DetailPageTheme.minimal,
+      );
+
+      final legacyJson = design.toJson()..remove('theme');
+      expect(
+        DetailPageDesign.fromJson(legacyJson).theme,
+        DetailPageTheme.minimal,
+      );
+    });
+
     test('round-trips character preview count per module', () {
       final inherited = DetailPageModuleConfig.fromJson({
         'id': DetailPageModuleId.characters,

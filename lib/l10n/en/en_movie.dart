@@ -82,6 +82,14 @@ const Map<String, String> enMovie = {
   '完成': 'Done',
   '离开': 'Leave',
   '分享': 'Share',
+  '影视搜索': 'Movie & TV Search',
+  '在影视详情页更多菜单中显示搜索入口': 'Show search in the movie details more menu',
+  '详情页入口': 'Details page entry',
+  '正在校验影视增强搜索 Token...': 'Checking movie enhanced-search Token...',
+  '影视增强搜索 Token 有效，可开启或关闭详情页入口':
+      'Movie enhanced-search Token is valid; the details-page entry can be enabled or disabled',
+  '影视增强搜索 Token 无效或未配置，无法开启；详情页入口已自动隐藏':
+      'Movie enhanced-search Token is invalid or missing; enable unavailable and the details-page entry is hidden',
   '刷新': 'Refresh',
   '未保存': 'Unsaved',
   '当前内容未保存，确定要离开吗？': 'Your changes are unsaved. Leave anyway?',

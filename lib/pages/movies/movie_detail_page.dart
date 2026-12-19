@@ -28,9 +28,11 @@ import '../../widgets/review_preview_section.dart';
 import '../../widgets/movie_extra_tab_content.dart';
 import 'movie_posters_page.dart';
 import 'movie_share_page.dart';
+import 'movie_web_search_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
 import '../../widgets/app_overlay.dart';
+import '../../widgets/frosted_detail_theme.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
 
@@ -68,6 +70,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   String? _selectedMovieContentId;
   bool _movieCreditsExpanded = false;
   bool _movieSummaryExpanded = false;
+  bool _hasValidMovieSearchToken = false;
 
   // ─── 角色预览 / 人物显示名 ───
   List<dynamic> _characters = [];
@@ -87,6 +90,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     _initEditControllers();
     _loadCharacters();
     _loadCreditPeople();
+    _verifyMovieSearchToken();
     _designController.addListener(_onDesignChanged);
     _designController.start();
   }
@@ -154,9 +158,17 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     UserPrefs().setShowExactReleaseDate(_showExactDate);
   }
 
+  ColorScheme get _colors {
+    final scheme = Theme.of(context).colorScheme;
+    if (_designController.design?.theme == DetailPageTheme.frosted) {
+      return frostedDetailColorScheme(scheme);
+    }
+    return scheme;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     // 只订阅当前这一条：无关的 provider 变更不再重建整个详情页
     final movie = context.select<AppProvider, Movie?>(
           (p) => p.movies.where((m) => m.id == widget.movie.id).firstOrNull,
@@ -164,8 +176,10 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         widget.movie;
 
     final design = _designController.design;
+    final frosted = design?.theme == DetailPageTheme.frosted;
+    final Widget page;
     if (design != null) {
-      return switch (ActiveDetailPageDesignController.headerOf(design).style) {
+      page = switch (ActiveDetailPageDesignController.headerOf(design).style) {
         DetailPageModuleStyle.minimal =>
           _buildMinimalLayeredStyle(movie, colors),
         DetailPageModuleStyle.douban => _buildDoubanStyle(movie, colors),
@@ -175,13 +189,18 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           _buildMagazineCoverStyle(movie, colors),
         _ => _buildStandardStyle(movie, colors),
       };
+    } else {
+      page = switch (_detailStyle) {
+        1 => _buildOverlayStyle(movie, colors),
+        2 => _buildMinimalLayeredStyle(movie, colors),
+        3 => _buildDoubanStyle(movie, colors),
+        _ => _buildStandardStyle(movie, colors),
+      };
     }
-    return switch (_detailStyle) {
-      1 => _buildOverlayStyle(movie, colors),
-      2 => _buildMinimalLayeredStyle(movie, colors),
-      3 => _buildDoubanStyle(movie, colors),
-      _ => _buildStandardStyle(movie, colors),
-    };
+    if (frosted) {
+      return FrostedDetailTheme(imagePath: movie.posterPath, child: page);
+    }
+    return page;
   }
 
   /// 无方案时沿用旧版模块配置；有方案时只读取模块顺序和显隐。
@@ -1372,7 +1391,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   /// 浅色极简：居中海报卡片
   Widget _buildLayeredPoster(Movie movie) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final hasPoster = movie.posterPath != null && movie.posterPath!.isNotEmpty;
     return Container(
       width: 160,
@@ -1400,7 +1419,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   /// 浅色极简：居中标题 + 评分/状态/分类
   Widget _buildLayeredHeader(Movie movie) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -1522,7 +1541,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   /// 浅色极简：类型卡片
   Widget _buildLayeredGenres(Movie movie) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
@@ -1566,7 +1585,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   /// 浅色极简：简介卡片
   Widget _buildLayeredSummary(Movie movie) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
@@ -1686,7 +1705,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   Widget _buildLayeredExtraSections(Movie movie) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final children = _extraChildren(movie, frosted: false);
     if (children.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1777,7 +1796,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         ? StatusLabels.label('movie', status)
         : '';
     if (label.isEmpty) return const SizedBox.shrink();
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final c = AppTheme.statusOverlayColors(colors, status);
     final bg = c.bg;
     final fg = c.fg;
@@ -1818,7 +1837,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     await _designController.load();
     if (!mounted) return;
     final design = _designController.design;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     const names = ['默认样式', '毛玻璃层叠', '浅色极简', '豆瓣风格'];
     const icons = [
       Icons.article_outlined,
@@ -1834,6 +1853,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     ];
     appModalBottomSheet(
       context: context,
+      forceFrosted: _designController.design?.theme == DetailPageTheme.frosted,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: colors.surface,
@@ -1894,6 +1914,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             Divider(height: 0.5, color: colors.outlineVariant),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              textColor: colors.onSurface,
+              iconColor: colors.onSurface.withValues(alpha: 0.6),
               enabled: design != null,
               leading: Container(
                 width: 36,
@@ -1923,6 +1945,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             Divider(height: 0.5, color: colors.outlineVariant),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              textColor: colors.onSurface,
+              iconColor: colors.onSurface.withValues(alpha: 0.6),
               leading: const Icon(Icons.tune),
               title: Text('设置自定义方案'.tr),
               trailing: const Icon(Icons.chevron_right),
@@ -1951,12 +1975,31 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
       onEdit: () => _navigateToEdit(context),
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(movie),
-      onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: movie.id, mediaType: 'movie'),
+      onGlobalSearch: _hasValidMovieSearchToken &&
+              UserPrefs().movieWebSearchEnabled
+          ? () => _openGlobalSearch(movie)
+          : null,
+      onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: movie.id, mediaType: 'movie', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
+    );
+  }
+
+  Future<void> _verifyMovieSearchToken() async {
+    final valid = await checkMovieWebSearchToken();
+    if (!mounted) return;
+    setState(() => _hasValidMovieSearchToken = valid);
+  }
+
+  void _openGlobalSearch(Movie movie) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MovieWebSearchPage(keyword: movie.title),
+      ),
     );
   }
 
   Widget _buildPosterSection(Movie movie) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final hasPoster = movie.posterPath != null && movie.posterPath!.isNotEmpty;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2087,7 +2130,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   Widget _buildPosterPlaceholder() {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -2111,7 +2154,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   Widget _buildBasicInfo(Movie movie) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -2228,7 +2271,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   Widget _buildStatusTag(Movie movie) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     String label;
     Color bgColor;
     Color textColor;
@@ -2277,7 +2320,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   Widget _buildCategoryTag(Movie movie) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     const labels = {
       'movie': '电影',
       'tv': '电视剧',
@@ -2752,7 +2795,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   Widget _buildDirectorsSection(Movie movie) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -2788,7 +2831,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   Widget _buildWritersSection(Movie movie) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -2824,7 +2867,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   Widget _buildActorsSection(Movie movie) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -2873,8 +2916,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     fontSize: 13,
                     color: isOverlay
                         ? const Color(0x66FFFFFF)
-                        : Theme.of(context)
-                            .colorScheme
+                        : _colors
                             .onSurface
                             .withValues(alpha: 0.4))),
           ),
@@ -2911,7 +2953,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         ),
       );
     }
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
@@ -3151,7 +3193,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   Widget _buildSummarySection(Movie movie) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -3229,7 +3271,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     Movie movie, {
     String style = DetailPageModuleStyle.standard,
   }) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final children = _extraChildren(movie, frosted: false, style: style);
     if (children.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -3352,7 +3394,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     required VoidCallback onTap,
     String style = DetailPageModuleStyle.standard,
   }) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final minimal = style == DetailPageModuleStyle.minimal;
     return GestureDetector(
       onTap: onTap,
@@ -3480,9 +3522,10 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   void _showDeleteDialog(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     appDialog(
       context: context,
+      forceFrosted: _designController.design?.theme == DetailPageTheme.frosted,
       builder: (context) => AlertDialog(
         backgroundColor: colors.surface,
         elevation: 0,

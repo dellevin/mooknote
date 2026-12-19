@@ -62,6 +62,7 @@ class CloudCustomModuleSyncService {
       'name',
       'modules_json',
       'content_layout',
+      'theme',
       'is_active',
       'created_at',
       'updated_at',

@@ -30,6 +30,7 @@ import 'book_share_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
 import '../../widgets/app_overlay.dart';
+import '../../widgets/frosted_detail_theme.dart';
 import 'package:mooknote/l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
 
@@ -123,9 +124,17 @@ class _BookDetailPageState extends State<BookDetailPage> {
     _isbnCtrl = TextEditingController(text: b.isbn ?? '');
   }
 
+  ColorScheme get _colors {
+    final scheme = Theme.of(context).colorScheme;
+    if (_designController.design?.theme == DetailPageTheme.frosted) {
+      return frostedDetailColorScheme(scheme);
+    }
+    return scheme;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     // 只订阅当前这一条：无关的 provider 变更不再重建整个详情页
     final book = context.select<AppProvider, Book?>(
           (p) => p.books.where((b) => b.id == widget.book.id).firstOrNull,
@@ -133,8 +142,10 @@ class _BookDetailPageState extends State<BookDetailPage> {
         widget.book;
 
     final design = _designController.design;
+    final frosted = design?.theme == DetailPageTheme.frosted;
+    final Widget page;
     if (design != null) {
-      return switch (ActiveDetailPageDesignController.headerOf(design).style) {
+      page = switch (ActiveDetailPageDesignController.headerOf(design).style) {
         DetailPageModuleStyle.minimal =>
           _buildMinimalLayeredStyle(book, colors),
         DetailPageModuleStyle.douban => _buildDoubanStyle(book, colors),
@@ -142,13 +153,18 @@ class _BookDetailPageState extends State<BookDetailPage> {
         DetailPageModuleStyle.magazine => _buildMagazineStyle(book, colors),
         _ => _buildStandardStyle(book, colors),
       };
+    } else {
+      page = switch (_detailStyle) {
+        1 => _buildOverlayStyle(book, colors),
+        2 => _buildMinimalLayeredStyle(book, colors),
+        3 => _buildDoubanStyle(book, colors),
+        _ => _buildStandardStyle(book, colors),
+      };
     }
-    return switch (_detailStyle) {
-      1 => _buildOverlayStyle(book, colors),
-      2 => _buildMinimalLayeredStyle(book, colors),
-      3 => _buildDoubanStyle(book, colors),
-      _ => _buildStandardStyle(book, colors),
-    };
+    if (frosted) {
+      return FrostedDetailTheme(imagePath: book.coverPath, child: page);
+    }
+    return page;
   }
 
   /// 按用户配置（设置-详情页模块）生成内容模块列表。
@@ -1213,7 +1229,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   /// 浅色极简：居中封面卡片
   Widget _buildLayeredCover(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final hasCover = book.coverPath != null && book.coverPath!.isNotEmpty;
     return Container(
       width: 160,
@@ -1241,7 +1257,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   /// 浅色极简：居中标题 + 评分/状态
   Widget _buildLayeredHeader(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -1319,7 +1335,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   /// 浅色极简：阅读日期/次数卡片
   Widget _buildLayeredReadingDates(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
@@ -1365,7 +1381,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   /// 浅色极简：类型卡片
   Widget _buildLayeredGenres(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
@@ -1409,7 +1425,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   /// 浅色极简：简介卡片
   Widget _buildLayeredSummary(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
@@ -1528,7 +1544,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildLayeredExtraSections(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final children = _extraChildren(book, frosted: false);
     if (children.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1623,7 +1639,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
       onEdit: () => _navigateToEdit(context),
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(book),
-      onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: book.id, mediaType: 'book'),
+      onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: book.id, mediaType: 'book', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
     );
   }
 
@@ -1660,7 +1676,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildCoverSection(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final hasCover = book.coverPath != null && book.coverPath!.isNotEmpty;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1789,7 +1805,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildCoverPlaceholder() {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1840,7 +1856,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
     await _designController.load();
     if (!mounted) return;
     final design = _designController.design;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     const names = ['默认样式', '毛玻璃层叠', '浅色极简', '豆瓣风格'];
     const icons = [
       Icons.article_outlined,
@@ -1856,6 +1872,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
     ];
     appModalBottomSheet(
       context: context,
+      forceFrosted: _designController.design?.theme == DetailPageTheme.frosted,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: colors.surface,
@@ -1916,6 +1933,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
             Divider(height: 0.5, color: colors.outlineVariant),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              textColor: colors.onSurface,
+              iconColor: colors.onSurface.withValues(alpha: 0.6),
               enabled: design != null,
               leading: Container(
                 width: 36,
@@ -1945,6 +1964,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
             Divider(height: 0.5, color: colors.outlineVariant),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              textColor: colors.onSurface,
+              iconColor: colors.onSurface.withValues(alpha: 0.6),
               leading: const Icon(Icons.tune),
               title: Text('设置自定义方案'.tr),
               trailing: const Icon(Icons.chevron_right),
@@ -1973,7 +1994,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
         ? StatusLabels.label('book', status)
         : '';
     if (label.isEmpty) return const SizedBox.shrink();
-    final c = AppTheme.statusChipColors(Theme.of(context).colorScheme, status);
+    final c = AppTheme.statusChipColors(_colors, status);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration:
@@ -1985,7 +2006,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildBasicInfo(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -2050,7 +2071,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildStatusTag(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     String label;
     Color bgColor;
     Color textColor;
@@ -2099,7 +2120,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildCategoryTag(Book book) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     const labels = {
       'book': '书籍',
       'novel': '小说',
@@ -2128,7 +2149,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   Widget _buildAuthorsSection(Book book) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -2164,7 +2185,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   Widget _buildTranslatorsSection(Book book) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -2200,7 +2221,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   Widget _buildIsbnSection(Book book) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -2236,7 +2257,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   Widget _buildPublisherSection(Book book) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -2272,7 +2293,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   Widget _buildPublishDateSection(Book book) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -2311,7 +2332,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   Widget _buildReadingDatesSection(Book book) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Column(
       children: [
         if (book.startDate != null || book.finishDate != null)
@@ -2383,7 +2404,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   Widget _buildReadDurationSection(Book book) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding:
           EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
@@ -2431,7 +2452,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   Widget _buildDateChip(String label, DateTime date, bool isOverlay) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -2467,8 +2488,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
                     fontSize: 13,
                     color: isOverlay
                         ? const Color(0x66FFFFFF)
-                        : Theme.of(context)
-                            .colorScheme
+                        : _colors
                             .onSurface
                             .withValues(alpha: 0.4))),
           ),
@@ -2505,7 +2525,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
         ),
       );
     }
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
@@ -2520,7 +2540,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   Widget _buildSummarySection(Book book) {
     final isOverlay = _designController.design == null && _detailStyle == 1;
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -2598,7 +2618,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
     Book book, {
     String style = DetailPageModuleStyle.standard,
   }) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     final children = _extraChildren(book, frosted: false, style: style);
     if (children.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -2719,7 +2739,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
     required VoidCallback onTap,
     String style = DetailPageModuleStyle.standard,
   }) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     return GestureDetector(
       key: ValueKey('book-extra-entry-$style'),
       onTap: onTap,
@@ -2835,9 +2855,10 @@ class _BookDetailPageState extends State<BookDetailPage> {
   }
 
   void _showDeleteDialog(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = _colors;
     appDialog(
       context: context,
+      forceFrosted: _designController.design?.theme == DetailPageTheme.frosted,
       builder: (context) => AlertDialog(
         backgroundColor: colors.surface,
         elevation: 0,

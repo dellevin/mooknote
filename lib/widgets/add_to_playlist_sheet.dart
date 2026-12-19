@@ -14,9 +14,11 @@ import 'fade_in_local_image.dart';
 Future<void> showAddToPlaylistSheet(BuildContext context, {
   required String itemId,
   required String mediaType,
+  bool forceFrosted = false,
 }) async {
   final selected = await appModalBottomSheet<Playlist>(
     context: context,
+    forceFrosted: forceFrosted,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Theme.of(context).colorScheme.surface,

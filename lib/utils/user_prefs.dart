@@ -946,6 +946,12 @@ class UserPrefs extends ChangeNotifier {
   Future<bool> setMovieSearchToken(String value) =>
       _setString('movieSearchToken', value);
 
+  /// 影视详情页是否显示「影视搜索」入口（Token 有效时才生效）
+  bool get movieWebSearchEnabled =>
+      prefs.getBool('movieWebSearchEnabled') ?? true;
+  Future<bool> setMovieWebSearchEnabled(bool value) =>
+      _setBool('movieWebSearchEnabled', value);
+
   /// 书籍增强搜索 Token
   String get bookSearchToken => prefs.getString('bookSearchToken') ?? '';
   Future<bool> setBookSearchToken(String value) =>

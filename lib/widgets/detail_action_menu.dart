@@ -6,6 +6,7 @@ class DetailActionMenu extends StatefulWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback? onShare;
+  final VoidCallback? onGlobalSearch;
   final VoidCallback? onAddToPlaylist;
 
   const DetailActionMenu({
@@ -13,6 +14,7 @@ class DetailActionMenu extends StatefulWidget {
     required this.onEdit,
     required this.onDelete,
     this.onShare,
+    this.onGlobalSearch,
     this.onAddToPlaylist,
   });
 
@@ -102,6 +104,9 @@ class _DetailActionMenuState extends State<DetailActionMenu>
                         if (widget.onShare != null)
                           action('分享'.tr, Icons.share_outlined, widget.onShare!,
                             backgroundColor: const Color(0xFF4CAF50), foregroundColor: Colors.white),
+                        if (widget.onGlobalSearch != null)
+                          action('影视搜索'.tr, Icons.travel_explore, widget.onGlobalSearch!,
+                            backgroundColor: colors.tertiary, foregroundColor: colors.onTertiary),
                         if (widget.onAddToPlaylist != null)
                           action('添加到片单'.tr, Icons.playlist_add_rounded, widget.onAddToPlaylist!,
                             backgroundColor: colors.primary, foregroundColor: colors.onPrimary),

@@ -8,7 +8,7 @@ import '../models/data_models.dart';
 
 /// 数据库帮助类 - 管理数据库的创建和版本控制
 class DatabaseHelper {
-  static const int databaseVersion = 65;
+  static const int databaseVersion = 66;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
   static Completer<void>? _reopenCompleter;
@@ -657,9 +657,18 @@ class DatabaseHelper {
             'UPDATE book_excerpts SET excerpt_at = created_at WHERE excerpt_at IS NULL');
       }
     }
+    if (oldVersion < 66) {
+      final cols = await db.rawQuery('PRAGMA table_info(detail_page_designs)');
+      if (cols.isEmpty) {
+        await _createDetailPageDesignsTable(db);
+      } else if (!cols.any((c) => c['name'] == 'theme')) {
+        await db.execute(
+            "ALTER TABLE detail_page_designs ADD COLUMN theme TEXT NOT NULL DEFAULT 'minimal'");
+      }
+    }
   }
 
-  /// 自定义详情页方案表（v63 建立，v64 增加内容区布局）
+  /// 自定义详情页方案表（v63 建立，v64 增加内容区布局，v66 增加主题）
   Future<void> _createDetailPageDesignsTable(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS detail_page_designs (
@@ -668,6 +677,7 @@ class DatabaseHelper {
         name TEXT NOT NULL,
         modules_json TEXT NOT NULL,
         content_layout TEXT NOT NULL DEFAULT 'vertical',
+        theme TEXT NOT NULL DEFAULT 'minimal',
         is_active INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,

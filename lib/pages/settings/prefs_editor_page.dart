@@ -49,6 +49,7 @@ String? _describeKey(String key) {
     'deviceId': '匿名随机标识（首次启动本地生成，崩溃上报/反馈/服务器导出用）',
     'searchHistory': '搜索历史',
     'enhancedSearchEnabled': '增强搜索开关',
+    'movieWebSearchEnabled': '影视详情页搜索入口开关',
     'lastSearchOnline': '上次搜索是否为在线搜索',
     'movieSearchToken': '影视搜索 API token',
     'bookSearchToken': '读书搜索 API token',

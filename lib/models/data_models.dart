@@ -2783,6 +2783,17 @@ abstract final class DetailPageModuleStyle {
       _allValues.contains(value) ? value! : standard;
 }
 
+/// 方案级详情页主题：极简沿用模块配置；毛玻璃统一使用叠层磨砂样式。
+abstract final class DetailPageTheme {
+  static const String minimal = 'minimal';
+  static const String frosted = 'frosted';
+
+  static const List<String> values = [minimal, frosted];
+
+  static String normalize(String? value) =>
+      values.contains(value) ? value! : minimal;
+}
+
 /// 方案级内容区布局，与单个模块的视觉样式相互独立。
 abstract final class DetailPageContentLayout {
   static const String vertical = 'vertical';
@@ -2872,6 +2883,7 @@ class DetailPageDesign {
   final String name;
   final List<DetailPageModuleConfig> modules;
   final String contentLayout;
+  final String theme;
   final bool isActive;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -2883,12 +2895,14 @@ class DetailPageDesign {
     required this.name,
     List<DetailPageModuleConfig> modules = const [],
     String contentLayout = DetailPageContentLayout.vertical,
+    String theme = DetailPageTheme.minimal,
     this.isActive = false,
     required this.createdAt,
     required this.updatedAt,
     this.isDeleted = false,
   })  : modules = normalizeModules(modules),
-        contentLayout = DetailPageContentLayout.normalize(contentLayout) {
+        contentLayout = DetailPageContentLayout.normalize(contentLayout),
+        theme = DetailPageTheme.normalize(theme) {
     if (!DetailPageMediaType.isSupported(mediaType)) {
       throw ArgumentError.value(
           mediaType, 'mediaType', 'Unsupported media type');
@@ -2951,6 +2965,9 @@ class DetailPageDesign {
       contentLayout: json['content_layout']?.toString() ??
           json['contentLayout']?.toString() ??
           DetailPageContentLayout.vertical,
+      theme: json['theme']?.toString() ??
+          json['detail_theme']?.toString() ??
+          DetailPageTheme.minimal,
       isActive: json['is_active'] == 1 || json['is_active'] == true,
       createdAt: _safeParseDate(json['created_at'], fallback: DateTime.now())!,
       updatedAt: _safeParseDate(json['updated_at'], fallback: DateTime.now())!,
@@ -2964,6 +2981,7 @@ class DetailPageDesign {
         'name': name,
         'modules_json': jsonEncode(modules.map((m) => m.toJson()).toList()),
         'content_layout': contentLayout,
+        'theme': theme,
         'is_active': isActive ? 1 : 0,
         'created_at': createdAt.toUtc().toIso8601String(),
         'updated_at': updatedAt.toUtc().toIso8601String(),
@@ -2994,6 +3012,7 @@ class DetailPageDesign {
     String? name,
     List<DetailPageModuleConfig>? modules,
     String? contentLayout,
+    String? theme,
     bool? isActive,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -3005,6 +3024,7 @@ class DetailPageDesign {
       name: name ?? this.name,
       modules: modules ?? this.modules,
       contentLayout: contentLayout ?? this.contentLayout,
+      theme: theme ?? this.theme,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

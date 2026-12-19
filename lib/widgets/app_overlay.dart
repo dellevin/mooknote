@@ -10,17 +10,19 @@ class FrostedPanel extends StatelessWidget {
   final Widget child;
   final BorderRadiusGeometry borderRadius;
   final Color color;
+  final bool forceFrosted;
 
   const FrostedPanel({
     super.key,
     required this.child,
     this.borderRadius = BorderRadius.zero,
     this.color = const Color(0xCC121418),
+    this.forceFrosted = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final frosted = context.watch<AppProvider>().frostedActive;
+    final frosted = forceFrosted || context.watch<AppProvider>().frostedActive;
     if (!frosted) return child;
     return ClipRRect(
       borderRadius: borderRadius,
@@ -46,9 +48,10 @@ Future<T?> appModalBottomSheet<T>({
   bool showDragHandle = false,
   BoxConstraints? constraints,
   bool useRootNavigator = false,
+  bool forceFrosted = false,
   required WidgetBuilder builder,
 }) {
-  final frosted = context.read<AppProvider>().frostedActive;
+  final frosted = forceFrosted || context.read<AppProvider>().frostedActive;
   return showModalBottomSheet(
     context: context,
     backgroundColor: frosted ? Colors.transparent : backgroundColor,
@@ -66,6 +69,7 @@ Future<T?> appModalBottomSheet<T>({
       final content = builder(ctx);
       if (!frosted) return content;
       return FrostedPanel(
+        forceFrosted: frosted,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         child: content,
       );
@@ -115,9 +119,10 @@ Future<T?> appDialog<T>({
   bool useSafeArea = true,
   RouteSettings? routeSettings,
   bool useRootNavigator = true,
+  bool forceFrosted = false,
   required WidgetBuilder builder,
 }) {
-  final frosted = context.read<AppProvider>().frostedActive;
+  final frosted = forceFrosted || context.read<AppProvider>().frostedActive;
   if (frosted) {
     final themes = InheritedTheme.capture(
       from: context,

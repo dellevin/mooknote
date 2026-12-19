@@ -206,6 +206,7 @@ class _DetailPageDesignEditorPageState
   late DetailPageDesign _design;
   late List<DetailPageModuleConfig> _modules;
   late String _contentLayout;
+  late String _theme;
   String? _selectedEditorTabId;
   bool _dirty = false;
   bool _saving = false;
@@ -219,6 +220,7 @@ class _DetailPageDesignEditorPageState
     _design = widget.design;
     _modules = DetailPageDesignRules.prepareForEditor(_design.modules);
     _contentLayout = _design.contentLayout;
+    _theme = _design.theme;
   }
 
   List<DetailPageModuleConfig> get _editableModules => _modules
@@ -333,6 +335,11 @@ class _DetailPageDesignEditorPageState
       _contentLayout = layout;
       _selectedEditorTabId = null;
     });
+  }
+
+  void _changeTheme(String theme) {
+    if (_theme == theme) return;
+    _applyChange(() => _theme = theme);
   }
 
   void _changeStyle(String id, String style) {
@@ -699,6 +706,7 @@ class _DetailPageDesignEditorPageState
     final updated = _design.copyWith(
       modules: _modules,
       contentLayout: _contentLayout,
+      theme: _theme,
       updatedAt: DateTime.now().toUtc(),
     );
     if (mounted) setState(() => _saving = true);
@@ -746,6 +754,10 @@ class _DetailPageDesignEditorPageState
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
           ),
           backgroundColor: colors.surface,
+          actions: [
+            _buildThemeMenu(colors),
+            const SizedBox(width: 10),
+          ],
         ),
         body: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
@@ -920,6 +932,60 @@ class _DetailPageDesignEditorPageState
           Icon(Icons.tune_rounded,
               size: 18, color: colors.onSurface.withValues(alpha: 0.55)),
         ],
+      ),
+    );
+  }
+
+  Widget _buildThemeMenu(ColorScheme colors) {
+    final frosted = _theme == DetailPageTheme.frosted;
+    return PopupMenuButton<String>(
+      key: const ValueKey('detail-page-theme-menu'),
+      tooltip: '详情页主题'.tr,
+      onSelected: _changeTheme,
+      itemBuilder: (context) => [
+        CheckedPopupMenuItem<String>(
+          value: DetailPageTheme.minimal,
+          checked: !frosted,
+          child: Text('极简主题'.tr),
+        ),
+        CheckedPopupMenuItem<String>(
+          value: DetailPageTheme.frosted,
+          checked: frosted,
+          child: Text('毛玻璃主题'.tr),
+        ),
+      ],
+      child: Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              frosted ? Icons.blur_on : Icons.view_agenda_outlined,
+              size: 16,
+              color: colors.onSurface.withValues(alpha: 0.7),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              (frosted ? '毛玻璃主题' : '极简主题').tr,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface.withValues(alpha: 0.78),
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(
+              Icons.arrow_drop_down,
+              size: 17,
+              color: colors.onSurface.withValues(alpha: 0.45),
+            ),
+          ],
+        ),
       ),
     );
   }
