@@ -12,6 +12,7 @@ import '../../widgets/game_list_item.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/year_grid_view.dart';
 import '../../widgets/animated_star_rating.dart';
+import '../../widgets/media_progress_bar.dart';
 import '../../widgets/shimmer_skeleton.dart';
 import '../../widgets/top_fade_scrim.dart';
 import '../../widgets/fade_in_local_image.dart';
@@ -238,6 +239,7 @@ class _GameTabViewState extends State<_GameTabView>
   int _lastEditRefreshCounter = 0;
   int _prevGameCount = -1;
   int _prevSortMode = -1;
+  bool _lastShowProgress = false;
   // 年份网格按游玩年份分组时：每个游戏的最近通关年份（无通关记录由购买时间兜底）
   Map<String, int> _playYearByGameId = {};
 
@@ -265,6 +267,7 @@ class _GameTabViewState extends State<_GameTabView>
       _lastScrollSignal = p.scrollToTopSignal;
       _prevGameCount = p.gameTotal;
       _prevSortMode = UserPrefs().effectiveGameSortMode;
+      _lastShowProgress = p.showGameProgress;
       p.addListener(_onDataChanged);
       _wasTabActive = p.mainTabIndex == 3;
       p.addListener(_onTabActiveChanged);
@@ -283,6 +286,11 @@ class _GameTabViewState extends State<_GameTabView>
   void _onDataChanged() {
     if (!_initialized || !mounted) return;
     final p = context.read<AppProvider>();
+
+    if (p.showGameProgress != _lastShowProgress) {
+      _lastShowProgress = p.showGameProgress;
+      if (_lastShowProgress) _loadProgressFor(_items);
+    }
 
     // 回到顶部信号：每页滚自己的 controller
     if (p.scrollToTopSignal != _lastScrollSignal) {
@@ -365,6 +373,16 @@ class _GameTabViewState extends State<_GameTabView>
 
   int _loadSeq = 0;
 
+  Future<void> _loadProgressFor(Iterable<Game> items) async {
+    final provider = context.read<AppProvider>();
+    if (!provider.showGameProgress) return;
+    try {
+      await provider.loadGameProgressSummaries(items.map((item) => item.id));
+    } catch (e) {
+      debugPrint('[GameTab] 关卡进度加载失败: $e');
+    }
+  }
+
   Future<void> _loadFirst() async {
     final seq = ++_loadSeq;
     final provider = context.read<AppProvider>();
@@ -410,6 +428,7 @@ class _GameTabViewState extends State<_GameTabView>
         _entranceBatchCount = list.length;
         _entranceSeen.clear();
       });
+      _loadProgressFor(list);
       _scheduleChainLoad();
     } catch (e) {
       debugPrint('[GameTab] 首屏加载失败: $e');
@@ -438,6 +457,7 @@ class _GameTabViewState extends State<_GameTabView>
         _hasMore = list.length >= 20;
         _isLoading = false;
       });
+      _loadProgressFor(list);
       _scheduleChainLoad();
     } catch (e) {
       debugPrint('[GameTab] 分页加载失败: $e');
@@ -498,6 +518,8 @@ class _GameTabViewState extends State<_GameTabView>
         context.select<AppProvider, int>((p) => p.gameLayoutStyle);
     context.select<AppProvider, bool>((p) => p.showGameTitle);
     context.select<AppProvider, bool>((p) => p.showGameRating);
+    context.select<AppProvider, bool>((p) => p.showGameProgress);
+    context.select<AppProvider, int>((p) => p.gameProgressRevision);
     context.select<AppProvider, int>((p) => p.gameCardTitleAlign);
     context.select<AppProvider, int>((p) => p.gameCardRatingAlign);
 
@@ -638,6 +660,8 @@ class _GameTabViewState extends State<_GameTabView>
     final colors = Theme.of(context).colorScheme;
     final showTitle = context.read<AppProvider>().showGameTitle;
     final showRating = context.read<AppProvider>().showGameRating;
+    final showProgress = context.read<AppProvider>().showGameProgress;
+    final progress = context.read<AppProvider>().gameProgressSummary(game.id);
     final titleAlign = context.read<AppProvider>().gameCardTitleAlign;
     final ratingAlign = context.read<AppProvider>().gameCardRatingAlign;
     final titleAlignment = switch (titleAlign) {
@@ -707,6 +731,12 @@ class _GameTabViewState extends State<_GameTabView>
                     style: TextStyle(
                         fontSize: 12,
                         color: colors.onSurface.withValues(alpha: 0.35))),
+                if (showProgress && progress != null && progress.total > 0) ...[
+                  const SizedBox(height: 4),
+                  MediaProgressBar(
+                    summary: progress,
+                  ),
+                ],
                 if (showRating) ...[
                   const SizedBox(height: 6),
                   if (game.rating != null)
@@ -758,6 +788,8 @@ class _GameTabViewState extends State<_GameTabView>
     final colors = Theme.of(context).colorScheme;
     final showTitle = context.read<AppProvider>().showGameTitle;
     final showRating = context.read<AppProvider>().showGameRating;
+    final showProgress = context.read<AppProvider>().showGameProgress;
+    final progress = context.read<AppProvider>().gameProgressSummary(game.id);
     final titleAlign = context.read<AppProvider>().gameCardTitleAlign;
     final ratingAlign = context.read<AppProvider>().gameCardRatingAlign;
     final titleAlignment = switch (titleAlign) {
@@ -842,6 +874,15 @@ class _GameTabViewState extends State<_GameTabView>
                       style: TextStyle(
                           fontSize: 12,
                           color: Colors.white.withValues(alpha: 0.7))),
+                  if (showProgress &&
+                      progress != null &&
+                      progress.total > 0) ...[
+                    const SizedBox(height: 4),
+                    MediaProgressBar(
+                        summary: progress,
+                      color: Colors.white.withValues(alpha: 0.8),
+                    ),
+                  ],
                   if (showRating && game.rating != null) ...[
                     const SizedBox(height: 4),
                     Align(

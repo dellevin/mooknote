@@ -2837,6 +2837,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
       entityType: 'book',
       entityId: widget.book.id,
       character: character,
+      forceFrosted: _designController.design?.theme == DetailPageTheme.frosted,
     );
     if (needRefresh == true) _loadCharacters();
   }

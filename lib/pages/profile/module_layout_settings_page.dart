@@ -69,10 +69,13 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
   int _gameCardRatingAlign = 0;
   bool _showMovieTitle = true;
   bool _showMovieRating = true;
+  bool _showMovieProgress = false;
   bool _showBookTitle = true;
   bool _showBookRating = true;
+  bool _showBookProgress = false;
   bool _showGameTitle = true;
   bool _showGameRating = true;
+  bool _showGameProgress = false;
 
   static const _titles = {
     'movie': '影视布局',
@@ -126,10 +129,13 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     _gameCardRatingAlign = _userPrefs.gameCardRatingAlign;
     _showMovieTitle = _userPrefs.showMovieTitle;
     _showMovieRating = _userPrefs.showMovieRating;
+    _showMovieProgress = _userPrefs.showMovieProgress;
     _showBookTitle = _userPrefs.showBookTitle;
     _showBookRating = _userPrefs.showBookRating;
+    _showBookProgress = _userPrefs.showBookProgress;
     _showGameTitle = _userPrefs.showGameTitle;
     _showGameRating = _userPrefs.showGameRating;
+    _showGameProgress = _userPrefs.showGameProgress;
     if (widget.type != 'note' && widget.type != 'custom') {
       _loadDetailPageStyle();
     }
@@ -256,6 +262,13 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         subtitle: '卡片上显示评分'.tr,
         value: _showMovieRating,
         onChanged: _setShowMovieRating,
+        colors: colors,
+      ),
+      _switchRow(
+        title: '显示分集进度'.tr,
+        subtitle: '卡片上显示进度条和完成数量'.tr,
+        value: _showMovieProgress,
+        onChanged: _setShowMovieProgress,
         colors: colors,
       ),
       if (_showMovieCardDate)
@@ -413,6 +426,13 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         onChanged: _setShowBookRating,
         colors: colors,
       ),
+      _switchRow(
+        title: '显示章节进度'.tr,
+        subtitle: '卡片上显示进度条和完成数量'.tr,
+        value: _showBookProgress,
+        onChanged: _setShowBookProgress,
+        colors: colors,
+      ),
       if (_showBookCardDate)
         _optionRow(
           label: '日期内容'.tr,
@@ -568,6 +588,13 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
         subtitle: '卡片上显示评分'.tr,
         value: _showGameRating,
         onChanged: _setShowGameRating,
+        colors: colors,
+      ),
+      _switchRow(
+        title: '显示关卡进度'.tr,
+        subtitle: '卡片上显示进度条和完成数量'.tr,
+        value: _showGameProgress,
+        onChanged: _setShowGameProgress,
         colors: colors,
       ),
       if (_showGameCardDate)
@@ -1342,6 +1369,24 @@ class _ModuleLayoutSettingsPageState extends State<ModuleLayoutSettingsPage> {
     await _userPrefs.setShowGameRating(value);
     setState(() => _showGameRating = value);
     if (mounted) context.read<AppProvider>().setShowGameRating(value);
+  }
+
+  void _setShowMovieProgress(bool value) async {
+    await _userPrefs.setShowMovieProgress(value);
+    setState(() => _showMovieProgress = value);
+    if (mounted) context.read<AppProvider>().setShowMovieProgress(value);
+  }
+
+  void _setShowBookProgress(bool value) async {
+    await _userPrefs.setShowBookProgress(value);
+    setState(() => _showBookProgress = value);
+    if (mounted) context.read<AppProvider>().setShowBookProgress(value);
+  }
+
+  void _setShowGameProgress(bool value) async {
+    await _userPrefs.setShowGameProgress(value);
+    setState(() => _showGameProgress = value);
+    if (mounted) context.read<AppProvider>().setShowGameProgress(value);
   }
 
   void _setWallMode(String type, bool value) async {

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../database_helper.dart';
 import '../../models/data_models.dart';
+import '../../models/progress_summary.dart';
 
 /// 影视分集记录数据访问对象
 class MovieEpisodeDao {
@@ -26,6 +27,31 @@ class MovieEpisodeDao {
     );
     return maps.map((m) => MovieEpisode.fromJson(m)).toList();
   });
+
+  /// 批量汇总多部影视的分集完成进度。
+  Future<Map<String, ProgressSummary>> getProgressSummaries(
+      Iterable<String> movieIds) async {
+    final ids = movieIds.toSet().toList();
+    if (ids.isEmpty) return {};
+    return _wrap('getProgressSummaries', () async {
+      final db = await _dbHelper.database;
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final rows = await db.rawQuery('''
+        SELECT movie_id, COUNT(*) AS total,
+          SUM(CASE WHEN watched = 1 THEN 1 ELSE 0 END) AS done
+        FROM movie_episodes
+        WHERE is_deleted = 0 AND movie_id IN ($placeholders)
+        GROUP BY movie_id
+      ''', ids);
+      return {
+        for (final row in rows)
+          row['movie_id'] as String: ProgressSummary(
+            done: (row['done'] as num?)?.toInt() ?? 0,
+            total: (row['total'] as num).toInt(),
+          ),
+      };
+    });
+  }
 
   Future<MovieEpisode?> getEpisodeById(String id) => _wrap('getEpisodeById', () async {
     final db = await _dbHelper.database;

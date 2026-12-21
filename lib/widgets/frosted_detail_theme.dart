@@ -29,6 +29,34 @@ ColorScheme frostedDetailColorScheme(ColorScheme base) {
   );
 }
 
+/// 毛玻璃详情页及其弹层共用的文字与控件配色。
+ThemeData frostedDetailThemeData(ThemeData theme) {
+  final colors = frostedDetailColorScheme(theme.colorScheme);
+  return theme.copyWith(
+    colorScheme: colors,
+    scaffoldBackgroundColor: Colors.transparent,
+    canvasColor: Colors.transparent,
+    cardColor: colors.surfaceContainer,
+    dividerColor: colors.outlineVariant,
+    iconTheme: theme.iconTheme.copyWith(color: Colors.white),
+    textTheme: theme.textTheme.apply(
+      bodyColor: Colors.white,
+      displayColor: Colors.white,
+    ),
+  );
+}
+
+/// 标记当前路由属于方案级毛玻璃详情页，供通用弹层识别。
+class FrostedDetailScope extends InheritedWidget {
+  const FrostedDetailScope({super.key, required super.child});
+
+  static bool isFrosted(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<FrostedDetailScope>() != null;
+
+  @override
+  bool updateShouldNotify(FrostedDetailScope oldWidget) => false;
+}
+
 /// 在当前详情页下面铺一层模糊海报与深色遮罩，不改变方案内容布局。
 class FrostedDetailTheme extends StatelessWidget {
   final String? imagePath;
@@ -43,71 +71,61 @@ class FrostedDetailTheme extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = frostedDetailColorScheme(theme.colorScheme);
-    return Theme(
-      data: theme.copyWith(
-        colorScheme: colors,
-        scaffoldBackgroundColor: Colors.transparent,
-        canvasColor: Colors.transparent,
-        cardColor: colors.surfaceContainer,
-        dividerColor: colors.outlineVariant,
-        iconTheme: theme.iconTheme.copyWith(color: Colors.white),
-        textTheme: theme.textTheme.apply(
-          bodyColor: Colors.white,
-          displayColor: Colors.white,
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF1B1D23), Color(0xFF0C0D10)],
+    return FrostedDetailScope(
+      child: Theme(
+        data: frostedDetailThemeData(theme),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF1B1D23), Color(0xFF0C0D10)],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (imagePath != null && imagePath!.isNotEmpty)
+            if (imagePath != null && imagePath!.isNotEmpty)
+              Positioned.fill(
+                child: ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+                  child: Image.file(
+                    File(imagePath!),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
             Positioned.fill(
-              child: ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 26, sigmaY: 26),
-                child: Image.file(
-                  File(imagePath!),
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: 0.58),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 220,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.26),
+                      Colors.transparent,
+                    ],
+                  ),
                 ),
               ),
             ),
-          Positioned.fill(
-            child: ColoredBox(
-              color: Colors.black.withValues(alpha: 0.58),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 220,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.26),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          child,
-        ],
+            child,
+          ],
+        ),
       ),
     );
   }

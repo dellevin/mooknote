@@ -2449,6 +2449,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
       entityType: 'game',
       entityId: widget.game.id,
       character: character,
+      forceFrosted: _designController.design?.theme == DetailPageTheme.frosted,
     );
     if (needRefresh == true) _loadCharacters();
   }

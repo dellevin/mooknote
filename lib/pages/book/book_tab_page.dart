@@ -14,6 +14,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/book_list_item.dart';
 import '../../widgets/year_grid_view.dart';
 import '../../widgets/animated_star_rating.dart';
+import '../../widgets/media_progress_bar.dart';
 import '../../widgets/shimmer_skeleton.dart';
 import '../../widgets/top_fade_scrim.dart';
 import '../../widgets/fade_in_local_image.dart';
@@ -261,6 +262,7 @@ class _BookTabViewState extends State<_BookTabView>
   int _lastEditRefreshCounter = 0;
   int _prevBookCount = -1;
   int _prevSortMode = -1;
+  bool _lastShowProgress = false;
 
   /// 入场动画：仅首屏批次播放，_entranceSeen 保证滚动回收重建不重播
   int _entranceBatchCount = 0;
@@ -288,6 +290,7 @@ class _BookTabViewState extends State<_BookTabView>
       _lastScrollSignal = p.scrollToTopSignal;
       _prevBookCount = p.bookTotal;
       _prevSortMode = UserPrefs().effectiveBookSortMode;
+      _lastShowProgress = p.showBookProgress;
       p.addListener(_onDataChanged);
       _wasTabActive = p.mainTabIndex == 1;
       p.addListener(_onTabActiveChanged);
@@ -306,6 +309,11 @@ class _BookTabViewState extends State<_BookTabView>
   void _onDataChanged() {
     if (!_initialized || !mounted) return;
     final p = context.read<AppProvider>();
+
+    if (p.showBookProgress != _lastShowProgress) {
+      _lastShowProgress = p.showBookProgress;
+      if (_lastShowProgress) _loadProgressFor(_items);
+    }
 
     // 回到顶部信号：每页滚自己的 controller
     if (p.scrollToTopSignal != _lastScrollSignal) {
@@ -375,6 +383,16 @@ class _BookTabViewState extends State<_BookTabView>
 
   int _loadSeq = 0;
 
+  Future<void> _loadProgressFor(Iterable<Book> items) async {
+    final provider = context.read<AppProvider>();
+    if (!provider.showBookProgress) return;
+    try {
+      await provider.loadBookProgressSummaries(items.map((item) => item.id));
+    } catch (e) {
+      debugPrint('[BookTab] 章节进度加载失败: $e');
+    }
+  }
+
   Future<void> _loadFirst() async {
     final seq = ++_loadSeq;
     final provider = context.read<AppProvider>();
@@ -406,6 +424,7 @@ class _BookTabViewState extends State<_BookTabView>
         _entranceBatchCount = list.length;
         _entranceSeen.clear();
       });
+      _loadProgressFor(list);
       _scheduleChainLoad();
     } catch (e) {
       debugPrint('[BookTab] 首屏加载失败: $e');
@@ -437,6 +456,7 @@ class _BookTabViewState extends State<_BookTabView>
         _hasMore = list.length >= 20;
         _isLoading = false;
       });
+      _loadProgressFor(list);
       _scheduleChainLoad();
     } catch (e) {
       debugPrint('[BookTab] 分页加载失败: $e');
@@ -496,6 +516,8 @@ class _BookTabViewState extends State<_BookTabView>
         context.select<AppProvider, int>((p) => p.bookLayoutStyle);
     context.select<AppProvider, bool>((p) => p.showBookTitle);
     context.select<AppProvider, bool>((p) => p.showBookRating);
+    context.select<AppProvider, bool>((p) => p.showBookProgress);
+    context.select<AppProvider, int>((p) => p.bookProgressRevision);
     context.select<AppProvider, int>((p) => p.bookCardTitleAlign);
     context.select<AppProvider, int>((p) => p.bookCardRatingAlign);
 
@@ -638,6 +660,8 @@ class _BookTabViewState extends State<_BookTabView>
     final colors = Theme.of(context).colorScheme;
     final showTitle = context.read<AppProvider>().showBookTitle;
     final showRating = context.read<AppProvider>().showBookRating;
+    final showProgress = context.read<AppProvider>().showBookProgress;
+    final progress = context.read<AppProvider>().bookProgressSummary(book.id);
     final titleAlign = context.read<AppProvider>().bookCardTitleAlign;
     final ratingAlign = context.read<AppProvider>().bookCardRatingAlign;
     final titleAlignment = switch (titleAlign) {
@@ -709,6 +733,12 @@ class _BookTabViewState extends State<_BookTabView>
                           fontSize: 12,
                           color: colors.onSurface.withValues(alpha: 0.35))),
                 ],
+                if (showProgress && progress != null && progress.total > 0) ...[
+                  const SizedBox(height: 4),
+                  MediaProgressBar(
+                    summary: progress,
+                  ),
+                ],
                 if (showRating) ...[
                   const SizedBox(height: 6),
                   if (book.rating != null)
@@ -751,6 +781,8 @@ class _BookTabViewState extends State<_BookTabView>
     final colors = Theme.of(context).colorScheme;
     final showTitle = context.read<AppProvider>().showBookTitle;
     final showRating = context.read<AppProvider>().showBookRating;
+    final showProgress = context.read<AppProvider>().showBookProgress;
+    final progress = context.read<AppProvider>().bookProgressSummary(book.id);
     final titleAlign = context.read<AppProvider>().bookCardTitleAlign;
     final ratingAlign = context.read<AppProvider>().bookCardRatingAlign;
     final titleAlignment = switch (titleAlign) {
@@ -838,6 +870,15 @@ class _BookTabViewState extends State<_BookTabView>
                       style: TextStyle(
                           fontSize: 12,
                           color: Colors.white.withValues(alpha: 0.7))),
+                  if (showProgress &&
+                      progress != null &&
+                      progress.total > 0) ...[
+                    const SizedBox(height: 4),
+                    MediaProgressBar(
+                        summary: progress,
+                      color: Colors.white.withValues(alpha: 0.8),
+                    ),
+                  ],
                   if (showRating && book.rating != null) ...[
                     const SizedBox(height: 4),
                     Align(

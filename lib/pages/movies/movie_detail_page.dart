@@ -3494,6 +3494,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
       entityType: 'movie',
       entityId: widget.movie.id,
       character: character,
+      forceFrosted: _designController.design?.theme == DetailPageTheme.frosted,
     );
     if (needRefresh == true) _loadCharacters();
   }

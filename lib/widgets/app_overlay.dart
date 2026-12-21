@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
+import 'frosted_detail_theme.dart';
 
 /// 毛玻璃主题下的通用磨砂面板：真实背景模糊 + 半透明深色
 /// 仅在毛玻璃模式下生效，其余主题直接透传 child，不影响原样式
@@ -51,7 +52,9 @@ Future<T?> appModalBottomSheet<T>({
   bool forceFrosted = false,
   required WidgetBuilder builder,
 }) {
-  final frosted = forceFrosted || context.read<AppProvider>().frostedActive;
+  final frosted = forceFrosted ||
+      FrostedDetailScope.isFrosted(context) ||
+      context.read<AppProvider>().frostedActive;
   return showModalBottomSheet(
     context: context,
     backgroundColor: frosted ? Colors.transparent : backgroundColor,
@@ -84,9 +87,11 @@ Future<T?> appModalBottomSheet<T>({
 /// TextField 用到已 dispose 的 controller 会直接崩溃。
 class OwnedTextController extends StatefulWidget {
   final String? initialText;
-  final Widget Function(BuildContext context, TextEditingController controller) builder;
+  final Widget Function(BuildContext context, TextEditingController controller)
+      builder;
 
-  const OwnedTextController({super.key, this.initialText, required this.builder});
+  const OwnedTextController(
+      {super.key, this.initialText, required this.builder});
 
   @override
   State<OwnedTextController> createState() => _OwnedTextControllerState();

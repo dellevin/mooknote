@@ -482,6 +482,9 @@ const Map<String, String> enProfile = {
   '游玩时间': 'Play date',
   '显示标题': 'Show title',
   '显示评分': 'Show rating',
+  '显示分集进度': 'Show episode progress',
+  '显示章节进度': 'Show chapter progress',
+  '显示关卡进度': 'Show level progress',
   '标题对齐': 'Title alignment',
   '评分对齐': 'Rating alignment',
   '靠左': 'Left',
@@ -491,6 +494,7 @@ const Map<String, String> enProfile = {
   '卡片上显示书籍名称': 'Show book titles on cards',
   '卡片上显示游戏名称': 'Show game titles on cards',
   '卡片上显示评分': 'Show ratings on cards',
+  '卡片上显示进度条和完成数量': 'Show a progress bar and completion counts on cards',
 
   // ─── 回收站 ───────────────────────────────────────────
   '删除于 {date}': 'Deleted on {date}',

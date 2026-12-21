@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../database_helper.dart';
 import '../../models/data_models.dart';
+import '../../models/progress_summary.dart';
 
 /// 书籍分章记录数据访问对象
 class BookChapterDao {
@@ -26,6 +27,31 @@ class BookChapterDao {
     );
     return maps.map((m) => BookChapter.fromJson(m)).toList();
   });
+
+  /// 批量汇总多本书的章节完成进度。
+  Future<Map<String, ProgressSummary>> getProgressSummaries(
+      Iterable<String> bookIds) async {
+    final ids = bookIds.toSet().toList();
+    if (ids.isEmpty) return {};
+    return _wrap('getProgressSummaries', () async {
+      final db = await _dbHelper.database;
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final rows = await db.rawQuery('''
+        SELECT book_id, COUNT(*) AS total,
+          SUM(CASE WHEN read = 1 THEN 1 ELSE 0 END) AS done
+        FROM book_chapters
+        WHERE is_deleted = 0 AND book_id IN ($placeholders)
+        GROUP BY book_id
+      ''', ids);
+      return {
+        for (final row in rows)
+          row['book_id'] as String: ProgressSummary(
+            done: (row['done'] as num?)?.toInt() ?? 0,
+            total: (row['total'] as num).toInt(),
+          ),
+      };
+    });
+  }
 
   Future<BookChapter?> getChapterById(String id) => _wrap('getChapterById', () async {
     final db = await _dbHelper.database;

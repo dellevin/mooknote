@@ -844,6 +844,17 @@ class UserPrefs extends ChangeNotifier {
   Future<bool> setShowGameRating(bool value) =>
       _setBool('showGameRating', value);
 
+  /// 卡片是否显示分集 / 章节 / 关卡进度（默认关闭）
+  bool get showMovieProgress => prefs.getBool('showMovieProgress') ?? false;
+  Future<bool> setShowMovieProgress(bool value) =>
+      _setBool('showMovieProgress', value);
+  bool get showBookProgress => prefs.getBool('showBookProgress') ?? false;
+  Future<bool> setShowBookProgress(bool value) =>
+      _setBool('showBookProgress', value);
+  bool get showGameProgress => prefs.getBool('showGameProgress') ?? false;
+  Future<bool> setShowGameProgress(bool value) =>
+      _setBool('showGameProgress', value);
+
   /// 已阅页布局样式 (0: 列表, 1: 网格)
   int get reviewedLayoutStyle => prefs.getInt('reviewedLayoutStyle') ?? 0;
   Future<bool> setReviewedLayoutStyle(int value) =>

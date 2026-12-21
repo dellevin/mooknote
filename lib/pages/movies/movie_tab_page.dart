@@ -11,6 +11,7 @@ import '../../widgets/movie_category_bar.dart';
 import '../../widgets/movie_list_item.dart';
 import '../../widgets/year_grid_view.dart';
 import '../../widgets/animated_star_rating.dart';
+import '../../widgets/media_progress_bar.dart';
 import '../../widgets/shimmer_skeleton.dart';
 import '../../widgets/top_fade_scrim.dart';
 import '../../widgets/fade_in_local_image.dart';
@@ -262,6 +263,7 @@ class _MovieTabViewState extends State<_MovieTabView>
   int _lastEditRefreshCounter = 0;
   int _prevMovieCount = -1;
   int _prevSortMode = -1;
+  bool _lastShowProgress = false;
   AppProvider? _provider;
 
   /// 入场动画：仅首屏批次播放，_entranceSeen 保证滚动回收重建不重播
@@ -290,6 +292,7 @@ class _MovieTabViewState extends State<_MovieTabView>
       _lastScrollSignal = p.scrollToTopSignal;
       _prevMovieCount = p.movieTotal;
       _prevSortMode = UserPrefs().effectiveMovieSortMode;
+      _lastShowProgress = p.showMovieProgress;
       p.addListener(_onDataChanged);
       _wasTabActive = p.mainTabIndex == 0;
       p.addListener(_onTabActiveChanged);
@@ -308,6 +311,11 @@ class _MovieTabViewState extends State<_MovieTabView>
   void _onDataChanged() {
     if (!_initialized || !mounted) return;
     final p = context.read<AppProvider>();
+
+    if (p.showMovieProgress != _lastShowProgress) {
+      _lastShowProgress = p.showMovieProgress;
+      if (_lastShowProgress) _loadProgressFor(_items);
+    }
 
     // 回到顶部信号：每页滚自己的 controller
     if (p.scrollToTopSignal != _lastScrollSignal) {
@@ -377,6 +385,16 @@ class _MovieTabViewState extends State<_MovieTabView>
 
   int _loadSeq = 0;
 
+  Future<void> _loadProgressFor(Iterable<Movie> items) async {
+    final provider = context.read<AppProvider>();
+    if (!provider.showMovieProgress) return;
+    try {
+      await provider.loadMovieProgressSummaries(items.map((item) => item.id));
+    } catch (e) {
+      debugPrint('[MovieTab] 分集进度加载失败: $e');
+    }
+  }
+
   Future<void> _loadFirst() async {
     final seq = ++_loadSeq;
     final provider = context.read<AppProvider>();
@@ -407,6 +425,7 @@ class _MovieTabViewState extends State<_MovieTabView>
         _entranceBatchCount = list.length;
         _entranceSeen.clear();
       });
+      _loadProgressFor(list);
       _scheduleChainLoad();
     } catch (e) {
       debugPrint('[MovieTab] 首屏加载失败: $e');
@@ -438,6 +457,7 @@ class _MovieTabViewState extends State<_MovieTabView>
         _hasMore = list.length >= 20;
         _isLoading = false;
       });
+      _loadProgressFor(list);
       _scheduleChainLoad();
     } catch (e) {
       debugPrint('[MovieTab] 分页加载失败: $e');
@@ -498,6 +518,8 @@ class _MovieTabViewState extends State<_MovieTabView>
         context.select<AppProvider, int>((p) => p.movieLayoutStyle);
     context.select<AppProvider, bool>((p) => p.showMovieTitle);
     context.select<AppProvider, bool>((p) => p.showMovieRating);
+    context.select<AppProvider, bool>((p) => p.showMovieProgress);
+    context.select<AppProvider, int>((p) => p.movieProgressRevision);
     context.select<AppProvider, int>((p) => p.movieCardTitleAlign);
     context.select<AppProvider, int>((p) => p.movieCardRatingAlign);
 
@@ -637,6 +659,8 @@ class _MovieTabViewState extends State<_MovieTabView>
     final colors = Theme.of(context).colorScheme;
     final showTitle = context.read<AppProvider>().showMovieTitle;
     final showRating = context.read<AppProvider>().showMovieRating;
+    final showProgress = context.read<AppProvider>().showMovieProgress;
+    final progress = context.read<AppProvider>().movieProgressSummary(movie.id);
     final titleAlign = context.read<AppProvider>().movieCardTitleAlign;
     final ratingAlign = context.read<AppProvider>().movieCardRatingAlign;
     final titleAlignment = switch (titleAlign) {
@@ -708,6 +732,12 @@ class _MovieTabViewState extends State<_MovieTabView>
                           fontSize: 12,
                           color: colors.onSurface.withValues(alpha: 0.35))),
                 ],
+                if (showProgress && progress != null && progress.total > 0) ...[
+                  const SizedBox(height: 4),
+                  MediaProgressBar(
+                    summary: progress,
+                  ),
+                ],
                 if (showRating) ...[
                   const SizedBox(height: 6),
                   if (movie.rating != null)
@@ -758,6 +788,8 @@ class _MovieTabViewState extends State<_MovieTabView>
     final colors = Theme.of(context).colorScheme;
     final showTitle = context.read<AppProvider>().showMovieTitle;
     final showRating = context.read<AppProvider>().showMovieRating;
+    final showProgress = context.read<AppProvider>().showMovieProgress;
+    final progress = context.read<AppProvider>().movieProgressSummary(movie.id);
     final titleAlign = context.read<AppProvider>().movieCardTitleAlign;
     final ratingAlign = context.read<AppProvider>().movieCardRatingAlign;
     final titleAlignment = switch (titleAlign) {
@@ -845,6 +877,15 @@ class _MovieTabViewState extends State<_MovieTabView>
                       style: TextStyle(
                           fontSize: 12,
                           color: Colors.white.withValues(alpha: 0.7))),
+                  if (showProgress &&
+                      progress != null &&
+                      progress.total > 0) ...[
+                    const SizedBox(height: 4),
+                    MediaProgressBar(
+                        summary: progress,
+                      color: Colors.white.withValues(alpha: 0.8),
+                    ),
+                  ],
                   if (showRating && movie.rating != null) ...[
                     const SizedBox(height: 4),
                     Align(

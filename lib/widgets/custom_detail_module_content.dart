@@ -97,7 +97,17 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
       );
     }
     if (widget.style == DetailPageModuleStyle.focus) {
-      final primary = widget.metadata.first;
+      var primaryIndex = 0;
+      if (widget.mediaType == DetailPageMediaType.game) {
+        final developerIndex =
+            widget.metadata.indexWhere((row) => row.label == '开发者');
+        if (developerIndex != -1) primaryIndex = developerIndex;
+      }
+      final primary = widget.metadata[primaryIndex];
+      final secondary = [
+        for (var index = 0; index < widget.metadata.length; index++)
+          if (index != primaryIndex) widget.metadata[index],
+      ];
       return Padding(
         padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -109,11 +119,10 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
           Text(primary.value,
               style:
                   const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-          if (widget.metadata.length > 1) ...[
+          if (secondary.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
-              widget.metadata
-                  .skip(1)
+              secondary
                   .map((row) => '${row.label.tr}：${row.value}')
                   .join('  ·  '),
               style: TextStyle(

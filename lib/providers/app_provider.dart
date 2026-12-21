@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../models/data_models.dart';
+import '../models/progress_summary.dart';
 import '../data/movie/movie_dao.dart';
 import '../data/book/book_dao.dart';
 import '../data/note/note_dao.dart';
@@ -189,13 +190,26 @@ class AppProvider extends ChangeNotifier {
   int _gameCardTitleAlign = 0;
   int _gameCardRatingAlign = 0;
 
-  // 各模块列表是否显示标题 / 评分
+  // 各模块列表是否显示标题 / 评分 / 子项进度
   bool _showMovieTitle = true;
   bool _showMovieRating = true;
+  bool _showMovieProgress = false;
   bool _showBookTitle = true;
   bool _showBookRating = true;
+  bool _showBookProgress = false;
   bool _showGameTitle = true;
   bool _showGameRating = true;
+  bool _showGameProgress = false;
+
+  final Map<String, ProgressSummary> _movieProgressSummaries = {};
+  final Map<String, ProgressSummary> _bookProgressSummaries = {};
+  final Map<String, ProgressSummary> _gameProgressSummaries = {};
+  bool _cloudMovieProgressLoaded = false;
+  bool _cloudBookProgressLoaded = false;
+  bool _cloudGameProgressLoaded = false;
+  int _movieProgressRevision = 0;
+  int _bookProgressRevision = 0;
+  int _gameProgressRevision = 0;
 
   // 影视显示模式 (0: 观看状态, 1: 分类状态)
   int _movieDisplayMode = 0;
@@ -428,10 +442,13 @@ class AppProvider extends ChangeNotifier {
     _gameCardRatingAlign = userPrefs.gameCardRatingAlign;
     _showMovieTitle = userPrefs.showMovieTitle;
     _showMovieRating = userPrefs.showMovieRating;
+    _showMovieProgress = userPrefs.showMovieProgress;
     _showBookTitle = userPrefs.showBookTitle;
     _showBookRating = userPrefs.showBookRating;
+    _showBookProgress = userPrefs.showBookProgress;
     _showGameTitle = userPrefs.showGameTitle;
     _showGameRating = userPrefs.showGameRating;
+    _showGameProgress = userPrefs.showGameProgress;
   }
 
   Future<void> reloadPreferencesFromStorage() async {
@@ -1108,10 +1125,22 @@ class AppProvider extends ChangeNotifier {
   int get gameCardRatingAlign => _gameCardRatingAlign;
   bool get showMovieTitle => _showMovieTitle;
   bool get showMovieRating => _showMovieRating;
+  bool get showMovieProgress => _showMovieProgress;
   bool get showBookTitle => _showBookTitle;
   bool get showBookRating => _showBookRating;
+  bool get showBookProgress => _showBookProgress;
   bool get showGameTitle => _showGameTitle;
   bool get showGameRating => _showGameRating;
+  bool get showGameProgress => _showGameProgress;
+  ProgressSummary? movieProgressSummary(String movieId) =>
+      _movieProgressSummaries[movieId];
+  ProgressSummary? bookProgressSummary(String bookId) =>
+      _bookProgressSummaries[bookId];
+  ProgressSummary? gameProgressSummary(String gameId) =>
+      _gameProgressSummaries[gameId];
+  int get movieProgressRevision => _movieProgressRevision;
+  int get bookProgressRevision => _bookProgressRevision;
+  int get gameProgressRevision => _gameProgressRevision;
   int get movieDisplayMode => _movieDisplayMode;
   int get movieStatusBarStyle => _movieStatusBarStyle;
   int get movieGridCount => _movieGridCount;
@@ -1796,6 +1825,12 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setShowMovieProgress(bool enabled) {
+    _showMovieProgress = enabled;
+    UserPrefs().setShowMovieProgress(enabled);
+    notifyListeners();
+  }
+
   void setShowBookTitle(bool enabled) {
     _showBookTitle = enabled;
     UserPrefs().setShowBookTitle(enabled);
@@ -1808,6 +1843,12 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setShowBookProgress(bool enabled) {
+    _showBookProgress = enabled;
+    UserPrefs().setShowBookProgress(enabled);
+    notifyListeners();
+  }
+
   void setShowGameTitle(bool enabled) {
     _showGameTitle = enabled;
     UserPrefs().setShowGameTitle(enabled);
@@ -1817,6 +1858,12 @@ class AppProvider extends ChangeNotifier {
   void setShowGameRating(bool enabled) {
     _showGameRating = enabled;
     UserPrefs().setShowGameRating(enabled);
+    notifyListeners();
+  }
+
+  void setShowGameProgress(bool enabled) {
+    _showGameProgress = enabled;
+    UserPrefs().setShowGameProgress(enabled);
     notifyListeners();
   }
 
@@ -2940,6 +2987,161 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  static ProgressSummary _progressSummaryOf<T>(
+      Iterable<T> items, bool Function(T) isDone) {
+    var done = 0;
+    var total = 0;
+    for (final item in items) {
+      total++;
+      if (isDone(item)) done++;
+    }
+    return ProgressSummary(done: done, total: total);
+  }
+
+  Future<void> _loadAllCloudMovieProgress() async {
+    final items =
+        await _cloudMovie.allChildren('movie_episodes', MovieEpisode.fromJson);
+    final grouped = <String, List<MovieEpisode>>{};
+    for (final item in items) {
+      grouped.putIfAbsent(item.movieId, () => []).add(item);
+    }
+    _movieProgressSummaries.clear();
+    for (final entry in grouped.entries) {
+      _movieProgressSummaries[entry.key] =
+          _progressSummaryOf(entry.value, (item) => item.watched);
+    }
+    _cloudMovieProgressLoaded = true;
+  }
+
+  Future<void> _loadAllCloudBookProgress() async {
+    final items =
+        await _cloudDomain.allChildren('book_chapters', BookChapter.fromJson);
+    final grouped = <String, List<BookChapter>>{};
+    for (final item in items) {
+      grouped.putIfAbsent(item.bookId, () => []).add(item);
+    }
+    _bookProgressSummaries.clear();
+    for (final entry in grouped.entries) {
+      _bookProgressSummaries[entry.key] =
+          _progressSummaryOf(entry.value, (item) => item.read);
+    }
+    _cloudBookProgressLoaded = true;
+  }
+
+  Future<void> _loadAllCloudGameProgress() async {
+    final items =
+        await _cloudDomain.allChildren('game_levels', GameLevel.fromJson);
+    final grouped = <String, List<GameLevel>>{};
+    for (final item in items) {
+      grouped.putIfAbsent(item.gameId, () => []).add(item);
+    }
+    _gameProgressSummaries.clear();
+    for (final entry in grouped.entries) {
+      _gameProgressSummaries[entry.key] =
+          _progressSummaryOf(entry.value, (item) => item.cleared);
+    }
+    _cloudGameProgressLoaded = true;
+  }
+
+  Future<void> loadMovieProgressSummaries(Iterable<String> movieIds) async {
+    final ids = movieIds.toSet();
+    if (ids.isEmpty) return;
+    if (_cloudMovieMode) {
+      if (!_cloudMovieProgressLoaded) {
+        await _loadAllCloudMovieProgress();
+      }
+    } else {
+      final missing =
+          ids.where((id) => !_movieProgressSummaries.containsKey(id));
+      _movieProgressSummaries
+          .addAll(await _movieEpisodeDao.getProgressSummaries(missing));
+    }
+    for (final id in ids) {
+      _movieProgressSummaries.putIfAbsent(id, () => ProgressSummary.zero);
+    }
+    _movieProgressRevision++;
+    notifyListeners();
+  }
+
+  Future<void> loadBookProgressSummaries(Iterable<String> bookIds) async {
+    final ids = bookIds.toSet();
+    if (ids.isEmpty) return;
+    if (_cloudBookMode) {
+      if (!_cloudBookProgressLoaded) {
+        await _loadAllCloudBookProgress();
+      }
+    } else {
+      final missing =
+          ids.where((id) => !_bookProgressSummaries.containsKey(id));
+      _bookProgressSummaries
+          .addAll(await _bookChapterDao.getProgressSummaries(missing));
+    }
+    for (final id in ids) {
+      _bookProgressSummaries.putIfAbsent(id, () => ProgressSummary.zero);
+    }
+    _bookProgressRevision++;
+    notifyListeners();
+  }
+
+  Future<void> loadGameProgressSummaries(Iterable<String> gameIds) async {
+    final ids = gameIds.toSet();
+    if (ids.isEmpty) return;
+    if (_cloudGameMode) {
+      if (!_cloudGameProgressLoaded) {
+        await _loadAllCloudGameProgress();
+      }
+    } else {
+      final missing =
+          ids.where((id) => !_gameProgressSummaries.containsKey(id));
+      _gameProgressSummaries
+          .addAll(await _gameLevelDao.getProgressSummaries(missing));
+    }
+    for (final id in ids) {
+      _gameProgressSummaries.putIfAbsent(id, () => ProgressSummary.zero);
+    }
+    _gameProgressRevision++;
+    notifyListeners();
+  }
+
+  Future<void> _reloadMovieProgressSummary(String movieId) async {
+    if (_cloudMovieMode) {
+      final items = await getMovieEpisodes(movieId);
+      _movieProgressSummaries[movieId] =
+          _progressSummaryOf(items, (item) => item.watched);
+    } else {
+      final summaries = await _movieEpisodeDao.getProgressSummaries([movieId]);
+      _movieProgressSummaries[movieId] =
+          summaries[movieId] ?? ProgressSummary.zero;
+    }
+    _movieProgressRevision++;
+  }
+
+  Future<void> _reloadBookProgressSummary(String bookId) async {
+    if (_cloudBookMode) {
+      final items = await getBookChapters(bookId);
+      _bookProgressSummaries[bookId] =
+          _progressSummaryOf(items, (item) => item.read);
+    } else {
+      final summaries = await _bookChapterDao.getProgressSummaries([bookId]);
+      _bookProgressSummaries[bookId] =
+          summaries[bookId] ?? ProgressSummary.zero;
+    }
+    _bookProgressRevision++;
+  }
+
+  Future<void> _reloadGameProgressSummary(String gameId) async {
+    if (_cloudGameMode) {
+      final items = await getGameLevels(gameId);
+      _gameProgressSummaries[gameId] =
+          _progressSummaryOf(items, (item) => item.cleared);
+    } else {
+      final summaries = await _gameLevelDao.getProgressSummaries([gameId]);
+      _gameProgressSummaries[gameId] =
+          summaries[gameId] ?? ProgressSummary.zero;
+    }
+    _gameProgressRevision++;
+  }
+
   // ========== 影视分集相关方法 ==========
 
   Future<List<MovieEpisode>> getMovieEpisodes(String movieId) async {
@@ -2956,10 +3158,17 @@ class AppProvider extends ChangeNotifier {
   Future<void> addMovieEpisode(MovieEpisode e) async {
     if (_cloudMovieMode) {
       await _cloudMovie.createChild(e.movieId, 'movie_episodes', e.toJson());
+      if (_showMovieProgress ||
+          _movieProgressSummaries.containsKey(e.movieId)) {
+        await _reloadMovieProgressSummary(e.movieId);
+      }
       notifyListeners();
       return;
     }
     _requireAffectedRow(await _movieEpisodeDao.insertEpisode(e));
+    if (_showMovieProgress || _movieProgressSummaries.containsKey(e.movieId)) {
+      await _reloadMovieProgressSummary(e.movieId);
+    }
     notifyListeners();
   }
 
@@ -2969,6 +3178,10 @@ class AppProvider extends ChangeNotifier {
     if (_cloudMovieMode) {
       for (final e in list) {
         await _cloudMovie.createChild(e.movieId, 'movie_episodes', e.toJson());
+      }
+      if (_showMovieProgress ||
+          _movieProgressSummaries.containsKey(list.first.movieId)) {
+        await _reloadMovieProgressSummary(list.first.movieId);
       }
       notifyListeners();
       return;
@@ -2985,16 +3198,27 @@ class AppProvider extends ChangeNotifier {
         await txn.insert('movie_episodes', e.toJson());
       }
     });
+    if (_showMovieProgress ||
+        _movieProgressSummaries.containsKey(list.first.movieId)) {
+      await _reloadMovieProgressSummary(list.first.movieId);
+    }
     notifyListeners();
   }
 
   Future<void> updateMovieEpisode(MovieEpisode e) async {
     if (_cloudMovieMode) {
       await _cloudMovie.updateChild('movie_episodes', e.id, e.toJson());
+      if (_showMovieProgress ||
+          _movieProgressSummaries.containsKey(e.movieId)) {
+        await _reloadMovieProgressSummary(e.movieId);
+      }
       notifyListeners();
       return;
     }
     _requireAffectedRow(await _movieEpisodeDao.updateEpisode(e));
+    if (_showMovieProgress || _movieProgressSummaries.containsKey(e.movieId)) {
+      await _reloadMovieProgressSummary(e.movieId);
+    }
     notifyListeners();
   }
 
@@ -3002,6 +3226,10 @@ class AppProvider extends ChangeNotifier {
     if (_cloudMovieMode) {
       // 云端截图为网络 URL，无本地目录可删；服务端硬删并 bump 父行
       await _cloudMovie.deleteChild('movie_episodes', id);
+      if (_showMovieProgress || _movieProgressSummaries.isNotEmpty) {
+        await _loadAllCloudMovieProgress();
+        _movieProgressRevision++;
+      }
       notifyListeners();
       return;
     }
@@ -3013,6 +3241,10 @@ class AppProvider extends ChangeNotifier {
         () =>
             ImagePathHelper.instance.deleteMovieEpisodeImages(e.movieId, e.id),
       );
+      if (_showMovieProgress ||
+          _movieProgressSummaries.containsKey(e.movieId)) {
+        await _reloadMovieProgressSummary(e.movieId);
+      }
     }
     notifyListeners();
   }
@@ -3038,10 +3270,16 @@ class AppProvider extends ChangeNotifier {
     if (_cloudBookMode) {
       await _cloudDomain.createChild(
           'books', c.bookId, 'book_chapters', c.toJson());
+      if (_showBookProgress || _bookProgressSummaries.containsKey(c.bookId)) {
+        await _reloadBookProgressSummary(c.bookId);
+      }
       notifyListeners();
       return;
     }
     _requireAffectedRow(await _bookChapterDao.insertChapter(c));
+    if (_showBookProgress || _bookProgressSummaries.containsKey(c.bookId)) {
+      await _reloadBookProgressSummary(c.bookId);
+    }
     notifyListeners();
   }
 
@@ -3052,6 +3290,10 @@ class AppProvider extends ChangeNotifier {
       for (final c in list) {
         await _cloudDomain.createChild(
             'books', c.bookId, 'book_chapters', c.toJson());
+      }
+      if (_showBookProgress ||
+          _bookProgressSummaries.containsKey(list.first.bookId)) {
+        await _reloadBookProgressSummary(list.first.bookId);
       }
       notifyListeners();
       return;
@@ -3068,22 +3310,36 @@ class AppProvider extends ChangeNotifier {
         await txn.insert('book_chapters', c.toJson());
       }
     });
+    if (_showBookProgress ||
+        _bookProgressSummaries.containsKey(list.first.bookId)) {
+      await _reloadBookProgressSummary(list.first.bookId);
+    }
     notifyListeners();
   }
 
   Future<void> updateBookChapter(BookChapter c) async {
     if (_cloudBookMode) {
       await _cloudDomain.updateChild('book_chapters', c.id, c.toJson());
+      if (_showBookProgress || _bookProgressSummaries.containsKey(c.bookId)) {
+        await _reloadBookProgressSummary(c.bookId);
+      }
       notifyListeners();
       return;
     }
     _requireAffectedRow(await _bookChapterDao.updateChapter(c));
+    if (_showBookProgress || _bookProgressSummaries.containsKey(c.bookId)) {
+      await _reloadBookProgressSummary(c.bookId);
+    }
     notifyListeners();
   }
 
   Future<void> removeBookChapter(String id) async {
     if (_cloudBookMode) {
       await _cloudDomain.deleteChild('book_chapters', id);
+      if (_showBookProgress || _bookProgressSummaries.isNotEmpty) {
+        await _loadAllCloudBookProgress();
+        _bookProgressRevision++;
+      }
       notifyListeners();
       return;
     }
@@ -3094,6 +3350,9 @@ class AppProvider extends ChangeNotifier {
         '书籍章节',
         () => ImagePathHelper.instance.deleteBookChapterImages(c.bookId, c.id),
       );
+      if (_showBookProgress || _bookProgressSummaries.containsKey(c.bookId)) {
+        await _reloadBookProgressSummary(c.bookId);
+      }
     }
     notifyListeners();
   }
@@ -3119,10 +3378,16 @@ class AppProvider extends ChangeNotifier {
     if (_cloudGameMode) {
       await _cloudDomain.createChild(
           'games', l.gameId, 'game_levels', l.toJson());
+      if (_showGameProgress || _gameProgressSummaries.containsKey(l.gameId)) {
+        await _reloadGameProgressSummary(l.gameId);
+      }
       notifyListeners();
       return;
     }
     _requireAffectedRow(await _gameLevelDao.insertLevel(l));
+    if (_showGameProgress || _gameProgressSummaries.containsKey(l.gameId)) {
+      await _reloadGameProgressSummary(l.gameId);
+    }
     notifyListeners();
   }
 
@@ -3133,6 +3398,10 @@ class AppProvider extends ChangeNotifier {
       for (final l in list) {
         await _cloudDomain.createChild(
             'games', l.gameId, 'game_levels', l.toJson());
+      }
+      if (_showGameProgress ||
+          _gameProgressSummaries.containsKey(list.first.gameId)) {
+        await _reloadGameProgressSummary(list.first.gameId);
       }
       notifyListeners();
       return;
@@ -3149,22 +3418,36 @@ class AppProvider extends ChangeNotifier {
         await txn.insert('game_levels', l.toJson());
       }
     });
+    if (_showGameProgress ||
+        _gameProgressSummaries.containsKey(list.first.gameId)) {
+      await _reloadGameProgressSummary(list.first.gameId);
+    }
     notifyListeners();
   }
 
   Future<void> updateGameLevel(GameLevel l) async {
     if (_cloudGameMode) {
       await _cloudDomain.updateChild('game_levels', l.id, l.toJson());
+      if (_showGameProgress || _gameProgressSummaries.containsKey(l.gameId)) {
+        await _reloadGameProgressSummary(l.gameId);
+      }
       notifyListeners();
       return;
     }
     _requireAffectedRow(await _gameLevelDao.updateLevel(l));
+    if (_showGameProgress || _gameProgressSummaries.containsKey(l.gameId)) {
+      await _reloadGameProgressSummary(l.gameId);
+    }
     notifyListeners();
   }
 
   Future<void> removeGameLevel(String id) async {
     if (_cloudGameMode) {
       await _cloudDomain.deleteChild('game_levels', id);
+      if (_showGameProgress || _gameProgressSummaries.isNotEmpty) {
+        await _loadAllCloudGameProgress();
+        _gameProgressRevision++;
+      }
       notifyListeners();
       return;
     }
@@ -3175,6 +3458,9 @@ class AppProvider extends ChangeNotifier {
         '游戏关卡',
         () => ImagePathHelper.instance.deleteGameLevelImages(l.gameId, l.id),
       );
+      if (_showGameProgress || _gameProgressSummaries.containsKey(l.gameId)) {
+        await _reloadGameProgressSummary(l.gameId);
+      }
     }
     notifyListeners();
   }

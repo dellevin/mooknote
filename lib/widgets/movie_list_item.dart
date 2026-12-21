@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/data_models.dart';
+import '../models/progress_summary.dart';
 import '../providers/app_provider.dart';
 import '../utils/user_prefs.dart';
 import '../widgets/fade_in_local_image.dart';
 import 'title_cover_placeholder.dart';
 import '../widgets/animated_star_rating.dart';
+import '../widgets/media_progress_bar.dart';
 import '../widgets/pressable_scale.dart';
 import '../utils/toast_util.dart';
 import '../widgets/app_overlay.dart';
@@ -41,6 +43,10 @@ class MovieListItem extends StatelessWidget {
       2 => Alignment.centerRight,
       _ => Alignment.centerLeft,
     };
+    final showProgress =
+        context.select<AppProvider, bool>((p) => p.showMovieProgress);
+    final progress = context.select<AppProvider, ProgressSummary?>(
+        (p) => p.movieProgressSummary(movie.id));
     return PressableScale(
       onTap: onTap ??
           () => Navigator.pushNamed(context, '/movie-detail', arguments: movie),
@@ -72,6 +78,12 @@ class MovieListItem extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+              ),
+            ],
+            if (showProgress && progress != null && progress.total > 0) ...[
+              const SizedBox(height: 4),
+              MediaProgressBar(
+                summary: progress,
               ),
             ],
             if (UserPrefs().showMovieRating) ...[

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../database_helper.dart';
 import '../../models/data_models.dart';
+import '../../models/progress_summary.dart';
 
 /// 游戏关卡记录数据访问对象
 class GameLevelDao {
@@ -26,6 +27,31 @@ class GameLevelDao {
     );
     return maps.map((m) => GameLevel.fromJson(m)).toList();
   });
+
+  /// 批量汇总多个游戏的关卡完成进度。
+  Future<Map<String, ProgressSummary>> getProgressSummaries(
+      Iterable<String> gameIds) async {
+    final ids = gameIds.toSet().toList();
+    if (ids.isEmpty) return {};
+    return _wrap('getProgressSummaries', () async {
+      final db = await _dbHelper.database;
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final rows = await db.rawQuery('''
+        SELECT game_id, COUNT(*) AS total,
+          SUM(CASE WHEN cleared = 1 THEN 1 ELSE 0 END) AS done
+        FROM game_levels
+        WHERE is_deleted = 0 AND game_id IN ($placeholders)
+        GROUP BY game_id
+      ''', ids);
+      return {
+        for (final row in rows)
+          row['game_id'] as String: ProgressSummary(
+            done: (row['done'] as num?)?.toInt() ?? 0,
+            total: (row['total'] as num).toInt(),
+          ),
+      };
+    });
+  }
 
   Future<GameLevel?> getLevelById(String id) => _wrap('getLevelById', () async {
     final db = await _dbHelper.database;

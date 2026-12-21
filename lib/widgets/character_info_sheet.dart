@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../pages/character/character_form_page.dart';
 import 'fade_in_local_image.dart';
+import 'frosted_detail_theme.dart';
 import '../widgets/app_overlay.dart';
 import '../l10n/app_strings.dart';
 
@@ -27,19 +28,28 @@ class CharacterInfoSheet extends StatefulWidget {
     required String entityType,
     required String entityId,
     required dynamic character,
+    bool forceFrosted = false,
   }) {
     return appModalBottomSheet<bool>(
       context: context,
+      forceFrosted: forceFrosted,
       backgroundColor: Theme.of(context).colorScheme.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (_) => CharacterInfoSheet(
-        entityType: entityType,
-        entityId: entityId,
-        character: character,
-      ),
+      builder: (_) {
+        final sheet = CharacterInfoSheet(
+          entityType: entityType,
+          entityId: entityId,
+          character: character,
+        );
+        if (!forceFrosted) return sheet;
+        return Theme(
+          data: frostedDetailThemeData(Theme.of(context)),
+          child: sheet,
+        );
+      },
     );
   }
 
@@ -112,7 +122,8 @@ class _CharacterInfoSheetState extends State<CharacterInfoSheet> {
     );
   }
 
-  Widget _buildHeader(String name, String? role, String? imagePath, ColorScheme colors) {
+  Widget _buildHeader(
+      String name, String? role, String? imagePath, ColorScheme colors) {
     final hasImage = imagePath != null && imagePath.isNotEmpty;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -146,7 +157,10 @@ class _CharacterInfoSheetState extends State<CharacterInfoSheet> {
             children: [
               Text(
                 name,
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: colors.onSurface),
+                style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -154,7 +168,9 @@ class _CharacterInfoSheetState extends State<CharacterInfoSheet> {
                 const SizedBox(height: 3),
                 Text(
                   role,
-                  style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.5)),
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurface.withValues(alpha: 0.5)),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -197,10 +213,15 @@ class _CharacterInfoSheetState extends State<CharacterInfoSheet> {
         Container(
           width: 4,
           height: 14,
-          decoration: BoxDecoration(color: colors.onSurface, borderRadius: BorderRadius.circular(2)),
+          decoration: BoxDecoration(
+              color: colors.onSurface, borderRadius: BorderRadius.circular(2)),
         ),
         const SizedBox(width: 8),
-        Text(title.tr, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface)),
+        Text(title.tr,
+            style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
       ],
     );
   }
@@ -213,10 +234,15 @@ class _CharacterInfoSheetState extends State<CharacterInfoSheet> {
         children: [
           SizedBox(
             width: 56,
-            child: Text(label.tr, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
+            child: Text(label.tr,
+                style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurface.withValues(alpha: 0.4))),
           ),
           Expanded(
-            child: Text(value, style: TextStyle(fontSize: 14, color: colors.onSurface, height: 1.5)),
+            child: Text(value,
+                style: TextStyle(
+                    fontSize: 14, color: colors.onSurface, height: 1.5)),
           ),
         ],
       ),
@@ -233,7 +259,9 @@ class _CharacterInfoSheetState extends State<CharacterInfoSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(displayText, style: TextStyle(fontSize: 14, color: colors.onSurface, height: 1.7)),
+        Text(displayText,
+            style:
+                TextStyle(fontSize: 14, color: colors.onSurface, height: 1.7)),
         if (needsToggle) ...[
           const SizedBox(height: 4),
           GestureDetector(

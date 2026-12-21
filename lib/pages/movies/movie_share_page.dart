@@ -39,6 +39,55 @@ class _MovieSharePageState extends State<MovieSharePage> {
 
   int? _loadedCoverStyle, _failedCoverStyle, _waitingCoverStyle;
   Completer<void>? _coverLoadCompleter;
+  double? _posterAspectRatio;
+  Future<void>? _posterAspectFuture;
+  VoidCallback? _stopPosterAspectDetection;
+
+  bool get _isPortraitPoster =>
+      _posterAspectRatio != null && _posterAspectRatio! < 1;
+
+  void _onPosterAspectRatio(double aspectRatio) {
+    if (!mounted ||
+        (_posterAspectRatio != null &&
+            (_posterAspectRatio! - aspectRatio).abs() < 0.001)) {
+      return;
+    }
+    setState(() => _posterAspectRatio = aspectRatio);
+  }
+
+  Future<void> _detectPosterAspectRatio() async {
+    final path = widget.movie.posterPath;
+    if (path == null || path.isEmpty) return;
+    final ImageProvider provider =
+        path.startsWith('http') ? NetworkImage(path) : FileImage(File(path));
+    final completer = Completer<void>();
+    late ImageStream stream;
+    late ImageStreamListener listener;
+    var finished = false;
+
+    void finish() {
+      if (finished) return;
+      finished = true;
+      stream.removeListener(listener);
+      if (!completer.isCompleted) completer.complete();
+    }
+
+    listener = ImageStreamListener(
+      (info, synchronousCall) {
+        _onPosterAspectRatio(info.image.width / info.image.height);
+        finish();
+      },
+      onError: (error, stackTrace) => finish(),
+    );
+    stream = provider.resolve(ImageConfiguration.empty);
+    _stopPosterAspectDetection = finish;
+    stream.addListener(listener);
+    try {
+      await completer.future.timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      finish();
+    }
+  }
 
   static const _styleNames = ['海报', '经典票根', '喵眼电影票根', '收藏版票根'];
 
@@ -81,6 +130,8 @@ class _MovieSharePageState extends State<MovieSharePage> {
     _platformCtrl = TextEditingController(text: '喵眼电影'.tr);
     _ticketCodeCtrl = TextEditingController(text: codeStr);
 
+    if (_hasPoster) _posterAspectFuture = _detectPosterAspectRatio();
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_ensureShareUrl(silent: true));
     });
@@ -88,6 +139,7 @@ class _MovieSharePageState extends State<MovieSharePage> {
 
   @override
   void dispose() {
+    _stopPosterAspectDetection?.call();
     if (_ownsShareService) _shareService.dispose();
     final pendingCover = _coverLoadCompleter;
     if (pendingCover != null && !pendingCover.isCompleted)
@@ -506,54 +558,60 @@ class _MovieSharePageState extends State<MovieSharePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (hasPoster)
-              ClipRRect(
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(16)),
-                  child: FadeInLocalImage(
-                      path: movie.posterPath,
-                      width: 320,
-                      height: 200,
-                      fit: BoxFit.cover,
-                      fadeIn: !_isCapturing,
-                      onImageLoaded: () => _onCoverLoaded(0),
-                      onImageError: () => _onCoverError(0))),
+              _isPortraitPoster
+                  ? _buildPortraitPosterHero(movie, colors)
+                  : ClipRRect(
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(16)),
+                      child: FadeInLocalImage(
+                          path: movie.posterPath,
+                          width: 320,
+                          height: 200,
+                          fit: BoxFit.cover,
+                          fadeIn: !_isCapturing,
+                          onImageLoaded: () => _onCoverLoaded(0),
+                          onImageError: () => _onCoverError(0))),
             Padding(
-                padding: const EdgeInsets.all(20),
+                padding: _isPortraitPoster
+                    ? const EdgeInsets.fromLTRB(20, 16, 20, 20)
+                    : const EdgeInsets.all(20),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(movie.title,
-                          style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: colors.onSurface)),
-                      if (movie.alternateTitles.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(movie.alternateTitles.join(' / '),
+                      if (!_isPortraitPoster) ...[
+                        Text(movie.title,
                             style: TextStyle(
-                                fontSize: 14,
-                                color:
-                                    colors.onSurface.withValues(alpha: 0.6))),
-                      ],
-                      const SizedBox(height: 16),
-                      if (movie.rating != null && movie.rating! > 0) ...[
-                        Row(children: [
-                          const Icon(Icons.star,
-                              size: 18, color: Color(0xFFFFB800)),
-                          const SizedBox(width: 4),
-                          Text(movie.rating!.toStringAsFixed(1),
-                              style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFFFFB800))),
-                          const SizedBox(width: 4),
-                          Text('/ 10',
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                                color: colors.onSurface)),
+                        if (movie.alternateTitles.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(movie.alternateTitles.join(' / '),
                               style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 14,
                                   color:
-                                      colors.onSurface.withValues(alpha: 0.4))),
-                        ]),
-                        const SizedBox(height: 12),
+                                      colors.onSurface.withValues(alpha: 0.6))),
+                        ],
+                        const SizedBox(height: 16),
+                        if (movie.rating != null && movie.rating! > 0) ...[
+                          Row(children: [
+                            const Icon(Icons.star,
+                                size: 18, color: Color(0xFFFFB800)),
+                            const SizedBox(width: 4),
+                            Text(movie.rating!.toStringAsFixed(1),
+                                style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFFFFB800))),
+                            const SizedBox(width: 4),
+                            Text('/ 10',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: colors.onSurface
+                                        .withValues(alpha: 0.4))),
+                          ]),
+                          const SizedBox(height: 12),
+                        ],
                       ],
                       if (movie.directors.isNotEmpty)
                         _infoRow('导演'.tr, movie.directors.join(' / '), colors),
@@ -604,6 +662,85 @@ class _MovieSharePageState extends State<MovieSharePage> {
     );
   }
 
+  Widget _buildPortraitPosterHero(Movie movie, ColorScheme colors) {
+    return Padding(
+      key: const ValueKey('movie-share-portrait-hero'),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: FadeInLocalImage(
+              path: movie.posterPath,
+              width: 112,
+              height: 168,
+              fit: BoxFit.cover,
+              fadeIn: !_isCapturing,
+              onImageLoaded: () => _onCoverLoaded(0),
+              onImageError: () => _onCoverError(0),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  movie.title,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: colors.onSurface,
+                  ),
+                ),
+                if (movie.alternateTitles.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    movie.alternateTitles.join(' / '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+                if (movie.rating != null && movie.rating! > 0) ...[
+                  const SizedBox(height: 12),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(children: [
+                      const Icon(Icons.star,
+                          size: 18, color: Color(0xFFFFB800)),
+                      const SizedBox(width: 4),
+                      Text(
+                        movie.rating!.toStringAsFixed(1),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFFFB800),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text('/ 10',
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: colors.onSurface.withValues(alpha: 0.4))),
+                    ]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _infoRow(String label, String value, ColorScheme colors) {
     return Padding(
         padding: const EdgeInsets.only(bottom: 8),
@@ -645,42 +782,48 @@ class _MovieSharePageState extends State<MovieSharePage> {
             padding: const EdgeInsets.all(16),
             child: Column(children: [
               if (hasPoster)
-                ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: FadeInLocalImage(
-                        path: movie.posterPath,
-                        width: 268,
-                        height: 160,
-                        fit: BoxFit.cover,
-                        fadeIn: !_isCapturing,
-                        onImageLoaded: () => _onCoverLoaded(1),
-                        onImageError: () => _onCoverError(1))),
-              const SizedBox(height: 12),
-              Text(movie.title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: c,
-                      letterSpacing: 1)),
-              if (movie.alternateTitles.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(movie.alternateTitles.join(' / '),
+                _isPortraitPoster
+                    ? _buildClassicPortraitHeader(movie)
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: FadeInLocalImage(
+                            path: movie.posterPath,
+                            width: 268,
+                            height: 160,
+                            fit: BoxFit.cover,
+                            fadeIn: !_isCapturing,
+                            onImageLoaded: () => _onCoverLoaded(1),
+                            onImageError: () => _onCoverError(1))),
+              if (!_isPortraitPoster) ...[
+                const SizedBox(height: 12),
+                Text(movie.title,
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontSize: 11, color: c.withValues(alpha: 0.4))),
+                    style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: c,
+                        letterSpacing: 1)),
+                if (movie.alternateTitles.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(movie.alternateTitles.join(' / '),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 11, color: c.withValues(alpha: 0.4))),
+                ],
               ],
             ])),
         _dashedLine(c.withValues(alpha: 0.15)),
         Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
             child: Column(children: [
-              _classicRow(
-                  'DIRECTED BY',
-                  movie.directors.isNotEmpty
-                      ? movie.directors.join(', ')
-                      : '--'),
-              const SizedBox(height: 10),
+              if (!_isPortraitPoster) ...[
+                _classicRow(
+                    'DIRECTED BY',
+                    movie.directors.isNotEmpty
+                        ? movie.directors.join(', ')
+                        : '--'),
+                const SizedBox(height: 10),
+              ],
               _classicRow(
                   'STARRING',
                   movie.actors.isNotEmpty
@@ -695,7 +838,9 @@ class _MovieSharePageState extends State<MovieSharePage> {
                   movie.releaseDate != null
                       ? _fmtDate(movie.releaseDate!)
                       : '--'),
-              if (movie.rating != null && movie.rating! > 0) ...[
+              if (!_isPortraitPoster &&
+                  movie.rating != null &&
+                  movie.rating! > 0) ...[
                 const SizedBox(height: 10),
                 _classicRow(
                     'RATING', '${movie.rating!.toStringAsFixed(1)} / 10'),
@@ -756,6 +901,94 @@ class _MovieSharePageState extends State<MovieSharePage> {
               ]),
             ])),
       ]),
+    );
+  }
+
+  Widget _buildClassicPortraitHeader(Movie movie) {
+    const c = Color(0xFF2D2D2D);
+    return Row(
+      key: const ValueKey('movie-share-classic-portrait'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: FadeInLocalImage(
+            path: movie.posterPath,
+            width: 104,
+            height: 156,
+            fit: BoxFit.cover,
+            fadeIn: !_isCapturing,
+            onImageLoaded: () => _onCoverLoaded(1),
+            onImageError: () => _onCoverError(1),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 2),
+              Text(
+                movie.title,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: c,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              if (movie.alternateTitles.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  movie.alternateTitles.join(' / '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: c.withValues(alpha: 0.4),
+                  ),
+                ),
+              ],
+              if (movie.rating != null && movie.rating! > 0) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '★ ${movie.rating!.toStringAsFixed(1)} / 10',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFB8860B),
+                  ),
+                ),
+              ],
+              if (movie.directors.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'DIRECTED BY',
+                  style: TextStyle(
+                    fontSize: 8,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.2,
+                    color: c.withValues(alpha: 0.35),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  movie.directors.join(', '),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.4,
+                    color: c.withValues(alpha: 0.72),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -932,8 +1165,7 @@ class _MovieSharePageState extends State<MovieSharePage> {
                             ? _platformCtrl.text
                             : '平台'.tr,
                         '已出票'.tr),
-                    _ticketDetail('编码'.tr, _ticketCodeCtrl.text,
-                        isCode: true),
+                    _ticketDetail('编码'.tr, _ticketCodeCtrl.text, isCode: true),
                   ])),
             ])),
       ]),
@@ -950,8 +1182,8 @@ class _MovieSharePageState extends State<MovieSharePage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.left,
-                  style: const TextStyle(
-                      fontSize: 11, color: Color(0xFF999999)))),
+                  style:
+                      const TextStyle(fontSize: 11, color: Color(0xFF999999)))),
           const SizedBox(width: 8),
           Expanded(
               child: Text(value,
@@ -1363,6 +1595,8 @@ class _MovieSharePageState extends State<MovieSharePage> {
 
   Future<void> _ensureCoverReady() async {
     if (!_hasPoster || !_currentStyleShowsCover) return;
+    await _posterAspectFuture;
+    if (!mounted) return;
     final style = _currentStyle;
     if (_loadedCoverStyle == style) return;
     if (_failedCoverStyle == style)
