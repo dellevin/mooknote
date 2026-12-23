@@ -48,13 +48,81 @@ void main() {
     expect(find.text('first page').hitTestable(), findsOneWidget);
     expect(find.text('second page').hitTestable(), findsNothing);
   });
+
+  testWidgets('disposes the least recently used page above the retention limit',
+      (tester) async {
+    final disposed = <String>[];
+
+    Widget app(int index) => MaterialApp(
+          home: LazyIndexedStack(
+            index: index,
+            maxRetainedEntries: 2,
+            entries: [
+              for (final label in ['first', 'second', 'third'])
+                LazyStackEntry(
+                  id: label,
+                  child: _Probe(
+                    label: label,
+                    onInit: () {},
+                    onDispose: () => disposed.add(label),
+                  ),
+                ),
+            ],
+          ),
+        );
+
+    await tester.pumpWidget(app(0));
+    await tester.pumpWidget(app(1));
+    await tester.pumpWidget(app(2));
+
+    expect(disposed, ['first']);
+    expect(find.text('third').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('keeps a pinned page and releases heavy pages on return',
+      (tester) async {
+    final disposed = <String>[];
+
+    Widget app(int index) => MaterialApp(
+          home: LazyIndexedStack(
+            index: index,
+            maxRetainedEntries: 2,
+            alwaysRetainedIds: const {'home'},
+            entries: [
+              for (final label in ['home', 'journal', 'profile'])
+                LazyStackEntry(
+                  id: label,
+                  child: _Probe(
+                    label: label,
+                    onInit: () {},
+                    onDispose: () => disposed.add(label),
+                  ),
+                ),
+            ],
+          ),
+        );
+
+    await tester.pumpWidget(app(0));
+    await tester.pumpWidget(app(1));
+    await tester.pumpWidget(app(2));
+    expect(disposed, ['journal']);
+
+    await tester.pumpWidget(app(0));
+    expect(disposed, ['journal', 'profile']);
+    expect(find.text('home').hitTestable(), findsOneWidget);
+  });
 }
 
 class _Probe extends StatefulWidget {
   final String label;
   final VoidCallback onInit;
+  final VoidCallback? onDispose;
 
-  const _Probe({required this.label, required this.onInit});
+  const _Probe({
+    required this.label,
+    required this.onInit,
+    this.onDispose,
+  });
 
   @override
   State<_Probe> createState() => _ProbeState();
@@ -65,6 +133,12 @@ class _ProbeState extends State<_Probe> {
   void initState() {
     super.initState();
     widget.onInit();
+  }
+
+  @override
+  void dispose() {
+    widget.onDispose?.call();
+    super.dispose();
   }
 
   @override

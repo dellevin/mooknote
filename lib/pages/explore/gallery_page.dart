@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../../data/gallery/gallery_dao.dart';
@@ -499,13 +498,19 @@ class _GalleryImageCardState extends State<_GalleryImageCard> {
       if (!await file.exists()) return;
       final bytes = await file.readAsBytes();
       if (!mounted) return;
-      final data = Uint8List.fromList(bytes);
-      final decoded = await decodeImageFromList(data);
-      if (!mounted) return;
-      if (decoded.width > 0 && decoded.height > 0) {
-        final ratio = decoded.width / decoded.height;
-        _ratioCache[path] = ratio;
-        setState(() => _aspectRatio = ratio);
+      final decoded = await decodeImageFromList(bytes);
+      try {
+        if (!mounted) return;
+        if (decoded.width > 0 && decoded.height > 0) {
+          final ratio = decoded.width / decoded.height;
+          if (_ratioCache.length >= 1000) {
+            _ratioCache.remove(_ratioCache.keys.first);
+          }
+          _ratioCache[path] = ratio;
+          setState(() => _aspectRatio = ratio);
+        }
+      } finally {
+        decoded.dispose();
       }
     } catch (_) {
       // 解析失败则保留占位比例

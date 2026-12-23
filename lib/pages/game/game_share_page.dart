@@ -1,7 +1,6 @@
 import 'dart:io';
 import '../../utils/markdown_utils.dart';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +10,7 @@ import '../../l10n/app_strings.dart';
 import '../../models/data_models.dart';
 import '../../services/movie_share_service.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/render_boundary_image.dart';
 import '../../utils/share_link_text.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/app_overlay.dart';
@@ -842,13 +842,11 @@ class _GameSharePageState extends State<GameSharePage>
       final boundary = _posterKey.currentContext?.findRenderObject()
           as RenderRepaintBoundary?;
       if (boundary == null) throw Exception('无法获取海报边界'.tr);
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) throw Exception('无法生成图片数据'.tr);
+      final bytes = await captureBoundaryPng(boundary);
       final tempDir = await getTemporaryDirectory();
       final file = File(
           '${tempDir.path}/game_poster_${DateTime.now().millisecondsSinceEpoch}.png');
-      await file.writeAsBytes(byteData.buffer.asUint8List());
+      await file.writeAsBytes(bytes);
       await Share.shareXFiles([XFile(file.path)],
           text: '分享游戏：{title}'.trf({'title': widget.game.title}));
     } catch (e) {

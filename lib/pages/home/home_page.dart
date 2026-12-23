@@ -303,7 +303,12 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     ];
-    return LazyIndexedStack(index: provider.bottomNavIndex, entries: pages);
+    return LazyIndexedStack(
+      index: provider.bottomNavIndex,
+      entries: pages,
+      maxRetainedEntries: 2,
+      alwaysRetainedIds: const {'home'},
+    );
   }
 }
 

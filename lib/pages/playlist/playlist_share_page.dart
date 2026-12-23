@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
@@ -8,6 +7,7 @@ import '../../l10n/app_strings.dart';
 import '../../models/data_models.dart';
 import '../../services/movie_share_service.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/render_boundary_image.dart';
 import '../../widgets/fade_in_local_image.dart';
 
 /// 片单条目（由片单详情页解析后传入，分享页不再关心作品来源）
@@ -455,12 +455,10 @@ class _PlaylistSharePageState extends State<PlaylistSharePage> {
     try {
       final boundary = _posterKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) throw Exception('无法获取海报边界'.tr);
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) throw Exception('无法生成图片数据'.tr);
+      final bytes = await captureBoundaryPng(boundary);
       final tempDir = await getTemporaryDirectory();
       final file = File('${tempDir.path}/playlist_poster_${DateTime.now().millisecondsSinceEpoch}.png');
-      await file.writeAsBytes(byteData.buffer.asUint8List());
+      await file.writeAsBytes(bytes);
       await Share.shareXFiles([XFile(file.path)],
           text: '分享片单：{name}'.trf({'name': widget.playlist.name}));
     } catch (e) {

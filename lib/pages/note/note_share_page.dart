@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +8,7 @@ import '../../models/data_models.dart';
 import '../../utils/markdown_utils.dart';
 import '../../services/movie_share_service.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/render_boundary_image.dart';
 import '../../utils/share_link_text.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/share_options_sheet.dart';
@@ -311,13 +311,7 @@ class _NoteSharePageState extends State<NoteSharePage> {
         throw Exception('无法获取海报边界'.tr);
       }
 
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) {
-        throw Exception('无法生成图片数据'.tr);
-      }
-
-      final bytes = byteData.buffer.asUint8List();
+      final bytes = await captureBoundaryPng(boundary);
 
       final tempDir = await getTemporaryDirectory();
       final fileName =

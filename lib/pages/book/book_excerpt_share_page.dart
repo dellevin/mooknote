@@ -1,11 +1,11 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/data_models.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/render_boundary_image.dart';
 import '../../widgets/fade_in_local_image.dart';
 import 'package:mooknote/l10n/app_strings.dart';
 
@@ -245,11 +245,7 @@ class _BookExcerptSharePageState extends State<BookExcerptSharePage> {
       final boundary = _posterKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) throw Exception('无法获取海报边界'.tr);
 
-      final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) throw Exception('无法生成图片数据'.tr);
-
-      final bytes = byteData.buffer.asUint8List();
+      final bytes = await captureBoundaryPng(boundary);
       final tempDir = await getTemporaryDirectory();
       final fileName = 'excerpt_share_${DateTime.now().millisecondsSinceEpoch}.png';
       final file = File('${tempDir.path}/$fileName');

@@ -43,6 +43,21 @@ import '../utils/theme/app_theme.dart';
 import '../l10n/app_strings.dart';
 import '../services/font_download_manager.dart';
 
+enum MediaDataDomain { movies, books, notes, games, people }
+
+class MediaDataLease {
+  MediaDataLease(this._onRelease);
+
+  final void Function() _onRelease;
+  bool _released = false;
+
+  void release() {
+    if (_released) return;
+    _released = true;
+    _onRelease();
+  }
+}
+
 class RecordNotFoundException implements Exception {
   @override
   String toString() => '记录不存在或已删除，请刷新后重试'.tr;
@@ -121,6 +136,13 @@ class AppProvider extends ChangeNotifier {
   Future<void>? _notesLoadFuture;
   Future<void>? _gamesLoadFuture;
   Future<void>? _peopleLoadFuture;
+
+  /// Full collections loaded by aggregate pages are evicted after the last
+  /// page releases them when Android starts in lightweight mode.
+  bool _retainLoadedMedia = true;
+  final Map<MediaDataDomain, int> _mediaDataLeases = {
+    for (final domain in MediaDataDomain.values) domain: 0,
+  };
 
   int _localMovieTotal = 0;
   int _localBookTotal = 0;
@@ -315,6 +337,7 @@ class AppProvider extends ChangeNotifier {
   // 初始化数据库。普通启动可只读取计数与配置，主表由功能页按需加载。
   Future<void> initDatabase({bool preloadMedia = true}) async {
     debugPrint('[AppProvider] initDatabase preloadMedia=$preloadMedia');
+    _retainLoadedMedia = preloadMedia;
     if (!preloadMedia) {
       await _initDatabaseLightweight();
       return;
@@ -720,6 +743,72 @@ class AppProvider extends ChangeNotifier {
         ensureGamesLoaded(),
         ensurePeopleLoaded(),
       ]);
+
+  Future<MediaDataLease> acquireMediaData(Set<MediaDataDomain> domains) async {
+    final leasedDomains = Set<MediaDataDomain>.of(domains);
+    for (final domain in leasedDomains) {
+      _mediaDataLeases[domain] = (_mediaDataLeases[domain] ?? 0) + 1;
+    }
+    try {
+      await Future.wait(leasedDomains.map(_ensureDomainLoaded));
+      _evictUnusedMedia();
+      return MediaDataLease(() => releaseMediaData(leasedDomains));
+    } catch (_) {
+      releaseMediaData(leasedDomains);
+      rethrow;
+    }
+  }
+
+  Future<void> _ensureDomainLoaded(MediaDataDomain domain) => switch (domain) {
+        MediaDataDomain.movies => ensureMoviesLoaded(),
+        MediaDataDomain.books => ensureBooksLoaded(),
+        MediaDataDomain.notes => ensureNotesLoaded(),
+        MediaDataDomain.games => ensureGamesLoaded(),
+        MediaDataDomain.people => ensurePeopleLoaded(),
+      };
+
+  void releaseMediaData(Set<MediaDataDomain> domains) {
+    for (final domain in domains) {
+      final count = _mediaDataLeases[domain] ?? 0;
+      _mediaDataLeases[domain] = count > 0 ? count - 1 : 0;
+    }
+    _evictUnusedMedia();
+  }
+
+  void _evictUnusedMedia() {
+    if (_retainLoadedMedia) return;
+    var changed = false;
+
+    if ((_mediaDataLeases[MediaDataDomain.movies] ?? 0) == 0 && _moviesLoaded) {
+      _movies = [];
+      _moviesLoaded = false;
+      changed = true;
+    }
+    if ((_mediaDataLeases[MediaDataDomain.books] ?? 0) == 0 && _booksLoaded) {
+      _books = [];
+      _booksLoaded = false;
+      changed = true;
+    }
+    if ((_mediaDataLeases[MediaDataDomain.notes] ?? 0) == 0 && _notesLoaded) {
+      _notes = [];
+      _notesLoaded = false;
+      changed = true;
+    }
+    if ((_mediaDataLeases[MediaDataDomain.games] ?? 0) == 0 && _gamesLoaded) {
+      _games = [];
+      _gamesLoaded = false;
+      changed = true;
+    }
+    if ((_mediaDataLeases[MediaDataDomain.people] ?? 0) == 0 && _peopleLoaded) {
+      _people = [];
+      _peopleLoaded = false;
+      changed = true;
+    }
+
+    if (changed) {
+      debugPrint('[AppProvider] 已释放未使用的全量媒体数据');
+    }
+  }
 
   // ─── 云端主表计数（服务端独立 COUNT(*)，禁止用首屏 50 条分片的 length）────
   /// key：domain（总数）或 domain|status（状态分类数）

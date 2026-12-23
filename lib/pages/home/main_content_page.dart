@@ -1380,7 +1380,11 @@ class _MainContentPageState extends State<MainContentPage> {
             ),
         ];
 
-        return LazyIndexedStack(index: safeIndex, entries: entries);
+        return LazyIndexedStack(
+          index: safeIndex,
+          entries: entries,
+          maxRetainedEntries: 2,
+        );
       },
     );
   }

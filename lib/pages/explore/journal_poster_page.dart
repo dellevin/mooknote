@@ -1738,7 +1738,10 @@ class _JournalPosterPageState extends State<JournalPosterPage> {
     try {
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       if (byteData == null) throw Exception('无法生成图片数据'.tr);
-      return Uint8List.fromList(byteData.buffer.asUint8List());
+      return byteData.buffer.asUint8List(
+        byteData.offsetInBytes,
+        byteData.lengthInBytes,
+      );
     } finally {
       image.dispose();
     }

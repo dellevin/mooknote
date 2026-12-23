@@ -130,4 +130,37 @@ void main() {
     await provider.ensureNotesLoaded();
     expect(provider.notes.map((note) => note.id).toSet(), {'note-1', 'note-2'});
   });
+
+  test('aggregate data is evicted after its final lease is released', () async {
+    final provider = AppProvider();
+    await provider.initDatabase(preloadMedia: false);
+
+    final first = await provider.acquireMediaData({
+      MediaDataDomain.movies,
+      MediaDataDomain.notes,
+    });
+    final second = await provider.acquireMediaData({MediaDataDomain.movies});
+
+    expect(provider.movies, isNotEmpty);
+    expect(provider.notes, isNotEmpty);
+
+    first.release();
+    expect(provider.movies, isNotEmpty);
+    expect(provider.notes, isEmpty);
+    expect(provider.noteTotal, 2);
+
+    second.release();
+    expect(provider.movies, isEmpty);
+    expect(provider.movieTotal, 1);
+  });
+
+  test('preloaded mode retains full data after a lease is released', () async {
+    final provider = AppProvider();
+    await provider.initDatabase();
+
+    final lease = await provider.acquireMediaData({MediaDataDomain.movies});
+    lease.release();
+
+    expect(provider.movies, isNotEmpty);
+  });
 }

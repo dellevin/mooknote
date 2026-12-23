@@ -49,8 +49,8 @@ void main() async {
     // Keep decoded image memory bounded while retaining enough recent covers for
     // smooth list scrolling. Live images currently on screen are unaffected.
     final imageCache = PaintingBinding.instance.imageCache;
-    imageCache.maximumSize = 400;
-    imageCache.maximumSizeBytes = 64 << 20;
+    imageCache.maximumSize = 200;
+    imageCache.maximumSizeBytes = 32 << 20;
   }
   await UserPrefs.init();
   // 安装全局代理 override：让 Image.network 等内部 HttpClient 也按 host 走代理
@@ -545,12 +545,17 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.paused) {
       // Cached decoded images are reproducible. Active images remain attached
       // to their widgets and are not removed by clear().
-      PaintingBinding.instance.imageCache.clear();
+      final imageCache = PaintingBinding.instance.imageCache;
+      imageCache.clear();
+      imageCache.clearLiveImages();
     }
   }
 
   @override
   void didHaveMemoryPressure() {
+    final imageCache = PaintingBinding.instance.imageCache;
+    imageCache.clear();
+    imageCache.clearLiveImages();
     widget.appProvider.trimRecreatableCaches();
   }
 
