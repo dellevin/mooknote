@@ -45,6 +45,7 @@ const Map<String, String> enBook = {
   '添加封面': 'Add Cover',
   '从相册选择': 'Choose from Gallery',
   '网络链接': 'Web Link',
+  '网络链接下载': 'Download from URL',
   '添加网络图片': 'Add Image from URL',
   '请输入图片链接地址': 'Please enter the image URL',
   '选择日期': 'Select Date',

@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../models/data_models.dart';
 import '../providers/app_provider.dart';
-import '../utils/user_prefs.dart';
 import 'app_back_button.dart';
 import 'fade_in_local_image.dart';
 import '../widgets/app_overlay.dart';
@@ -96,10 +95,7 @@ class _WorkSelectorPageState extends State<WorkSelectorPage> {
   Timer? _searchDebounce;
   int _searchToken = 0;
 
-  /// 云模式下内存只有首页分片，关联选择需要全量，单独拉一份
-  List<Movie> _cloudMovies = const [];
-  List<Book> _cloudBooks = const [];
-  List<Game> _cloudGames = const [];
+  bool _loadingWorks = true;
 
   @override
   void dispose() {
@@ -124,22 +120,17 @@ class _WorkSelectorPageState extends State<WorkSelectorPage> {
       _entries.add(_WorkRoleEntry(workId: gp.gameId, workType: 'game', roleType: gp.roleType));
     }
     _loadCurrentPersonWorkIds();
+    _loadWorks();
+  }
+
+  Future<void> _loadWorks() async {
     final provider = context.read<AppProvider>();
-    if (UserPrefs().cloudMovieMode) {
-      provider
-          .cloudAllMovies()
-          .then((movies) => mounted ? setState(() => _cloudMovies = movies) : null);
-    }
-    if (UserPrefs().cloudBookMode) {
-      provider
-          .cloudAllBooks()
-          .then((books) => mounted ? setState(() => _cloudBooks = books) : null);
-    }
-    if (UserPrefs().cloudGameMode) {
-      provider
-          .cloudAllGames()
-          .then((games) => mounted ? setState(() => _cloudGames = games) : null);
-    }
+    await Future.wait([
+      provider.ensureMoviesLoaded(),
+      provider.ensureBooksLoaded(),
+      provider.ensureGamesLoaded(),
+    ]);
+    if (mounted) setState(() => _loadingWorks = false);
   }
 
   static const _visibleTypes = ['movie', 'book', 'game'];
@@ -475,6 +466,11 @@ class _WorkSelectorPageState extends State<WorkSelectorPage> {
   }
 
   Widget _buildAvailableList(AppProvider provider, ColorScheme colors) {
+    if (_loadingWorks) {
+      return Center(
+        child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary),
+      );
+    }
     final query = _query.toLowerCase();
     final workType = _currentWorkType;
 
@@ -487,22 +483,19 @@ class _WorkSelectorPageState extends State<WorkSelectorPage> {
 
     switch (workType) {
       case 'movie':
-        final movieSource = UserPrefs().cloudMovieMode ? _cloudMovies : provider.movies;
-        works = movieSource
+        works = provider.movies
             .where((m) => !m.isDeleted && matchSearchOrTitle(m.id, m.title))
             .map((m) => (m.id, m.title, m.posterPath))
             .toList();
         break;
       case 'book':
-        final bookSource = UserPrefs().cloudBookMode ? _cloudBooks : provider.books;
-        works = bookSource
+        works = provider.books
             .where((b) => !b.isDeleted && matchSearchOrTitle(b.id, b.title))
             .map((b) => (b.id, b.title, b.coverPath))
             .toList();
         break;
       case 'game':
-        final gameSource = UserPrefs().cloudGameMode ? _cloudGames : provider.games;
-        works = gameSource
+        works = provider.games
             .where((g) => !g.isDeleted && matchSearchOrTitle(g.id, g.title))
             .map((g) => (g.id, g.title, g.coverPath))
             .toList();

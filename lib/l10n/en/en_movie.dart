@@ -107,6 +107,7 @@ const Map<String, String> enMovie = {
   '输入别名': 'Enter an alternate title',
   '从相册选择': 'Choose from Gallery',
   '网络链接': 'Web Link',
+  '网络链接下载': 'Download from URL',
   '添加网络图片': 'Add Image from URL',
   '请输入图片链接地址': 'Enter the image URL',
   '请输入图片链接': 'Please enter an image URL',

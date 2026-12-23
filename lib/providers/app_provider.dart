@@ -48,6 +48,13 @@ class RecordNotFoundException implements Exception {
   String toString() => '记录不存在或已删除，请刷新后重试'.tr;
 }
 
+class PersonWorks<W, R> {
+  final List<W> works;
+  final List<R> relations;
+
+  const PersonWorks({required this.works, required this.relations});
+}
+
 /// 应用全局状态管理
 class AppProvider extends ChangeNotifier {
   // 数据库访问对象
@@ -4735,6 +4742,78 @@ class AppProvider extends ChangeNotifier {
 
   // ========== 人物关联查询 ==========
 
+  /// 获取人物参与的影视及完整影视数据，不依赖首页内存分片。
+  Future<PersonWorks<Movie, MoviePerson>> loadPersonMovieWorks(
+      String personId) async {
+    if (_cloudMovieMode) {
+      final items = await _cloudMovie.personMovieWorks(personId);
+      return PersonWorks(
+        works: items.map((item) => item.movie).toList(),
+        relations: items.expand((item) => item.relations).toList(),
+      );
+    }
+    final relations = await _moviePersonDao.getByPersonId(personId);
+    final works = await Future.wait(
+      relations.map((relation) => relation.movieId).toSet().map(
+            _movieDao.getMovieById,
+          ),
+    );
+    return PersonWorks(
+      works: works.whereType<Movie>().toList(),
+      relations: relations,
+    );
+  }
+
+  /// 获取人物参与的书籍及完整书籍数据，不依赖首页内存分片。
+  Future<PersonWorks<Book, BookPerson>> loadPersonBookWorks(
+      String personId) async {
+    if (_cloudBookMode) {
+      final items = await _cloudDomain.personWorks('books', personId);
+      return PersonWorks(
+        works: items.map((item) => Book.fromJson(item.work)).toList(),
+        relations: items
+            .expand((item) => item.relations)
+            .map(BookPerson.fromJson)
+            .toList(),
+      );
+    }
+    final relations = await _bookPersonDao.getByPersonId(personId);
+    final works = await Future.wait(
+      relations.map((relation) => relation.bookId).toSet().map(
+            _bookDao.getBookById,
+          ),
+    );
+    return PersonWorks(
+      works: works.whereType<Book>().toList(),
+      relations: relations,
+    );
+  }
+
+  /// 获取人物参与的游戏及完整游戏数据，不依赖首页内存分片。
+  Future<PersonWorks<Game, GamePerson>> loadPersonGameWorks(
+      String personId) async {
+    if (_cloudGameMode) {
+      final items = await _cloudDomain.personWorks('games', personId);
+      return PersonWorks(
+        works: items.map((item) => Game.fromJson(item.work)).toList(),
+        relations: items
+            .expand((item) => item.relations)
+            .map(GamePerson.fromJson)
+            .toList(),
+      );
+    }
+    final relations = await _gamePersonDao.getByPersonId(personId);
+    final works = await Future.wait(
+      relations.map((relation) => relation.gameId).toSet().map(
+            _gameDao.getGameById,
+          ),
+    );
+    return PersonWorks(
+      works: works.whereType<Game>().toList(),
+      relations: relations,
+    );
+  }
+
   /// 获取某部影视的关联人物
   Future<List<MoviePerson>> getMoviePeople(String movieId) async {
     if (_cloudMovieMode) {
@@ -4924,6 +5003,10 @@ class AppProvider extends ChangeNotifier {
   Future<({int newPersons, int newRelations, int conflicts})>
       refreshPersonRelations() async {
     final db = await DatabaseHelper.instance.database;
+    final movies = await _movieDao.getAllMovies();
+    final books = await _bookDao.getAllBooks();
+    final games = await _gameDao.getAllGames();
+    final people = await _personDao.getAllPeople();
     final movieRows = await db.query(
       'movie_people',
       columns: ['movie_id', 'person_id', 'role_type'],
@@ -4962,7 +5045,7 @@ class AppProvider extends ChangeNotifier {
             ))
         .toSet();
 
-    final nameIndex = buildPersonNameIndex(_people);
+    final nameIndex = buildPersonNameIndex(people);
     final conflictNames = <String>{};
     final personsToInsert = <Person>[];
     final movieRelationsToInsert = <MoviePerson>[];
@@ -4993,7 +5076,7 @@ class AppProvider extends ChangeNotifier {
     }
 
     // 影视：directors/writers/actors
-    for (final movie in _movies) {
+    for (final movie in movies) {
       if (movie.isDeleted) continue;
       final entries = <(List<String>, String, String)>[
         (movie.directors, 'director', '导演'),
@@ -5027,7 +5110,7 @@ class AppProvider extends ChangeNotifier {
     }
 
     // 书籍：authors/translators
-    for (final book in _books) {
+    for (final book in books) {
       if (book.isDeleted) continue;
       final entries = <(List<String>, String, String)>[
         (book.authors, 'author', '作者'),
@@ -5054,7 +5137,7 @@ class AppProvider extends ChangeNotifier {
     }
 
     // 游戏：developer
-    for (final game in _games) {
+    for (final game in games) {
       if (game.isDeleted) continue;
       final seen = <String>{};
       for (final name in game.developer) {

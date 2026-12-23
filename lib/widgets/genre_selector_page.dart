@@ -279,13 +279,16 @@ class _GenreSelectorPageState extends State<GenreSelectorPage> {
             if (_selected.isNotEmpty) ...[
               Container(
                 width: double.infinity,
+                constraints: const BoxConstraints(maxHeight: 156),
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 decoration: BoxDecoration(
                   color: colors.primary.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: _buildSelectedChips(colors),
+                child: SingleChildScrollView(
+                  child: _buildSelectedChips(colors),
+                ),
               ),
               const SizedBox(height: 4),
             ],

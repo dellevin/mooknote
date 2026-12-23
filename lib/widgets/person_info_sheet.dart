@@ -35,6 +35,9 @@ class _PersonInfoSheetState extends State<PersonInfoSheet> {
   List<MoviePerson> _moviePeople = [];
   List<BookPerson> _bookPeople = [];
   List<GamePerson> _gamePeople = [];
+  List<Movie> _movies = [];
+  List<Book> _books = [];
+  List<Game> _games = [];
   bool _loading = true;
   bool _summaryExpanded = false;
 
@@ -47,16 +50,22 @@ class _PersonInfoSheetState extends State<PersonInfoSheet> {
   Future<void> _loadRelations() async {
     final provider = context.read<AppProvider>();
     final personId = widget.person.id;
-    final results = await Future.wait([
-      provider.getPersonMovies(personId),
-      provider.getPersonBooks(personId),
-      provider.getPersonGames(personId),
+    final results = await Future.wait<Object>([
+      provider.loadPersonMovieWorks(personId),
+      provider.loadPersonBookWorks(personId),
+      provider.loadPersonGameWorks(personId),
     ]);
     if (!mounted) return;
+    final movieResult = results[0] as PersonWorks<Movie, MoviePerson>;
+    final bookResult = results[1] as PersonWorks<Book, BookPerson>;
+    final gameResult = results[2] as PersonWorks<Game, GamePerson>;
     setState(() {
-      _moviePeople = results[0] as List<MoviePerson>;
-      _bookPeople = results[1] as List<BookPerson>;
-      _gamePeople = results[2] as List<GamePerson>;
+      _moviePeople = movieResult.relations;
+      _bookPeople = bookResult.relations;
+      _gamePeople = gameResult.relations;
+      _movies = movieResult.works;
+      _books = bookResult.works;
+      _games = gameResult.works;
       _loading = false;
     });
   }
@@ -244,8 +253,6 @@ class _PersonInfoSheetState extends State<PersonInfoSheet> {
   }
 
   Widget _buildWorksSection(ColorScheme colors) {
-    final provider = context.read<AppProvider>();
-
     final movieGroups = <String, List<MoviePerson>>{};
     for (final mp in _moviePeople) {
       movieGroups.putIfAbsent(mp.movieId, () => []).add(mp);
@@ -278,7 +285,7 @@ class _PersonInfoSheetState extends State<PersonInfoSheet> {
           Text('影视 ({n})'.trf({'n': movieGroups.length}), style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 6),
           ...movieGroups.entries.map((entry) {
-            final movie = provider.movies.where((m) => m.id == entry.key).firstOrNull;
+            final movie = _movies.where((m) => m.id == entry.key).firstOrNull;
             if (movie == null) return const SizedBox.shrink();
             final seen = <String>{};
             final roles = <String>[];
@@ -305,7 +312,7 @@ class _PersonInfoSheetState extends State<PersonInfoSheet> {
           Text('书籍 ({n})'.trf({'n': bookGroups.length}), style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 6),
           ...bookGroups.entries.map((entry) {
-            final book = provider.books.where((b) => b.id == entry.key).firstOrNull;
+            final book = _books.where((b) => b.id == entry.key).firstOrNull;
             if (book == null) return const SizedBox.shrink();
             final seen = <String>{};
             final roles = <String>[];
@@ -326,7 +333,7 @@ class _PersonInfoSheetState extends State<PersonInfoSheet> {
           Text('游戏 ({n})'.trf({'n': gameGroups.length}), style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 6),
           ...gameGroups.entries.map((entry) {
-            final game = provider.games.where((g) => g.id == entry.key).firstOrNull;
+            final game = _games.where((g) => g.id == entry.key).firstOrNull;
             if (game == null) return const SizedBox.shrink();
             final seen = <String>{};
             final roles = <String>[];

@@ -12,13 +12,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeProvider extends AppProvider {
   @override
-  Future<List<MoviePerson>> getPersonMovies(String personId) async => [];
+  Future<PersonWorks<Movie, MoviePerson>> loadPersonMovieWorks(
+          String personId) async =>
+      const PersonWorks(works: [], relations: []);
 
   @override
-  Future<List<BookPerson>> getPersonBooks(String personId) async => [];
+  Future<PersonWorks<Book, BookPerson>> loadPersonBookWorks(
+          String personId) async =>
+      const PersonWorks(works: [], relations: []);
 
   @override
-  Future<List<GamePerson>> getPersonGames(String personId) async => [];
+  Future<PersonWorks<Game, GamePerson>> loadPersonGameWorks(
+          String personId) async =>
+      const PersonWorks(works: [], relations: []);
 }
 
 void main() {

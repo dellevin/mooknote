@@ -69,6 +69,9 @@ void main() {
     expect(uniqueResult.newRelations, 1);
     expect(uniqueResult.conflicts, 0);
     expect(uniqueLinks.single.personId, canonical.id);
+    final movieWorks = await provider.loadPersonMovieWorks(canonical.id);
+    expect(movieWorks.relations.single.movieId, 'movie-unique-alias');
+    expect(movieWorks.works.single.title, 'Unique Alias');
 
     await provider.addPerson(Person(
       id: 'person-duplicate-name',
@@ -161,6 +164,12 @@ void main() {
       (await provider.getGamePeople('game-batch-refresh')).single.personId,
       canonical.id,
     );
+    final bookWorks = await provider.loadPersonBookWorks(canonical.id);
+    final gameWorks = await provider.loadPersonGameWorks(canonical.id);
+    expect(
+        bookWorks.works.map((book) => book.id), contains('book-batch-refresh'));
+    expect(
+        gameWorks.works.map((game) => game.id), contains('game-batch-refresh'));
 
     final idempotentResult = await provider.refreshPersonRelations();
     expect(idempotentResult.newPersons, 0);

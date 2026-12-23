@@ -64,6 +64,9 @@ class _SearchPageBodyState extends State<SearchPageBody> {
   bool _dateRangeMode = false;
   DateTime? _dateStart;
   DateTime? _dateEnd;
+  bool _ratingExactMode = false;
+  double? _ratingMin;
+  double? _ratingMax;
 
   // 模块激活设计缓存：moduleId -> design（null 表示无激活设计，仅匹配标题）
   final Map<String, CustomModuleDesign?> _designCache = {};
@@ -232,8 +235,25 @@ class _SearchPageBodyState extends State<SearchPageBody> {
     return !date.isBefore(start) && !date.isAfter(end);
   }
 
+  double? _ratingValue(String type, dynamic data) => switch (type) {
+        'movie' => (data as Movie).rating,
+        'book' => (data as Book).rating,
+        'game' => (data as Game).rating,
+        _ => null,
+      };
+
+  bool get _hasRatingFilter => _ratingMin != null && _ratingMax != null;
+
+  bool _matchesRatingFilter(String type, dynamic data) {
+    if (!_hasRatingFilter) return true;
+    final rating = _ratingValue(type, data);
+    if (rating == null) return false;
+    if (_ratingExactMode) return (rating - _ratingMin!).abs() < 0.0001;
+    return rating >= _ratingMin! && rating <= _ratingMax!;
+  }
+
   void _addResult(List<_SearchResult> results, String type, dynamic data) {
-    if (_matchesDateFilter(type, data)) {
+    if (_matchesDateFilter(type, data) && _matchesRatingFilter(type, data)) {
       results.add(_SearchResult(type: type, data: data));
     }
   }
@@ -525,10 +545,288 @@ class _SearchPageBodyState extends State<SearchPageBody> {
     _performSearch();
   }
 
+  String _formatRating(double value) =>
+      value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+
+  String get _ratingFilterLabel {
+    if (!_hasRatingFilter) return '评分筛选'.tr;
+    if (_ratingExactMode) {
+      return '评分 {n}'.trf({'n': _formatRating(_ratingMin!)});
+    }
+    return '{min}–{max} 分'.trf({
+      'min': _formatRating(_ratingMin!),
+      'max': _formatRating(_ratingMax!),
+    });
+  }
+
+  Future<void> _showRatingFilterSheet() async {
+    var exactMode = _ratingExactMode;
+    final minController = TextEditingController(
+      text: _ratingMin == null ? '' : _formatRating(_ratingMin!),
+    );
+    final maxController = TextEditingController(
+      text: _ratingMax == null ? '' : _formatRating(_ratingMax!),
+    );
+    String? errorText;
+    TextEditingController? focusedController;
+    final colors = Theme.of(context).colorScheme;
+    List<double>? applied;
+    try {
+      applied = await appModalBottomSheet<List<double>>(
+        context: context,
+        backgroundColor: colors.surface,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        ),
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            void apply() {
+              final min = double.tryParse(minController.text.trim());
+              final max = exactMode
+                  ? min
+                  : double.tryParse(maxController.text.trim());
+              if (min == null || max == null ||
+                  min < 1 || min > 10 || max < 1 || max > 10) {
+                setSheetState(() => errorText = '请输入 1–10 之间的评分'.tr);
+                return;
+              }
+              if (!exactMode && min > max) {
+                setSheetState(() => errorText = '最低评分不能高于最高评分'.tr);
+                return;
+              }
+              Navigator.pop(sheetContext, <double>[exactMode ? 1 : 0, min, max]);
+            }
+
+            Widget modeButton(String label, bool selected, VoidCallback onTap) {
+              return Expanded(
+                child: GestureDetector(
+                  onTap: onTap,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    decoration: BoxDecoration(
+                      color: selected ? colors.primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(label, style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: selected
+                          ? colors.onPrimary
+                          : colors.onSurface.withValues(alpha: 0.55),
+                    )),
+                  ),
+                ),
+              );
+            }
+
+            Widget ratingField(TextEditingController controller, String label) {
+              final focused = identical(focusedController, controller);
+              return Focus(
+                onFocusChange: (hasFocus) {
+                  setSheetState(() {
+                    focusedController = hasFocus ? controller : null;
+                  });
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
+                  decoration: BoxDecoration(
+                    color: focused
+                        ? colors.primary.withValues(alpha: 0.06)
+                        : colors.surfaceContainerHighest.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: focused
+                          ? colors.primary
+                          : colors.outlineVariant.withValues(alpha: 0.65),
+                      width: focused ? 1.5 : 1,
+                    ),
+                    boxShadow: focused
+                        ? [BoxShadow(
+                            color: colors.primary.withValues(alpha: 0.12),
+                            blurRadius: 16,
+                            offset: const Offset(0, 5),
+                          )]
+                        : null,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Icon(
+                          focused
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          size: 16,
+                          color: focused
+                              ? colors.primary
+                              : colors.onSurface.withValues(alpha: 0.45),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(label, style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: focused
+                              ? colors.primary
+                              : colors.onSurface.withValues(alpha: 0.58),
+                        ))),
+                      ]),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(child: TextField(
+                            controller: controller,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            style: TextStyle(
+                              fontSize: 24,
+                              height: 1,
+                              fontWeight: FontWeight.w700,
+                              color: colors.onSurface,
+                            ),
+                            cursorColor: colors.primary,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: '—',
+                              hintStyle: TextStyle(
+                                color: colors.onSurface.withValues(alpha: 0.22),
+                              ),
+                              border: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            onChanged: (_) {
+                              if (errorText != null) {
+                                setSheetState(() => errorText = null);
+                              }
+                            },
+                          )),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 1),
+                            child: Text('/ 10', style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: colors.onSurface.withValues(alpha: 0.38),
+                            )),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  16, 12, 16, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(child: Container(
+                      width: 36, height: 4,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: BoxDecoration(
+                        color: colors.onSurface.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    )),
+                    Row(children: [
+                      Expanded(child: Text('评分筛选'.tr, style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ))),
+                      if (_hasRatingFilter)
+                        TextButton(
+                          onPressed: () => Navigator.pop(sheetContext, <double>[]),
+                          child: Text('清除筛选'.tr),
+                        ),
+                      TextButton(onPressed: apply, child: Text('确定'.tr)),
+                    ]),
+                    Container(
+                      margin: const EdgeInsets.only(top: 4, bottom: 14),
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Row(children: [
+                        modeButton('评分区间'.tr, !exactMode, () {
+                          setSheetState(() { exactMode = false; errorText = null; });
+                        }),
+                        modeButton('指定评分'.tr, exactMode, () {
+                          setSheetState(() { exactMode = true; errorText = null; });
+                        }),
+                      ]),
+                    ),
+                    if (exactMode)
+                      ratingField(minController, '指定评分'.tr)
+                    else
+                      Row(children: [
+                        Expanded(child: ratingField(minController, '最低评分'.tr)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text('至'.tr, style: TextStyle(
+                            color: colors.onSurface.withValues(alpha: 0.4),
+                          )),
+                        ),
+                        Expanded(child: ratingField(maxController, '最高评分'.tr)),
+                      ]),
+                    if (errorText != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10, left: 4),
+                        child: Text(errorText!, style: TextStyle(
+                          fontSize: 12, color: colors.error,
+                        )),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                      child: Text('评分范围为 1–10，未评分内容不会显示'.tr,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.onSurface.withValues(alpha: 0.4),
+                          )),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      minController.dispose();
+      maxController.dispose();
+    }
+    final ratingFilter = applied;
+    if (ratingFilter == null) return;
+    setState(() {
+      if (ratingFilter.isEmpty) {
+        _ratingExactMode = false;
+        _ratingMin = null;
+        _ratingMax = null;
+      } else {
+        _ratingExactMode = ratingFilter[0] == 1;
+        _ratingMin = ratingFilter[1];
+        _ratingMax = ratingFilter[2];
+      }
+    });
+    _performSearch();
+  }
+
   Future<void> _performSearch() async {
     final token = ++_searchToken;
     final keyword = _searchController.text.trim();
-    if (keyword.isEmpty && !_hasDateFilter) {
+    if (keyword.isEmpty && !_hasDateFilter && !_hasRatingFilter) {
       setState(() {
         _results = [];
         _hasSearched = false;
@@ -825,6 +1123,8 @@ class _SearchPageBodyState extends State<SearchPageBody> {
           _filterChip('自定义'.tr, Icons.dashboard_customize_outlined, _showCustom, () { setState(() { _showCustom = !_showCustom; _performSearch(); }); }),
           const SizedBox(width: 8),
           _filterChip(_dateFilterLabel, Icons.date_range_outlined, _hasDateFilter, _showDateFilterSheet),
+          const SizedBox(width: 8),
+          _filterChip(_ratingFilterLabel, Icons.star_outline_rounded, _hasRatingFilter, _showRatingFilterSheet),
         ],
         ),
       ),

@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
 import '../../providers/app_provider.dart';
 import '../../services/cloud/cloud_image_upload.dart';
+import '../../services/cover_search_access_service.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/markdown_utils.dart';
 import '../../widgets/fade_in_local_image.dart';
@@ -23,6 +24,8 @@ import '../../widgets/app_overlay.dart';
 import '../../widgets/edit_sheets.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
+import '../../utils/slide_up_page_route.dart';
+import '../cover_search/cover_web_search_page.dart';
 
 /// 从多值字段列表中提取去重排序的唯一值（供 compute 使用）
 List<String> _collectUnique(List<List<String>> lists) {
@@ -71,11 +74,18 @@ class _MovieFormPageState extends State<MovieFormPage> {
   int _watchCount = 0;
   int _duration = 0;
   bool _isDownloading = false;
+  bool _coverSearchEnabled = false;
 
   @override
   void initState() {
     super.initState();
     _initializeData();
+    _checkCoverSearchAccess();
+  }
+
+  Future<void> _checkCoverSearchAccess() async {
+    final enabled = await CoverSearchAccessService.isEnabled();
+    if (mounted) setState(() => _coverSearchEnabled = enabled);
   }
 
   void _initializeData() {
@@ -1089,68 +1099,88 @@ class _MovieFormPageState extends State<MovieFormPage> {
     final colors = Theme.of(context).colorScheme;
     appModalBottomSheet(
       context: context,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.surfaceContainerLow,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
-        final colors = Theme.of(context).colorScheme;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 顶部指示条
-                Container(
-                  width: 40,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: colors.outline,
+                    color: colors.onSurface.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const SizedBox(height: 20),
-                // 标题
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '添加海报'.tr,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                '添加海报'.tr,
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: colors.onSurface,
                 ),
-                const SizedBox(height: 16),
-                // 本地图片选项
-                _buildCoverOption(
-                  icon: Icons.photo_library_outlined,
-                  title: '从相册选择'.tr,
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickCover();
-                  },
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '选择图片来源'.tr,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colors.onSurface.withValues(alpha: 0.5),
                 ),
-                // 网络链接选项
-                _buildCoverOption(
-                  icon: Icons.link_outlined,
-                  title: '网络链接'.tr,
-                  onTap: () {
-                    Navigator.pop(context);
-                    _pickCoverFromUrl();
-                  },
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 14),
+              _buildCoverOption(
+                icon: Icons.photo_library_outlined,
+                title: '从相册选择'.tr,
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _pickCover();
+                },
+              ),
+              _buildCoverOption(
+                icon: Icons.link_outlined,
+                title: '网络链接下载'.tr,
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _pickCoverFromUrl();
+                },
+              ),
+              _buildCoverOption(
+                icon: Icons.image_search_outlined,
+                title: '在线搜索海报'.tr,
+                enabled: _coverSearchEnabled,
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _searchCoverOnline();
+                },
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
+  }
+
+  Future<void> _searchCoverOnline() async {
+    final result = await Navigator.of(context).push(
+      SlideUpPageRoute(
+        page: CoverWebSearchPage(
+          mediaType: 'movie',
+          initialKeyword: _titleController.text.trim(),
+        ),
+      ),
+    );
+    if (!mounted || result is! CoverSearchResult) return;
+    await _downloadCoverFromUrl(result.imageUrl);
   }
 
   /// 构建封面选项
@@ -1158,43 +1188,65 @@ class _MovieFormPageState extends State<MovieFormPage> {
     required IconData icon,
     required String title,
     required VoidCallback onTap,
+    bool enabled = true,
   }) {
     final colors = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                icon,
-                size: 22,
-                color: colors.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(width: 16),
-            Text(
-              title.tr,
-              style: TextStyle(
-                fontSize: 16,
-                color: colors.onSurface,
-              ),
-            ),
-            const Spacer(),
-            Icon(
-              Icons.chevron_right,
-              color: colors.onSurface.withValues(alpha: 0.25),
-              size: 20,
-            ),
-          ],
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: enabled ? 1 : 0.42,
+      child: Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.55),
+          ),
         ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 21,
+                    color: colors.onSurface.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+                Icon(
+                  enabled
+                      ? Icons.chevron_right_rounded
+                      : Icons.lock_outline_rounded,
+                  size: enabled ? 24 : 18,
+                  color: colors.onSurface.withValues(alpha: 0.28),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
       ),
     );
   }

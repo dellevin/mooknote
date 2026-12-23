@@ -83,6 +83,21 @@ class _PersonProvider extends AppProvider {
               personId: personId,
               roleType: 'developer'),
       ];
+
+  @override
+  Future<PersonWorks<Movie, MoviePerson>> loadPersonMovieWorks(
+          String personId) async =>
+      PersonWorks(works: movies, relations: await getPersonMovies(personId));
+
+  @override
+  Future<PersonWorks<Book, BookPerson>> loadPersonBookWorks(
+          String personId) async =>
+      PersonWorks(works: books, relations: await getPersonBooks(personId));
+
+  @override
+  Future<PersonWorks<Game, GamePerson>> loadPersonGameWorks(
+          String personId) async =>
+      PersonWorks(works: games, relations: await getPersonGames(personId));
 }
 
 void main() {

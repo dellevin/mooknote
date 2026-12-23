@@ -18,6 +18,19 @@ const Map<String, String> enSearchSync = {
   '匹配标签': 'Matching tags',
   '清除筛选': 'Clear filter',
   '时间筛选': 'Date filter',
+  '评分筛选': 'Rating filter',
+  '评分区间': 'Rating range',
+  '指定评分': 'Exact rating',
+  '最低评分': 'Minimum rating',
+  '最高评分': 'Maximum rating',
+  '至': 'to',
+  '评分 {n}': 'Rating {n}',
+  '{min}–{max} 分': '{min}–{max}',
+  '请输入 1–10 之间的评分': 'Enter a rating from 1 to 10',
+  '最低评分不能高于最高评分':
+      'The minimum rating cannot exceed the maximum rating',
+  '评分范围为 1–10，未评分内容不会显示':
+      'Ratings range from 1 to 10; unrated items will be hidden',
   '时间字段': 'Date field',
   '固定日期': 'Specific date',
   '通用': 'General',
@@ -671,4 +684,13 @@ const Map<String, String> enSearchSync = {
   '主数据已上传，但附属数据上传不完整，请重新上传':
       'Main data was uploaded, but auxiliary data is incomplete. Please upload again.',
   '确认覆盖': 'Confirm overwrite',
+
+  // ── 在线封面搜索 ──
+  '在线搜索海报': 'Search posters online',
+  '在线搜索封面': 'Search covers online',
+  '选择图片来源': 'Choose an image source',
+  '创建搜索页面失败': 'Could not create the search page',
+  '搜索页面地址无效': 'Invalid search page address',
+  '搜索页面加载失败，请稍后重试':
+      'Could not load the search page. Please try again later.',
 };

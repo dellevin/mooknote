@@ -29,10 +29,9 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
   List<MoviePerson> _moviePeople = [];
   List<BookPerson> _bookPeople = [];
   List<GamePerson> _gamePeople = [];
-  // 云模式下内存只有首页分片，人物参与的作品主行单独全量拉取
-  List<Movie> _cloudMovies = const [];
-  List<Book> _cloudBooks = const [];
-  List<Game> _cloudGames = const [];
+  List<Movie> _movies = const [];
+  List<Book> _books = const [];
+  List<Game> _games = const [];
   bool _loading = true;
   bool _summaryExpanded = false;
   String _worksSortMode = UserPrefs().personWorksSortMode;
@@ -47,28 +46,22 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
   Future<void> _loadRelations() async {
     final provider = context.read<AppProvider>();
     final personId = widget.person.id;
-    final movies = provider.getPersonMovies(personId);
-    final books = provider.getPersonBooks(personId);
-    final games = provider.getPersonGames(personId);
-    final cloudMovies = UserPrefs().cloudMovieMode
-        ? provider.cloudPersonMovies(personId)
-        : Future.value(<Movie>[]);
-    final cloudBooks = UserPrefs().cloudBookMode
-        ? provider.cloudPersonBooks(personId)
-        : Future.value(<Book>[]);
-    final cloudGames = UserPrefs().cloudGameMode
-        ? provider.cloudPersonGames(personId)
-        : Future.value(<Game>[]);
-    final results = await Future.wait(
-        [movies, books, games, cloudMovies, cloudBooks, cloudGames]);
+    final results = await Future.wait<Object>([
+      provider.loadPersonMovieWorks(personId),
+      provider.loadPersonBookWorks(personId),
+      provider.loadPersonGameWorks(personId),
+    ]);
     if (!mounted) return;
+    final movieResult = results[0] as PersonWorks<Movie, MoviePerson>;
+    final bookResult = results[1] as PersonWorks<Book, BookPerson>;
+    final gameResult = results[2] as PersonWorks<Game, GamePerson>;
     setState(() {
-      _moviePeople = results[0] as List<MoviePerson>;
-      _bookPeople = results[1] as List<BookPerson>;
-      _gamePeople = results[2] as List<GamePerson>;
-      _cloudMovies = results[3] as List<Movie>;
-      _cloudBooks = results[4] as List<Book>;
-      _cloudGames = results[5] as List<Game>;
+      _moviePeople = movieResult.relations;
+      _bookPeople = bookResult.relations;
+      _gamePeople = gameResult.relations;
+      _movies = movieResult.works;
+      _books = bookResult.works;
+      _games = gameResult.works;
       _loading = false;
     });
   }
@@ -408,8 +401,6 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
   }
 
   Widget _buildWorksSection(ColorScheme colors) {
-    final provider = context.read<AppProvider>();
-
     // 按作品 ID 分组，合并多角色
     final movieGroups = <String, List<MoviePerson>>{};
     for (final mp in _moviePeople) {
@@ -442,13 +433,9 @@ class _PersonDetailPageState extends State<PersonDetailPage> {
       );
     }
 
-    final movieSource =
-        UserPrefs().cloudMovieMode ? _cloudMovies : provider.movies;
-    final bookSource = UserPrefs().cloudBookMode ? _cloudBooks : provider.books;
-    final gameSource = UserPrefs().cloudGameMode ? _cloudGames : provider.games;
-    final movieById = {for (final movie in movieSource) movie.id: movie};
-    final bookById = {for (final book in bookSource) book.id: book};
-    final gameById = {for (final game in gameSource) game.id: game};
+    final movieById = {for (final movie in _movies) movie.id: movie};
+    final bookById = {for (final book in _books) book.id: book};
+    final gameById = {for (final game in _games) game.id: game};
     final movieEntries = movieGroups.entries.toList();
     final bookEntries = bookGroups.entries.toList();
     final gameEntries = gameGroups.entries.toList();
