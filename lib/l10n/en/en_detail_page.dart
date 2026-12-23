@@ -73,6 +73,7 @@ const Map<String, String> enDetailPage = {
   '双列网格': 'Two-column Grid',
   '文字名单': 'Text List',
   '人物卡片': 'People Cards',
+  '人物海报': 'People Posters',
   '卡片列表': 'Card List',
   '简洁列表': 'Minimal List',
   '引用样式': 'Quote Style',

@@ -53,6 +53,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   bool _drawerOpen = false;
   bool _exitDialogOpen = false;
+  Timer? _exitBackTimer;
 
   Future<void> _confirmExit() async {
     if (_exitDialogOpen) return;
@@ -83,6 +84,28 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  void _handleExitBack() {
+    if (_exitDialogOpen) return;
+    if (_exitBackTimer?.isActive ?? false) {
+      _exitBackTimer?.cancel();
+      _exitBackTimer = null;
+      _confirmExit();
+      return;
+    }
+
+    ToastUtil.show(context, '继续操作退出软件'.tr);
+    _exitBackTimer?.cancel();
+    _exitBackTimer = Timer(const Duration(seconds: 2), () {
+      _exitBackTimer = null;
+    });
+  }
+
+  @override
+  void dispose() {
+    _exitBackTimer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     context.watch<UserPrefs>();
@@ -94,7 +117,7 @@ class _HomePageState extends State<HomePage> {
       canPop: _drawerOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || _drawerOpen || returningToPosterHome) return;
-        _confirmExit();
+        _handleExitBack();
       },
       child: Breakpoint.isTablet(context)
           ? _buildTabletLayout(context)

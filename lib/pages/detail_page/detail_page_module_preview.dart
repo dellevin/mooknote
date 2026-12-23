@@ -545,7 +545,8 @@ class DetailPageModulePreview extends StatelessWidget {
       );
     }
 
-    if (style == DetailPageModuleStyle.douban && isCharacters) {
+    if ((style == DetailPageModuleStyle.douban && isCharacters) ||
+        (style == DetailPageModuleStyle.personPoster && !isCharacters)) {
       return Row(
         children: [
           for (var index = 0; index < 3; index++) ...[

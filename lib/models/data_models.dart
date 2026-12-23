@@ -2679,6 +2679,7 @@ abstract final class DetailPageModuleStyle {
   static const String list = 'list';
   static const String grid = 'grid';
   static const String waterfall = 'waterfall';
+  static const String personPoster = 'person_poster';
 
   /// 通用内容模块样式；影视头图与演职员/类型另有专属样式。
   static const List<String> values = [standard, minimal, douban];
@@ -2714,6 +2715,7 @@ abstract final class DetailPageModuleStyle {
   ];
   static const List<String> moviePeopleValues = [
     ...values,
+    personPoster,
     list,
     grid,
   ];
@@ -2777,6 +2779,7 @@ abstract final class DetailPageModuleStyle {
     list,
     grid,
     waterfall,
+    personPoster,
   ];
 
   static String normalize(String? value) =>

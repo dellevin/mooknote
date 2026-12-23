@@ -498,7 +498,8 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
         borderRadius: BorderRadius.circular(12),
       ),
       clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
+      child: SizedBox(
+        height: 150,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -713,7 +714,8 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
         borderRadius: BorderRadius.circular(12),
       ),
       clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
+      child: SizedBox(
+        height: 130,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

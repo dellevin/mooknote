@@ -15,8 +15,9 @@ void main() {
     expect(source, contains("'game' => (data as Game).rating"));
     expect(source, contains('(rating - _ratingMin!).abs() < 0.0001'));
     expect(source, contains('rating >= _ratingMin! && rating <= _ratingMax!'));
-    expect(source,
-        contains('keyword.isEmpty && !_hasDateFilter && !_hasRatingFilter'));
+    expect(source, contains('!_hasCategoryFilter &&'));
+    expect(source, contains('!_hasDateFilter &&'));
+    expect(source, contains('!_hasRatingFilter)'));
     expect(source, contains("modeButton('评分区间'.tr"));
     expect(source, contains("modeButton('指定评分'.tr"));
     expect(source, contains("'请输入 1–10 之间的评分'.tr"));

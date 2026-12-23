@@ -112,6 +112,7 @@ abstract final class DetailPageLabels {
     return switch (style) {
       DetailPageModuleStyle.minimal => '文字名单',
       DetailPageModuleStyle.douban => '人物卡片',
+      DetailPageModuleStyle.personPoster => '人物海报',
       DetailPageModuleStyle.list => '纵向列表',
       DetailPageModuleStyle.grid => '双列网格',
       _ => '头像横排',

@@ -2,6 +2,7 @@
 const Map<String, String> enHome = {
   '确认退出': 'Confirm exit',
   '确定要退出应用吗？': 'Are you sure you want to exit the app?',
+  '继续操作退出软件': 'Press back again to exit',
   '退出': 'Exit',
   '返回主页': 'Back to home',
   '打开{name}': 'Open {name}',

@@ -20,6 +20,7 @@ import '../../utils/status_labels.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/work_people_section.dart';
+import '../../widgets/person_name_link.dart';
 import '../../widgets/character_preview_section.dart';
 import '../../widgets/character_info_sheet.dart';
 import '../../widgets/review_preview_section.dart';
@@ -1492,9 +1493,17 @@ class _GameDetailPageState extends State<GameDetailPage> {
                       fontSize: 13,
                       color: colors.onSurface.withValues(alpha: 0.4)))),
           Expanded(
-              child: Text(value,
-                  style: TextStyle(
-                      fontSize: 15, color: colors.onSurface, height: 1.5))),
+              child: isPersonMetadataLabel(label)
+                  ? PersonNamesText.value(value, separator: '、',
+                      style: TextStyle(
+                          fontSize: 15,
+                          color: colors.onSurface,
+                          height: 1.5))
+                  : Text(value,
+                      style: TextStyle(
+                          fontSize: 15,
+                          color: colors.onSurface,
+                          height: 1.5))),
         ],
       ),
     );
@@ -1777,11 +1786,17 @@ class _GameDetailPageState extends State<GameDetailPage> {
                 style: TextStyle(
                     fontSize: 13, color: Colors.white.withValues(alpha: 0.5)))),
         Expanded(
-            child: Text(value,
-                style: TextStyle(
-                    fontSize: 15,
-                    color: Colors.white.withValues(alpha: 0.9),
-                    height: 1.5))),
+            child: isPersonMetadataLabel(label)
+                ? PersonNamesText.value(value, separator: '、',
+                    style: TextStyle(
+                        fontSize: 15,
+                        color: Colors.white.withValues(alpha: 0.9),
+                        height: 1.5))
+                : Text(value,
+                    style: TextStyle(
+                        fontSize: 15,
+                        color: Colors.white.withValues(alpha: 0.9),
+                        height: 1.5))),
       ]),
     );
   }
@@ -2268,9 +2283,17 @@ class _GameDetailPageState extends State<GameDetailPage> {
                     style: TextStyle(
                         fontSize: 15, color: colors.onSurface, height: 1.5),
                   )
-                : Text(value,
-                    style: TextStyle(
-                        fontSize: 15, color: colors.onSurface, height: 1.5)),
+                : isPersonMetadataLabel(label)
+                    ? PersonNamesText.value(value, separator: '、',
+                        style: TextStyle(
+                            fontSize: 15,
+                            color: colors.onSurface,
+                            height: 1.5))
+                    : Text(value,
+                        style: TextStyle(
+                            fontSize: 15,
+                            color: colors.onSurface,
+                            height: 1.5)),
           ),
         ],
       ),

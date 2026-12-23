@@ -18,6 +18,7 @@ import '../detail_page/detail_page_design_list_page.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/work_people_section.dart';
+import '../../widgets/person_name_link.dart';
 import '../../widgets/character_preview_section.dart';
 import '../../widgets/character_info_sheet.dart';
 import '../../widgets/review_preview_section.dart';
@@ -1325,9 +1326,17 @@ class _BookDetailPageState extends State<BookDetailPage> {
                       fontSize: 13,
                       color: colors.onSurface.withValues(alpha: 0.4)))),
           Expanded(
-              child: Text(value,
-                  style: TextStyle(
-                      fontSize: 15, color: colors.onSurface, height: 1.5))),
+              child: isPersonMetadataLabel(label)
+                  ? PersonNamesText.value(value,
+                      style: TextStyle(
+                          fontSize: 15,
+                          color: colors.onSurface,
+                          height: 1.5))
+                  : Text(value,
+                      style: TextStyle(
+                          fontSize: 15,
+                          color: colors.onSurface,
+                          height: 1.5))),
         ],
       ),
     );
@@ -2169,7 +2178,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
             ),
           ),
           Expanded(
-            child: Text(
+            child: PersonNamesText.value(
               book.authors.join('，'),
               style: TextStyle(
                 fontSize: 15,
@@ -2205,7 +2214,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
             ),
           ),
           Expanded(
-            child: Text(
+            child: PersonNamesText.value(
               book.translators.join('，'),
               style: TextStyle(
                 fontSize: 15,

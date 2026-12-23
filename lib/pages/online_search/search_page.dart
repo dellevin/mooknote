@@ -60,6 +60,68 @@ class _SearchPageBodyState extends State<SearchPageBody> {
   List<String> _matchingTags = [];
   String? _selectedTag;
 
+  final Set<(String, String)> _categoryFilters = {};
+
+  static const _categoryOptions = <String, List<(String, String)>>{
+    'movie': [
+      ('电影', 'movie'),
+      ('电视剧', 'tv'),
+      ('动漫', 'anime'),
+      ('综艺', 'variety'),
+      ('纪录片', 'documentary'),
+      ('微短剧', 'short'),
+      ('其他', 'other'),
+    ],
+    'book': [
+      ('书籍', 'book'),
+      ('小说', 'novel'),
+      ('漫画', 'comic'),
+      ('报刊', 'newspaper'),
+      ('论文', 'paper'),
+    ],
+    'game': [
+      ('数字版', 'digital'),
+      ('卡带', 'cartridge'),
+      ('光盘', 'disc'),
+    ],
+  };
+
+  String _categoryTypeLabel(String type) => switch (type) {
+        'movie' => '影视'.tr,
+        'book' => '书籍'.tr,
+        'game' => '游戏'.tr,
+        _ => type,
+      };
+
+  bool get _hasCategoryFilter => _categoryFilters.isNotEmpty;
+
+  String get _categoryFilterLabel {
+    if (!_hasCategoryFilter) return '分类筛选'.tr;
+    if (_categoryFilters.length > 1) {
+      return '已选 {n} 项'.trf({'n': _categoryFilters.length});
+    }
+    final filter = _categoryFilters.single;
+    final option = _categoryOptions[filter.$1]!.firstWhere(
+      (item) => item.$2 == filter.$2,
+      orElse: () => (filter.$2, filter.$2),
+    );
+    return '${_categoryTypeLabel(filter.$1)} · ${option.$1.tr}';
+  }
+
+  String? _categoryOf(String type, dynamic data) => switch (type) {
+        'movie' => (data as Movie).category,
+        'book' => (data as Book).category,
+        'game' => (data as Game).category,
+        _ => null,
+      };
+
+  bool _matchesCategoryFilter(String type, dynamic data) {
+    if (!_hasCategoryFilter) return true;
+    final category = _categoryOf(type, data);
+    return category != null &&
+        _categoryFilters.contains((type, category));
+  }
+
   String? _dateField;
   bool _dateRangeMode = false;
   DateTime? _dateStart;
@@ -253,9 +315,120 @@ class _SearchPageBodyState extends State<SearchPageBody> {
   }
 
   void _addResult(List<_SearchResult> results, String type, dynamic data) {
-    if (_matchesDateFilter(type, data) && _matchesRatingFilter(type, data)) {
+    if (_matchesCategoryFilter(type, data) &&
+        _matchesDateFilter(type, data) &&
+        _matchesRatingFilter(type, data)) {
       results.add(_SearchResult(type: type, data: data));
     }
+  }
+
+  void _showCategoryFilterSheet() {
+    final colors = Theme.of(context).colorScheme;
+    appModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          void applyFilter(VoidCallback update) {
+            setState(update);
+            setSheetState(() {});
+            _performSearch();
+          }
+
+          Widget categoryGroup(String type, IconData icon) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Icon(icon, size: 16,
+                        color: colors.onSurface.withValues(alpha: 0.45)),
+                    const SizedBox(width: 6),
+                    Text(_categoryTypeLabel(type), style: TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    )),
+                  ]),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _categoryOptions[type]!.map((option) {
+                      final key = (type, option.$2);
+                      final active = _categoryFilters.contains(key);
+                      return GestureDetector(
+                        onTap: () => applyFilter(() {
+                          if (!_categoryFilters.remove(key)) {
+                            _categoryFilters.add(key);
+                          }
+                        }),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? colors.primary
+                                : colors.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text(option.$1.tr, style: TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w500,
+                            color: active
+                                ? colors.onPrimary
+                                : colors.onSurface.withValues(alpha: 0.65),
+                          )),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(child: Container(
+                    width: 36, height: 4,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: colors.onSurface.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  )),
+                  Row(children: [
+                    Expanded(child: Text('分类筛选'.tr, style: TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    ))),
+                    if (_categoryFilters.isNotEmpty)
+                      TextButton(
+                        onPressed: () =>
+                            applyFilter(_categoryFilters.clear),
+                        child: Text('清空'.tr),
+                      ),
+                  ]),
+                  const SizedBox(height: 8),
+                  categoryGroup('movie', Icons.movie_outlined),
+                  categoryGroup('book', Icons.menu_book_outlined),
+                  categoryGroup('game', Icons.sports_esports_outlined),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   String _formatFilterDate(DateTime date) =>
@@ -826,7 +999,10 @@ class _SearchPageBodyState extends State<SearchPageBody> {
   Future<void> _performSearch() async {
     final token = ++_searchToken;
     final keyword = _searchController.text.trim();
-    if (keyword.isEmpty && !_hasDateFilter && !_hasRatingFilter) {
+    if (keyword.isEmpty &&
+        !_hasCategoryFilter &&
+        !_hasDateFilter &&
+        !_hasRatingFilter) {
       setState(() {
         _results = [];
         _hasSearched = false;
@@ -1112,6 +1288,12 @@ class _SearchPageBodyState extends State<SearchPageBody> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
         children: [
+          _filterChip(_categoryFilterLabel, Icons.category_outlined, _hasCategoryFilter, _showCategoryFilterSheet),
+          const SizedBox(width: 8),
+          _filterChip(_dateFilterLabel, Icons.date_range_outlined, _hasDateFilter, _showDateFilterSheet),
+          const SizedBox(width: 8),
+          _filterChip(_ratingFilterLabel, Icons.star_outline_rounded, _hasRatingFilter, _showRatingFilterSheet),
+          const SizedBox(width: 8),
           _filterChip('影视'.tr, Icons.movie_outlined, _showMovies, () { setState(() { _showMovies = !_showMovies; _performSearch(); }); }),
           const SizedBox(width: 8),
           _filterChip('书籍'.tr, Icons.menu_book_outlined, _showBooks, () { setState(() { _showBooks = !_showBooks; _performSearch(); }); }),
@@ -1121,10 +1303,6 @@ class _SearchPageBodyState extends State<SearchPageBody> {
           _filterChip('游戏'.tr, Icons.sports_esports_outlined, _showGames, () { setState(() { _showGames = !_showGames; _performSearch(); }); }),
           const SizedBox(width: 8),
           _filterChip('自定义'.tr, Icons.dashboard_customize_outlined, _showCustom, () { setState(() { _showCustom = !_showCustom; _performSearch(); }); }),
-          const SizedBox(width: 8),
-          _filterChip(_dateFilterLabel, Icons.date_range_outlined, _hasDateFilter, _showDateFilterSheet),
-          const SizedBox(width: 8),
-          _filterChip(_ratingFilterLabel, Icons.star_outline_rounded, _hasRatingFilter, _showRatingFilterSheet),
         ],
         ),
       ),

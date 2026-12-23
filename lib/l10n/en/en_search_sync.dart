@@ -17,6 +17,7 @@ const Map<String, String> enSearchSync = {
   '找到 {n} 条结果': '{n} results found',
   '匹配标签': 'Matching tags',
   '清除筛选': 'Clear filter',
+  '分类筛选': 'Category filter',
   '时间筛选': 'Date filter',
   '评分筛选': 'Rating filter',
   '评分区间': 'Rating range',

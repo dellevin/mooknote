@@ -61,41 +61,73 @@ void main() {
       ],
       child: const MaterialApp(home: HomePage()),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
   }
 
   bool getExited() =>
       platformCalls.any((call) => call.method == 'SystemNavigator.pop');
 
-  testWidgets('back asks for confirmation; cancel stays in the app',
+  testWidgets('first back shows toast and second asks to exit',
       (tester) async {
     await pumpHome(tester);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await back(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('继续操作退出软件'), findsOneWidget);
+    expect(getExited(), isFalse);
+
+    await back(tester);
     expect(find.text('确认退出'), findsOneWidget);
     expect(getExited(), isFalse);
 
     await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(AlertDialog), findsNothing);
     expect(getExited(), isFalse);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await back(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    await back(tester);
     expect(find.text('确认退出'), findsOneWidget);
     await tester.tap(find.text('退出'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(getExited(), isTrue);
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('back dismisses confirmation without exiting', (tester) async {
     await pumpHome(tester);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await back(tester);
+    await back(tester);
+    expect(find.text('确认退出'), findsOneWidget);
+
+    await back(tester);
     expect(find.byType(AlertDialog), findsNothing);
     expect(getExited(), isFalse);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('exit back sequence resets after the toast interval',
+      (tester) async {
+    await pumpHome(tester);
+    await back(tester);
+    expect(find.text('继续操作退出软件'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await back(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('继续操作退出软件'), findsOneWidget);
+
+    await back(tester);
+    expect(find.text('确认退出'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('a child route returns normally without exit confirmation',
@@ -106,45 +138,48 @@ void main() {
     navigator.push(MaterialPageRoute<void>(
       builder: (_) => const Scaffold(body: Text('详情页')),
     ));
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await back(tester);
     expect(find.text('详情页'), findsNothing);
     expect(find.byType(AlertDialog), findsNothing);
     expect(getExited(), isFalse);
+    await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('poster module returns to module home before asking to exit',
+  testWidgets('poster module returns to module home before exit toast',
       (tester) async {
     provider.setHomeModuleSwitchMode(2);
     provider.setMainTabIndex(0);
     await pumpHome(tester);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await back(tester);
     expect(provider.mainTabIndex, -1);
     expect(find.byType(AlertDialog), findsNothing);
     expect(getExited(), isFalse);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await back(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    await back(tester);
     expect(find.text('确认退出'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('phone back closes drawer before asking to exit', (tester) async {
+  testWidgets('phone back closes drawer before exit toast and dialog',
+      (tester) async {
     await pumpHome(tester, size: const Size(550, 900));
     final scaffold = tester.state<ScaffoldState>(find.byType(Scaffold).first);
     scaffold.openDrawer();
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(scaffold.isDrawerOpen, isTrue);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await back(tester);
     expect(scaffold.isDrawerOpen, isFalse);
     expect(find.byType(AlertDialog), findsNothing);
     expect(getExited(), isFalse);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await back(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    await back(tester);
     expect(find.text('确认退出'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
   });
 }

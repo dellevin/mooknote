@@ -39,6 +39,17 @@ void main() {
       }
     });
 
+    test('supports the associated people poster style', () {
+      expect(
+        DetailPageModuleStyle.moviePeopleValues,
+        contains(DetailPageModuleStyle.personPoster),
+      );
+      expect(
+        DetailPageModuleStyle.normalize(DetailPageModuleStyle.personPoster),
+        DetailPageModuleStyle.personPoster,
+      );
+    });
+
     test('round-trips content layout independently from module styles', () {
       final design = DetailPageDesign.template(
         id: 'layout',
@@ -58,7 +69,8 @@ void main() {
       );
     });
 
-    test('round-trips frosted theme and defaults legacy designs to minimal', () {
+    test('round-trips frosted theme and defaults legacy designs to minimal',
+        () {
       final design = DetailPageDesign.template(
         id: 'theme',
         mediaType: DetailPageMediaType.book,

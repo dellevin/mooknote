@@ -361,7 +361,8 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
         borderRadius: BorderRadius.circular(12),
       ),
       clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
+      child: SizedBox(
+        height: 150,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

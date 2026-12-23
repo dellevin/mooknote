@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/data_models.dart';
 import '../providers/app_provider.dart';
+import 'fade_in_local_image.dart';
 import 'person_avatar.dart';
 import 'person_info_sheet.dart';
 import '../l10n/app_strings.dart';
@@ -201,7 +202,8 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
     final visibleItems =
         canExpand && !_expanded ? allowedItems.take(4).toList() : allowedItems;
     final isHorizontal = widget.style == DetailPageModuleStyle.standard ||
-        widget.style == DetailPageModuleStyle.douban;
+        widget.style == DetailPageModuleStyle.douban ||
+        widget.style == DetailPageModuleStyle.personPoster;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(24, widget.showTitle ? 20 : 12, 24, 20),
@@ -347,6 +349,30 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
       );
     }
 
+    if (widget.style == DetailPageModuleStyle.personPoster) {
+      return SizedBox(
+        height: 176,
+        child: ListView.separated(
+          key: const ValueKey('work-people-poster-scroll'),
+          scrollDirection: Axis.horizontal,
+          itemCount: items.length + (trailing == null ? 0 : 1),
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            if (index == items.length) {
+              return Center(child: trailing);
+            }
+            return SizedBox(
+              width: 122,
+              child: _buildPersonPoster(
+                items[index],
+                secondaryColor,
+              ),
+            );
+          },
+        ),
+      );
+    }
+
     if (widget.style == DetailPageModuleStyle.douban) {
       return SizedBox(
         height: 108,
@@ -447,6 +473,90 @@ class _WorkPeopleSectionState extends State<WorkPeopleSection> {
               ],
             )
           : Text(label, style: const TextStyle(fontSize: 12)),
+    );
+  }
+
+  Widget _buildPersonPoster(
+    _PersonRole item,
+    Color secondaryColor,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final person = item.person;
+    final photoPath = person.photoPath;
+    final role = _buildRoleText(item);
+    final cardColor = widget.isOverlay
+        ? Colors.white.withValues(alpha: 0.08)
+        : colors.surfaceContainerHigh;
+
+    return GestureDetector(
+      key: ValueKey('work-person-poster-${person.id}'),
+      onTap: () => PersonInfoSheet.show(context, person),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: ColoredBox(
+          color: cardColor,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (photoPath != null && photoPath.isNotEmpty)
+                FadeInLocalImage(path: photoPath, fit: BoxFit.cover)
+              else
+                Center(
+                  child: Text(
+                    person.name.isNotEmpty ? person.name.characters.first : '?',
+                    style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w600,
+                      color: secondaryColor,
+                    ),
+                  ),
+                ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Colors.black87],
+                    stops: [0.42, 1],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 10,
+                right: 10,
+                bottom: 10,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      person.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    if (role.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        role,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.white.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

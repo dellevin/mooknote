@@ -284,6 +284,8 @@ void main() {
     await db.delete('detail_page_designs');
     await db.delete('movie_characters');
     await db.delete('movie_people');
+    await db.delete('book_people');
+    await db.delete('game_people');
     await db.delete('people');
     await db.delete('movie_reviews');
     await db.delete('movie_episodes');
@@ -446,6 +448,11 @@ void main() {
     await pumpUntilGone(tester, find.text('HIDDEN_BOOK_AUTHOR'));
 
     expectSummary('UNIQUE_BOOK_SUMMARY_7D2A');
+    expect(find.text('简介'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('custom-summary-title')),
+      findsOneWidget,
+    );
     expect(find.text('HIDDEN_BOOK_AUTHOR'), findsNothing);
     expect(find.text('HIDDEN_BOOK_GENRE'), findsNothing);
     expect(find.text('HIDDEN_BOOK_PUBLISHER'), findsNothing);
@@ -461,11 +468,43 @@ void main() {
     await pumpUntilGone(tester, find.text('HIDDEN_GAME_DEVELOPER'));
 
     expectSummary('UNIQUE_GAME_SUMMARY_4B8E');
+    expect(find.text('简介'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('custom-summary-title')),
+      findsOneWidget,
+    );
     expect(find.text('HIDDEN_GAME_DEVELOPER'), findsNothing);
     expect(find.text('HIDDEN_GAME_GENRE'), findsNothing);
     expect(find.text('HIDDEN_GAME_PLATFORM'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final mediaCase in [
+    (
+      mediaType: DetailPageMediaType.book,
+      page: () => BookDetailPage(book: book().copyWith(summary: '')),
+    ),
+    (
+      mediaType: DetailPageMediaType.game,
+      page: () => GameDetailPage(game: game().copyWith(summary: '')),
+    ),
+  ]) {
+    testWidgets(
+        '${mediaCase.mediaType} empty custom summary has vertical space',
+        (tester) async {
+      await seedSummaryOnlyDesign(tester, mediaCase.mediaType);
+      await pumpPage(tester, mediaCase.page());
+      final empty = find.byKey(const ValueKey('custom-summary-empty'));
+      await pumpUntilFound(tester, empty);
+
+      expect(find.text('暂无简介'), findsOneWidget);
+      expect(
+        tester.widget<Padding>(empty).padding,
+        const EdgeInsets.symmetric(vertical: 12),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   final metadataStyles = {
     DetailPageModuleId.credits: DetailPageModuleStyle.movieCreditsValues,
@@ -538,6 +577,90 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  }
+
+  for (final mediaCase in [
+    (
+      mediaType: DetailPageMediaType.movie,
+      page: () => MovieDetailPage(movie: movie()),
+      workId: 'render-movie',
+      roleType: 'director',
+    ),
+    (
+      mediaType: DetailPageMediaType.book,
+      page: () => BookDetailPage(book: book()),
+      workId: 'render-book',
+      roleType: 'author',
+    ),
+    (
+      mediaType: DetailPageMediaType.game,
+      page: () => GameDetailPage(game: game()),
+      workId: 'render-game',
+      roleType: 'developer',
+    ),
+  ]) {
+    testWidgets('${mediaCase.mediaType} renders associated people as posters',
+        (tester) async {
+      final personId = '${mediaCase.mediaType}-poster-person';
+      await tester.runAsync(() async {
+        await personDao.insertPerson(Person(
+          id: personId,
+          name: 'POSTER_PERSON_${mediaCase.mediaType}',
+          occupation: const ['创作者'],
+          createdAt: createdAt,
+          updatedAt: createdAt,
+        ));
+        switch (mediaCase.mediaType) {
+          case DetailPageMediaType.movie:
+            await moviePersonDao.insert(MoviePerson(
+              id: 'poster-relation-movie',
+              movieId: mediaCase.workId,
+              personId: personId,
+              roleType: mediaCase.roleType,
+            ));
+          case DetailPageMediaType.book:
+            await db.insert(
+              'book_people',
+              BookPerson(
+                id: 'poster-relation-book',
+                bookId: mediaCase.workId,
+                personId: personId,
+                roleType: mediaCase.roleType,
+              ).toJson(),
+            );
+          case DetailPageMediaType.game:
+            await db.insert(
+              'game_people',
+              GamePerson(
+                id: 'poster-relation-game',
+                gameId: mediaCase.workId,
+                personId: personId,
+                roleType: mediaCase.roleType,
+              ).toJson(),
+            );
+        }
+      });
+      await seedSummaryOnlyDesign(
+        tester,
+        mediaCase.mediaType,
+        headerVisible: false,
+        visibleModules: const {DetailPageModuleId.people},
+        moduleStyles: const {
+          DetailPageModuleId.people: DetailPageModuleStyle.personPoster,
+        },
+      );
+      await pumpPage(tester, mediaCase.page());
+      final poster = find.byKey(ValueKey('work-person-poster-$personId'));
+      await pumpUntilFound(tester, poster);
+
+      expect(
+        find.byKey(const ValueKey('work-people-poster-scroll')),
+        findsOneWidget,
+      );
+      expect(tester.getSize(poster), const Size(122, 176));
+      expect(find.text('POSTER_PERSON_${mediaCase.mediaType}'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   for (final count in [1, 0]) {
@@ -1118,6 +1241,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('book-credits-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('book-summary-reading')), findsOneWidget);
+    expect(find.text('简介'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1208,6 +1332,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('game-summary-outline')), findsOneWidget);
+    expect(find.text('简介'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

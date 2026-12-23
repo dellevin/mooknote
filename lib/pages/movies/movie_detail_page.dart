@@ -22,6 +22,7 @@ import '../../utils/markdown_utils.dart';
 import '../../utils/person_name_matcher.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/work_people_section.dart';
+import '../../widgets/person_name_link.dart';
 import '../../widgets/character_preview_section.dart';
 import '../../widgets/character_info_sheet.dart';
 import '../../widgets/review_preview_section.dart';
@@ -1531,9 +1532,17 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       fontSize: 13,
                       color: colors.onSurface.withValues(alpha: 0.4)))),
           Expanded(
-              child: Text(value,
-                  style: TextStyle(
-                      fontSize: 15, color: colors.onSurface, height: 1.5))),
+              child: isPersonMetadataLabel(label)
+                  ? PersonNamesText.value(value,
+                      style: TextStyle(
+                          fontSize: 15,
+                          color: colors.onSurface,
+                          height: 1.5))
+                  : Text(value,
+                      style: TextStyle(
+                          fontSize: 15,
+                          color: colors.onSurface,
+                          height: 1.5))),
         ],
       ),
     );
@@ -2423,8 +2432,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         ),
         Expanded(
           child: style == DetailPageModuleStyle.standard
-              ? Text(
-                  row.values.join('，'),
+              ? PersonNamesText(
+                  names: row.values,
                   style: TextStyle(
                     fontSize: 15,
                     color: colors.onSurface,
@@ -2436,12 +2445,16 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   runSpacing: 8,
                   children: [
                     for (var index = 0; index < row.values.length; index++)
-                      _buildMovieMetadataTag(
-                        row.values[index],
-                        index,
-                        colorful: style == DetailPageModuleStyle.douban,
-                        outlined: style == DetailPageModuleStyle.outline,
-                        colors: colors,
+                      GestureDetector(
+                        onTap: () => PersonNameLookup.open(
+                            context, row.values[index]),
+                        child: _buildMovieMetadataTag(
+                          row.values[index],
+                          index,
+                          colorful: style == DetailPageModuleStyle.douban,
+                          outlined: style == DetailPageModuleStyle.outline,
+                          colors: colors,
+                        ),
                       ),
                   ],
                 ),
@@ -2553,7 +2566,9 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           separatorBuilder: (_, __) => const SizedBox(width: 10),
           itemBuilder: (context, index) {
             final person = people[index];
-            return SizedBox(
+            return GestureDetector(
+              onTap: () => PersonNameLookup.open(context, person.name),
+              child: SizedBox(
               width: 72,
               child: Column(
                 children: [
@@ -2590,6 +2605,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     ),
                   ),
                 ],
+              ),
               ),
             );
           },
@@ -2629,8 +2645,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  spotlight.values.join('，'),
+                PersonNamesText(
+                  names: spotlight.values,
                   style: TextStyle(
                     fontSize: 20,
                     height: 1.35,
@@ -2657,8 +2673,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   ),
                 ),
                 Expanded(
-                  child: Text(
-                    row.values.join('，'),
+                  child: PersonNamesText(
+                    names: row.values,
                     maxLines: _movieCreditsExpanded ? null : 2,
                     overflow: _movieCreditsExpanded
                         ? TextOverflow.visible
@@ -2815,7 +2831,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             ),
           ),
           Expanded(
-            child: Text(
+            child: PersonNamesText.value(
               _displayCreditNames(movie.directors, 'director').join('，'),
               style: TextStyle(
                 fontSize: 15,
@@ -2851,7 +2867,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             ),
           ),
           Expanded(
-            child: Text(
+            child: PersonNamesText.value(
               _displayCreditNames(movie.writers, 'writer').join('，'),
               style: TextStyle(
                 fontSize: 15,
@@ -2887,7 +2903,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             ),
           ),
           Expanded(
-            child: Text(
+            child: PersonNamesText.value(
               _displayCreditNames(movie.actors, 'actor').join('，'),
               style: TextStyle(
                 fontSize: 15,

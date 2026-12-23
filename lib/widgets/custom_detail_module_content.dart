@@ -4,6 +4,7 @@ import '../l10n/app_strings.dart';
 import '../models/data_models.dart';
 import 'genre_icon.dart';
 import 'markdown_link.dart';
+import 'person_name_link.dart';
 
 /// 书籍与游戏自定义详情页共用的元数据、标签和简介样式。
 class CustomDetailModuleContent extends StatefulWidget {
@@ -39,6 +40,25 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
       DetailPageModuleId.genres => _genres(context),
       _ => _summary(context),
     };
+  }
+
+  Widget _metadataValue(
+    String label,
+    String value,
+    TextStyle style, {
+    int? maxLines,
+    TextOverflow? overflow,
+  }) {
+    if (isPersonMetadataLabel(label)) {
+      return PersonNamesText.value(
+        value,
+        separator: '、',
+        style: style,
+        maxLines: maxLines,
+        overflow: overflow,
+      );
+    }
+    return Text(value, style: style, maxLines: maxLines, overflow: overflow);
   }
 
   Widget _metadata(BuildContext context) {
@@ -77,14 +97,15 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
                             ),
                           ),
                           const SizedBox(height: 5),
-                          Text(
+                          _metadataValue(
+                            widget.metadata[index].label,
                             widget.metadata[index].value,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       ),
@@ -116,20 +137,34 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
                   fontSize: 11,
                   color: colors.onSurface.withValues(alpha: 0.4))),
           const SizedBox(height: 5),
-          Text(primary.value,
-              style:
-                  const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+          _metadataValue(primary.label, primary.value,
+              const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
           if (secondary.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text(
-              secondary
-                  .map((row) => '${row.label.tr}：${row.value}')
-                  .join('  ·  '),
-              style: TextStyle(
-                  fontSize: 12,
-                  height: 1.6,
-                  color: colors.onSurface.withValues(alpha: 0.55)),
-            ),
+            for (final row in secondary)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${row.label.tr}：',
+                        style: TextStyle(
+                            fontSize: 12,
+                            height: 1.6,
+                            color: colors.onSurface.withValues(alpha: 0.55))),
+                    Expanded(
+                      child: _metadataValue(
+                        row.label,
+                        row.value,
+                        TextStyle(
+                            fontSize: 12,
+                            height: 1.6,
+                            color: colors.onSurface.withValues(alpha: 0.55)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ]),
       );
@@ -156,9 +191,10 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
                   ),
                   Expanded(
                     child: widget.style == DetailPageModuleStyle.standard
-                        ? Text(
+                        ? _metadataValue(
+                            widget.metadata[rowIndex].label,
                             widget.metadata[rowIndex].value,
-                            style: const TextStyle(fontSize: 13, height: 1.55),
+                            const TextStyle(fontSize: 13, height: 1.55),
                           )
                         : Builder(
                             builder: (context) {
@@ -171,15 +207,26 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
                                   for (var valueIndex = 0;
                                       valueIndex < values.length;
                                       valueIndex++)
-                                    _tag(
-                                      colors,
-                                      values[valueIndex],
-                                      colorIndex: rowIndex + valueIndex,
-                                      colorful: widget.style ==
-                                          DetailPageModuleStyle.douban,
-                                      outlined: widget.style ==
-                                          DetailPageModuleStyle.outline,
-                                    ),
+                                    Builder(builder: (context) {
+                                      final tag = _tag(
+                                        colors,
+                                        values[valueIndex],
+                                        colorIndex: rowIndex + valueIndex,
+                                        colorful: widget.style ==
+                                            DetailPageModuleStyle.douban,
+                                        outlined: widget.style ==
+                                            DetailPageModuleStyle.outline,
+                                      );
+                                      if (!isPersonMetadataLabel(
+                                          widget.metadata[rowIndex].label)) {
+                                        return tag;
+                                      }
+                                      return GestureDetector(
+                                        onTap: () => PersonNameLookup.open(
+                                            context, values[valueIndex]),
+                                        child: tag,
+                                      );
+                                    }),
                                 ],
                               );
                             },
@@ -259,10 +306,21 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
     final text = widget.summary;
     final expandable = widget.style == DetailPageModuleStyle.expandable;
     final content = text.isEmpty
-        ? Text('暂无{label}'.trf({'label': '简介'.tr}),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                fontSize: 13, color: colors.onSurface.withValues(alpha: 0.45)))
+        ? Padding(
+            key: const ValueKey('custom-summary-empty'),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: SizedBox(
+              width: double.infinity,
+              child: Text(
+                '暂无{label}'.trf({'label': '简介'.tr}),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.45),
+                ),
+              ),
+            ),
+          )
         : expandable
             ? Text(
                 text,
@@ -305,9 +363,7 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: Text('简介'.tr,
-                style:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            child: _summaryTitle(colors),
           ),
           body,
         ]),
@@ -338,6 +394,26 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
       );
     }
 
+    if (widget.style != DetailPageModuleStyle.card) {
+      final horizontalPadding =
+          widget.style == DetailPageModuleStyle.reading ? 28.0 : 24.0;
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              16,
+              horizontalPadding,
+              0,
+            ),
+            child: _summaryTitle(colors),
+          ),
+          body,
+        ],
+      );
+    }
+
     if (!expandable || text.length < 120) return body;
     return Column(children: [
       body,
@@ -346,6 +422,31 @@ class _CustomDetailModuleContentState extends State<CustomDetailModuleContent> {
         child: Text((_expanded ? '收起' : '展开全部').tr),
       ),
     ]);
+  }
+
+  Widget _summaryTitle(ColorScheme colors) {
+    return Row(
+      key: const ValueKey('custom-summary-title'),
+      children: [
+        Container(
+          width: 4,
+          height: 16,
+          decoration: BoxDecoration(
+            color: colors.onSurface,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '简介'.tr,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: colors.onSurface,
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _tag(

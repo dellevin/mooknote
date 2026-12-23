@@ -20,6 +20,7 @@ const Map<String, String> enPeople = {
   '搜索人物名称或别名': 'Search person name or alias',
   '又名：{names}': 'A.K.A.: {names}',
   '未找到匹配的人物': 'No matching people found',
+  '选择人物': 'Select person',
   '暂无人物': 'No people yet',
   '已是最新，无新增关联': 'Already up to date, no new links',
   '合并 {n} 个重复人物': 'Merged {n} duplicate people',

@@ -910,7 +910,13 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
             colors,
             options: [('月'.tr, 0), ('年'.tr, 1)],
             current: _granularity,
-            onChanged: (v) => setState(() => _granularity = v),
+            onChanged: (v) {
+              if (v == _granularity) return;
+              setState(() {
+                _granularity = v;
+                _resetController(v);
+              });
+            },
           ),
           const SizedBox(width: 8),
         ],
@@ -1019,6 +1025,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
   Widget _buildMonthPager(ColorScheme colors) {
     final now = DateTime.now();
     return PageView.builder(
+      key: const ValueKey('journal-month-pager'),
       controller: _monthController,
       onPageChanged: (page) {
         _monthPage = page;
@@ -1605,6 +1612,7 @@ class _MediaJournalPageState extends State<MediaJournalPage> {
   Widget _buildYearPager(ColorScheme colors) {
     final now = DateTime.now();
     return PageView.builder(
+      key: const ValueKey('journal-year-pager'),
       controller: _yearController,
       onPageChanged: (page) {
         _yearPage = page;
