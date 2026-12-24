@@ -744,6 +744,20 @@ class AppProvider extends ChangeNotifier {
         ensurePeopleLoaded(),
       ]);
 
+  /// 片单条目只保存 item_id，解析标题/封面需要对应媒体的完整集合。
+  /// 云模式由片单页另行拉取全量云端数据，这里只收集本地域。
+  Set<MediaDataDomain> localPlaylistMediaDomains(String playlistType) => {
+        if ((playlistType == 'movie' || playlistType == 'all') &&
+            !_cloudMovieMode)
+          MediaDataDomain.movies,
+        if ((playlistType == 'book' || playlistType == 'all') &&
+            !_cloudBookMode)
+          MediaDataDomain.books,
+        if ((playlistType == 'game' || playlistType == 'all') &&
+            !_cloudGameMode)
+          MediaDataDomain.games,
+      };
+
   Future<MediaDataLease> acquireMediaData(Set<MediaDataDomain> domains) async {
     final leasedDomains = Set<MediaDataDomain>.of(domains);
     for (final domain in leasedDomains) {

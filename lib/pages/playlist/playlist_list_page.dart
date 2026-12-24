@@ -32,12 +32,36 @@ class _PlaylistListPageState extends State<PlaylistListPage> {
   bool _isHorizontalDrag = false;
   // 拖拽排序期间冻结列表，避免 provider 通知导致 itemCount 变化触发框架崩溃
   List<Playlist>? _frozenPlaylists;
+  MediaDataLease? _mediaLease;
 
   @override
   void initState() {
     super.initState();
+    _loadLocalMedia();
     _loadAllItemIds();
     _loadCloudWorks();
+  }
+
+  Future<void> _loadLocalMedia() async {
+    final provider = context.read<AppProvider>();
+    final domains = provider.localPlaylistMediaDomains('all');
+    if (domains.isEmpty) return;
+    try {
+      final lease = await provider.acquireMediaData(domains);
+      if (!mounted) {
+        lease.release();
+        return;
+      }
+      _mediaLease = lease;
+    } catch (e) {
+      debugPrint('[PlaylistList] 加载媒体数据失败: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _mediaLease?.release();
+    super.dispose();
   }
 
   Future<void> _loadCloudWorks() async {

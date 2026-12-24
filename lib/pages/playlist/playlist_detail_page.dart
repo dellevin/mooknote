@@ -32,6 +32,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
     with SingleTickerProviderStateMixin {
   List<PlaylistItem> _items = [];
   bool _loading = true;
+  MediaDataLease? _mediaLease;
   // 云模式内存只有首页分片，条目解析需要全量作品列表兜底
   List<Movie> _cloudMovies = const [];
   List<Book> _cloudBooks = const [];
@@ -81,11 +82,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
           _scrollCtrl.hasClients && _scrollCtrl.offset > _collapseOffset;
       if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
     });
+    _loadLocalMedia();
     _loadItems();
   }
 
   @override
   void dispose() {
+    _mediaLease?.release();
     _wallCtrl.dispose();
     _scrollCtrl.dispose();
     _searchCtrl.dispose();
@@ -158,6 +161,22 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
   Future<void> _setSortAscending(bool value) async {
     setState(() => _sortAscending = value);
     await UserPrefs().setPlaylistDetailSortAscending(value);
+  }
+
+  Future<void> _loadLocalMedia() async {
+    final provider = context.read<AppProvider>();
+    final domains = provider.localPlaylistMediaDomains(widget.playlist.type);
+    if (domains.isEmpty) return;
+    try {
+      final lease = await provider.acquireMediaData(domains);
+      if (!mounted) {
+        lease.release();
+        return;
+      }
+      _mediaLease = lease;
+    } catch (e) {
+      debugPrint('[PlaylistDetail] 加载媒体数据失败: $e');
+    }
   }
 
   Future<void> _loadItems() async {
