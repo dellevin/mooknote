@@ -1117,6 +1117,9 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
   bool _charSaving = false; // 「保存角色到作品」独立 loading，与主按钮互不影响
   bool _charSaved = false;
 
+  MediaDataLease? _peopleLease;
+  Future<void>? _peopleReady;
+
   List get _actors => widget.character['actors'] as List? ?? [];
   Map<String, dynamic> get _firstActor =>
       _actors.isNotEmpty ? _actors.first as Map<String, dynamic> : {};
@@ -1133,15 +1136,56 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
   @override
   void initState() {
     super.initState();
-    // 本地已有同名声优时，从"已收藏"状态起步
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // 先按本地已有声优定初始状态，再拉中文名复查（按钮可中途变正确）
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      final provider = context.read<AppProvider>();
-      final exists =
-          provider.people.any((e) => !e.isDeleted && e.name == _cvName);
-      if (exists) setState(() => _stage = 1);
-      _loadNames();
+      await _checkCvLocal();
+      if (!mounted) return;
+      await _loadNames();
+      if (!mounted) return;
+      await _checkCvLocal();
     });
+  }
+
+  /// 持有 people 域租约：触发按需加载，并防止检查后列表被内存优化清空
+  Future<void> _ensurePeople() => _peopleReady ??= () async {
+        final provider = context.read<AppProvider>();
+        try {
+          final lease =
+              await provider.acquireMediaData({MediaDataDomain.people});
+          if (!mounted) {
+            lease.release();
+          } else {
+            _peopleLease = lease;
+          }
+        } catch (_) {
+          await provider.ensurePeopleLoaded();
+        }
+      }();
+
+  /// 本地已收藏该声优（主名或别名命中）时从"已收藏"起步
+  Future<void> _checkCvLocal() async {
+    if (_stage != 0) return;
+    await _ensurePeople();
+    if (!mounted || _stage != 0) return;
+    final provider = context.read<AppProvider>();
+    final names = <String>[
+      _cvName,
+      for (final a in _actors)
+        if (a is Map) ...[
+          (a['name'] ?? '').toString(),
+          (a['name_cn'] ?? '').toString(),
+        ],
+    ];
+    if (findPeopleByAnyName(provider.people, names).isNotEmpty) {
+      setState(() => _stage = 1);
+    }
+  }
+
+  @override
+  void dispose() {
+    _peopleLease?.release();
+    super.dispose();
   }
 
   /// 按需拉取角色与声优详情，把 infobox 简体中文名合并进条目数据（name_cn）。
@@ -1493,6 +1537,9 @@ class _BangumiPersonSheetState extends State<_BangumiPersonSheet> {
   int _stage = 0;
   bool _busy = false;
 
+  MediaDataLease? _peopleLease;
+  Future<void>? _peopleReady;
+
   String get _name {
     final cn = (widget.personRef['name_cn'] ?? '').toString().trim();
     if (cn.isNotEmpty) return cn;
@@ -1530,6 +1577,10 @@ class _BangumiPersonSheetState extends State<_BangumiPersonSheet> {
   @override
   void initState() {
     super.initState();
+    // 先用列表里的名字粗判一次，详情（含中文名）加载完成后再复查
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkLocal();
+    });
     _load();
   }
 
@@ -1563,12 +1614,38 @@ class _BangumiPersonSheetState extends State<_BangumiPersonSheet> {
     }
   }
 
-  /// 本地已存在同名人物时从"已收藏"起步
-  void _checkLocal() {
+  /// 持有 people 域租约：触发按需加载，并防止检查后列表被内存优化清空
+  Future<void> _ensurePeople() => _peopleReady ??= () async {
+        final provider = context.read<AppProvider>();
+        try {
+          final lease =
+              await provider.acquireMediaData({MediaDataDomain.people});
+          if (!mounted) {
+            lease.release();
+          } else {
+            _peopleLease = lease;
+          }
+        } catch (_) {
+          await provider.ensurePeopleLoaded();
+        }
+      }();
+
+  /// 本地已存在同名或同别名人物时从"已收藏"起步
+  Future<void> _checkLocal() async {
+    await _ensurePeople();
+    if (!mounted || _stage != 0) return;
     final provider = context.read<AppProvider>();
-    final exists =
-        provider.people.any((e) => !e.isDeleted && e.name == _name);
-    if (exists) setState(() => _stage = 1);
+    final matches = findPeopleByAnyName(provider.people, [
+      _name,
+      (widget.personRef['name'] ?? '').toString(),
+    ]);
+    if (matches.isNotEmpty) setState(() => _stage = 1);
+  }
+
+  @override
+  void dispose() {
+    _peopleLease?.release();
+    super.dispose();
   }
 
   Future<void> _onStageButton() async {
