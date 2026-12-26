@@ -135,10 +135,12 @@ class BangumiService {
   // ── 搜索 / 详情 ──────────────────────────────────────────────
 
   /// 综合搜索（书籍/动画/游戏/三次元），返回原始分页结构 {total, limit, offset, data}
-  Future<Map<String, dynamic>> searchSubjects(String query, int offset) =>
+  /// [types] 为条目类型过滤：1=书籍 2=动画 3=音乐 4=游戏 6=三次元；为空时用默认四类
+  Future<Map<String, dynamic>> searchSubjects(String query, int offset,
+          {List<int>? types}) =>
       _request('POST', '/v0/search/subjects', body: {
         'keyword': query,
-        'filter': {'type': subjectTypes},
+        'filter': {'type': types ?? subjectTypes},
       }, query: {
         'limit': '$pageSize',
         'offset': '$offset',

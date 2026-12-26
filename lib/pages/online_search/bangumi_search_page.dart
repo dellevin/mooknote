@@ -40,6 +40,9 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
   bool _hasSearched = false;
   List<String> _history = [];
 
+  /// 分区筛选：null=全部，1=书籍 2=动画 3=音乐 4=游戏 6=三次元
+  int? _typeFilter;
+
   List<Map<String, dynamic>> _list = [];
   int _offset = 0;
   int _total = 0;
@@ -103,7 +106,8 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
     });
 
     try {
-      final data = await _bgm.searchSubjects(keyword, offset);
+      final data = await _bgm.searchSubjects(keyword, offset,
+          types: _typeFilter == null ? null : [_typeFilter!]);
       if (!mounted || callSeq != _callSeq) return;
       final list = (data['data'] as List? ?? [])
           .map((e) => e as Map<String, dynamic>)
@@ -153,12 +157,80 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
               ],
             ),
           ),
+          _buildSegmentBar(colors),
           Expanded(
             child: _hasSearched ? _buildResults(colors) : _buildHistoryPanel(colors),
           ),
         ],
       ),
     );
+  }
+
+  /// 分区筛选栏（全部/动画/书籍/游戏/三次元/音乐），样式对齐豆瓣搜索页
+  Widget _buildSegmentBar(ColorScheme colors) {
+    const tabs = <(int?, String)>[
+      (null, '全部'),
+      (2, '动画'),
+      (1, '书籍'),
+      (4, '游戏'),
+      (6, '三次元'),
+      (3, '音乐'),
+    ];
+    return SizedBox(
+      height: 34,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: [
+          for (final (value, label) in tabs)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: GestureDetector(
+                onTap: () => _switchType(value),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _typeFilter == value
+                        ? colors.primary.withValues(alpha: 0.12)
+                        : colors.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: _typeFilter == value
+                          ? colors.primary.withValues(alpha: 0.4)
+                          : colors.outlineVariant,
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Text(label.tr,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: _typeFilter == value
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.5),
+                      )),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 切换分区：清空当前结果并用相同关键词重搜
+  void _switchType(int? type) {
+    if (_typeFilter == type) return;
+    final reSearch = _hasSearched && _query.isNotEmpty;
+    setState(() {
+      _typeFilter = type;
+      _list = [];
+      _offset = 0;
+      _total = 0;
+      _loadingMore = false;
+      _tokenInvalid = false;
+    });
+    if (reSearch) _search(_query, 0);
   }
 
   Widget _buildSearchBar(ColorScheme colors) {

@@ -197,6 +197,8 @@ const Map<String, String> enSearchSync = {
   '搜索动画、书籍、游戏...': 'Search anime, books, games...',
   '搜索你想找的动画、书籍或游戏': 'Search for anime, books or games',
   '动画': 'Anime',
+  '音乐': 'Music',
+  '音乐条目暂不支持入库': 'Music entries cannot be added to the library yet',
   '三次元': 'Live-action',
   '条目详情': 'Entry Details',
   '话': 'ep',

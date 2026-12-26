@@ -248,6 +248,8 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
       {Object? existing,
       bool overwrite = false,
       AddOperationController? operation}) async {
+    // 音乐（type=3）没有对应的本地媒体类型，仅支持浏览
+    if (_type == 3) return null;
     final m = _data!;
     final id = overwrite ? _entityId(existing!) : const Uuid().v4();
     final title = _title;
@@ -930,6 +932,11 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
   }
 
   void _showAddSheet() {
+    // 音乐（type=3）没有对应的本地媒体类型，仅支持浏览
+    if (_type == 3) {
+      ToastUtil.show(context, '音乐条目暂不支持入库'.tr);
+      return;
+    }
     final colors = Theme.of(context).colorScheme;
     appModalBottomSheet(
       context: context,
