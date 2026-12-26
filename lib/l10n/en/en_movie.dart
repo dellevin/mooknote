@@ -64,12 +64,10 @@ const Map<String, String> enMovie = {
   '观看于 {date}': 'Watched on {date}',
   '已观看 {n} 次': 'Watched {n} times',
   '{n} 次': '{n} times',
-  '时长 {h}小时{m}分': 'Duration {h}h {m}m',
-  '时长 {h}小时': 'Duration {h}h',
-  '时长 {m}分': 'Duration {m}m',
   '{h}小时{m}分': '{h}h {m}m',
   '{h}小时': '{h}h',
   '{m}分': '{m}m',
+  '{s}秒': '{s}s',
 
   // 表单 / 操作
   '添加影视': 'Add Movie',

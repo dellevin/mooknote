@@ -496,13 +496,15 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
               final cn = (em['name_cn'] ?? '').toString().trim();
               final jp = (em['name'] ?? '').toString().trim();
               final bgmWatched = watchedOnBgm.containsKey(no);
+              final secs =
+                  BangumiService.parseDurationToSeconds(em['duration']?.toString());
               list.add(MovieEpisode(
                 id: const Uuid().v4(),
                 movieId: id,
                 episodeNo: no,
                 title: cn.isNotEmpty ? cn : jp,
-                duration: BangumiService.parseDurationToMinutes(
-                    em['duration']?.toString()),
+                duration: secs > 0 ? (secs / 60).round() : 0,
+                durationSeconds: secs,
                 watched: bgmWatched || watchedAll,
                 watchDate:
                     bgmWatched ? watchedOnBgm[no] : (watchedAll ? epNow : null),

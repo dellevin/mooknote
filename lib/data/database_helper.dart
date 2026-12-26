@@ -8,7 +8,7 @@ import '../models/data_models.dart';
 
 /// 数据库帮助类 - 管理数据库的创建和版本控制
 class DatabaseHelper {
-  static const int databaseVersion = 66;
+  static const int databaseVersion = 67;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
   static Completer<void>? _reopenCompleter;
@@ -666,6 +666,25 @@ class DatabaseHelper {
             "ALTER TABLE detail_page_designs ADD COLUMN theme TEXT NOT NULL DEFAULT 'minimal'");
       }
     }
+    if (oldVersion < 67) {
+      // 秒级时长（v67）：旧数据的 duration 单位是分钟，回填秒列；
+      // 模型 fromJson 对缺失/为 0 的秒值也会用分钟换算，兼容云端旧记录与旧备份
+      final movieCols = await db.rawQuery('PRAGMA table_info(movies)');
+      if (!movieCols.any((c) => c['name'] == 'duration_seconds')) {
+        await db.execute(
+            'ALTER TABLE movies ADD COLUMN duration_seconds INTEGER DEFAULT 0');
+      }
+      await db.execute('UPDATE movies SET duration_seconds = duration * 60 '
+          'WHERE duration_seconds = 0 AND duration > 0');
+      final episodeCols = await db.rawQuery('PRAGMA table_info(movie_episodes)');
+      if (!episodeCols.any((c) => c['name'] == 'duration_seconds')) {
+        await db.execute(
+            'ALTER TABLE movie_episodes ADD COLUMN duration_seconds INTEGER DEFAULT 0');
+      }
+      await db.execute(
+          'UPDATE movie_episodes SET duration_seconds = duration * 60 '
+          'WHERE duration_seconds = 0 AND duration > 0');
+    }
   }
 
   /// 自定义详情页方案表（v63 建立，v64 增加内容区布局，v66 增加主题）
@@ -719,6 +738,7 @@ class DatabaseHelper {
         episode_no INTEGER NOT NULL DEFAULT 0,
         title TEXT DEFAULT '',
         duration INTEGER DEFAULT 0,
+        duration_seconds INTEGER DEFAULT 0,
         watched INTEGER DEFAULT 0,
         watch_date TEXT,
         rating REAL,
@@ -1241,6 +1261,7 @@ class DatabaseHelper {
         watch_date TEXT,
         watch_count INTEGER DEFAULT 0,
         duration INTEGER DEFAULT 0,
+        duration_seconds INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         is_deleted INTEGER DEFAULT 0,

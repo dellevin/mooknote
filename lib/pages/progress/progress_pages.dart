@@ -61,6 +61,9 @@ class ProgressConfig<T> {
   /// 单条时长（分钟）。为 null 表示该类型不支持时长（仅分集支持）
   final int? Function(T)? durationOf;
 
+  /// 单条时长（秒，可选）。有值时展示优先，用于秒级精度
+  final int? Function(T)? durationSecondsOf;
+
   /// 时长字段名称，如「本集时长」
   final String durationLabel;
 
@@ -77,6 +80,7 @@ class ProgressConfig<T> {
     required DateTime createdAt,
     required DateTime updatedAt,
     int duration,
+    int durationSeconds,
   }) create;
 
   final T Function(
@@ -90,6 +94,7 @@ class ProgressConfig<T> {
     List<String>? images,
     DateTime? updatedAt,
     int? duration,
+    int? durationSeconds,
   }) edit;
 
   final Future<String> Function(String parentId, String itemId) imagesDir;
@@ -116,6 +121,7 @@ class ProgressConfig<T> {
     required this.reviewOf,
     required this.imagesOf,
     this.durationOf,
+    this.durationSecondsOf,
     this.durationLabel = '时长',
     required this.create,
     required this.edit,
@@ -151,6 +157,7 @@ class ProgressConfig<T> {
     reviewOf: (e) => e.review,
     imagesOf: (e) => e.images,
     durationOf: (e) => e.duration,
+    durationSecondsOf: (e) => e.durationSeconds,
     create: ({
       required id,
       required parentId,
@@ -164,6 +171,7 @@ class ProgressConfig<T> {
       required createdAt,
       required updatedAt,
       duration = 0,
+      durationSeconds = 0,
     }) =>
         MovieEpisode(
       id: id,
@@ -171,6 +179,7 @@ class ProgressConfig<T> {
       episodeNo: seq,
       title: title,
       duration: duration,
+      durationSeconds: durationSeconds,
       watched: done,
       watchDate: date,
       rating: rating,
@@ -188,11 +197,13 @@ class ProgressConfig<T> {
             review,
             images,
             updatedAt,
-            duration}) =>
+            duration,
+            durationSeconds}) =>
         e.copyWith(
       episodeNo: seq,
       title: title,
       duration: duration,
+      durationSeconds: durationSeconds,
       watched: done,
       watchDate: date,
       rating: rating,
@@ -237,6 +248,7 @@ class ProgressConfig<T> {
       required createdAt,
       required updatedAt,
       duration = 0,
+      durationSeconds = 0,
     }) =>
         BookChapter(
       id: id,
@@ -260,7 +272,8 @@ class ProgressConfig<T> {
             review,
             images,
             updatedAt,
-            duration}) =>
+            duration,
+            durationSeconds}) =>
         c.copyWith(
       chapterNo: seq,
       title: title,
@@ -308,6 +321,7 @@ class ProgressConfig<T> {
       required createdAt,
       required updatedAt,
       duration = 0,
+      durationSeconds = 0,
     }) =>
         GameLevel(
       id: id,
@@ -331,7 +345,8 @@ class ProgressConfig<T> {
             review,
             images,
             updatedAt,
-            duration}) =>
+            duration,
+            durationSeconds}) =>
         l.copyWith(
       levelNo: seq,
       title: title,
@@ -358,6 +373,19 @@ String _fmtDuration(int minutes) {
   if (h > 0 && m > 0) return '{h}小时{m}分'.trf({'h': h, 'm': m});
   if (h > 0) return '{h}小时'.trf({'h': h});
   return '{m}分'.trf({'m': m});
+}
+
+/// 分钟 + 秒 → X小时X分X秒；秒值 >0 时优先按秒展示
+String _fmtDurationPrecise(int minutes, int seconds) {
+  if (seconds <= 0) return _fmtDuration(minutes);
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  final s = seconds % 60;
+  final parts = <String>[];
+  if (h > 0) parts.add('{h}小时'.trf({'h': h}));
+  if (m > 0) parts.add('{m}分'.trf({'m': m}));
+  if (s > 0) parts.add('{s}秒'.trf({'s': s}));
+  return parts.join('');
 }
 
 /// 详情页入口卡片：显示 完成数/总数 + 进度条 + 均分，点击进入列表页
@@ -1135,6 +1163,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     final images = _cfg.imagesOf(item);
     final done = _cfg.doneOf(item);
     final duration = _cfg.durationOf?.call(item) ?? 0;
+    final durationSeconds = _cfg.durationSecondsOf?.call(item) ?? 0;
     final selected = _selectedIds.contains(_cfg.idOf(item));
 
     return Container(
@@ -1206,6 +1235,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
                       _buildMetadataRow(
                         date: date,
                         duration: duration,
+                        durationSeconds: durationSeconds,
                         rating: rating,
                         done: done,
                         colors: colors,
@@ -1342,6 +1372,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
   Widget _buildMetadataRow({
     required DateTime? date,
     required int duration,
+    required int durationSeconds,
     required double? rating,
     required bool done,
     required ColorScheme colors,
@@ -1354,10 +1385,10 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
         colors,
       ));
     }
-    if (duration > 0) {
+    if (duration > 0 || durationSeconds > 0) {
       items.add(_buildMetadataItem(
         Icons.schedule_outlined,
-        _fmtDuration(duration),
+        _fmtDurationPrecise(duration, durationSeconds),
         colors,
       ));
     }
@@ -1439,6 +1470,7 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
   DateTime? _date;
   double? _rating;
   late int _duration;
+  late int _durationSeconds;
   late List<String> _images;
   String? _tempId;
 
@@ -1458,6 +1490,10 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
     _date = e == null ? null : _cfg.dateOf(e);
     _rating = e == null ? null : _cfg.ratingOf(e);
     _duration = e == null ? 0 : (_cfg.durationOf?.call(e) ?? 0);
+    _durationSeconds = e == null
+        ? 0
+        : (_cfg.durationSecondsOf?.call(e) ??
+            (_cfg.durationOf?.call(e) ?? 0) * 60);
     _images = e == null ? [] : List<String>.from(_cfg.imagesOf(e));
   }
 
@@ -1584,6 +1620,7 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
             createdAt: now,
             updatedAt: now,
             duration: _duration,
+            durationSeconds: _durationSeconds,
           ),
         );
       } else {
@@ -1602,6 +1639,7 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
             images: _images,
             updatedAt: now,
             duration: _duration,
+            durationSeconds: _durationSeconds,
           ),
         );
       }
@@ -1613,14 +1651,19 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
     }
   }
 
-  /// 填写单集时长（小时、分钟，值存总分钟数）
+  /// 填写单集时长（时/分/秒滚轮，值存总秒数）
   Future<void> _editDuration() async {
-    final result = await DurationPicker.showManual(
+    final result = await DurationPicker.showSeconds(
       context: context,
-      initialMinutes: _duration,
+      initialSeconds: _durationSeconds > 0 ? _durationSeconds : _duration * 60,
       title: _cfg.durationLabel,
     );
-    if (result != null && mounted) setState(() => _duration = result);
+    if (result != null && mounted) {
+      setState(() {
+        _durationSeconds = result;
+        _duration = (result / 60).round();
+      });
+    }
   }
 
   @override
@@ -1650,11 +1693,12 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
                       _buildRow(
                         icon: Icons.schedule_outlined,
                         label: _cfg.durationLabel.tr,
-                        value:
-                            _duration > 0 ? _fmtDuration(_duration) : '选填'.tr,
+                        value: _durationSeconds > 0
+                            ? _fmtDurationPrecise(_duration, _durationSeconds)
+                            : '选填'.tr,
                         onTap: _editDuration,
                         colors: colors,
-                        muted: _duration == 0,
+                        muted: _durationSeconds == 0,
                       ),
                     ],
                   ],

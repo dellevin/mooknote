@@ -959,7 +959,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     final meta = <String>[
       if (movie.releaseDate != null) '${movie.releaseDate!.year}',
       ...movie.genres.take(2),
-      if (movie.duration > 0) _formatDuration(movie.duration),
+      if (movie.duration > 0) _formatDuration(movie.duration, movie.durationSeconds),
     ].join(' · ');
 
     return SizedBox(
@@ -1293,7 +1293,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     final meta = <String>[
       if (movie.releaseDate != null) '${movie.releaseDate!.year}',
       ...movie.genres,
-      if (movie.duration > 0) _formatDuration(movie.duration),
+      if (movie.duration > 0) _formatDuration(movie.duration, movie.durationSeconds),
     ].join(' · ');
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1502,7 +1502,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         ],
         if (movie.duration > 0) ...[
           const SizedBox(height: 4),
-          Text(_formatDuration(movie.duration),
+          Text(_formatDuration(movie.duration, movie.durationSeconds),
               style: TextStyle(
                   fontSize: 14,
                   color: colors.onSurface.withValues(alpha: 0.4))),
@@ -2268,7 +2268,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             ),
           if (movie.duration > 0)
             Text(
-              _formatDuration(movie.duration),
+              _formatDuration(movie.duration, movie.durationSeconds),
               style: TextStyle(
                 fontSize: 14,
                 color: colors.onSurface.withValues(alpha: 0.4),
@@ -3519,14 +3519,19 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
-  /// 格式化时长：120 -> "2小时0分"，0 -> ""
-  String _formatDuration(int minutes) {
-    if (minutes <= 0) return '';
-    final h = minutes ~/ 60;
-    final m = minutes % 60;
-    if (h > 0 && m > 0) return '时长 {h}小时{m}分'.trf({'h': h, 'm': m});
-    if (h > 0) return '时长 {h}小时'.trf({'h': h});
-    return '时长 {m}分'.trf({'m': m});
+  /// 格式化时长：120 -> "2小时0分"；有秒值时按秒精确展示
+  String _formatDuration(int minutes, [int seconds = 0]) {
+    final total = seconds > 0 ? seconds : minutes * 60;
+    if (total <= 0) return '';
+    final h = total ~/ 3600;
+    final m = (total % 3600) ~/ 60;
+    final s = seconds > 0 ? total % 60 : 0;
+    final parts = <String>[];
+    if (h > 0) parts.add('{h}小时'.trf({'h': h}));
+    if (m > 0) parts.add('{m}分'.trf({'m': m}));
+    if (s > 0) parts.add('{s}秒'.trf({'s': s}));
+    if (parts.isEmpty) parts.add('{m}分'.trf({'m': 0}));
+    return '${'时长'.tr} ${parts.join('')}';
   }
 
   void _navigateToEdit(BuildContext context) {

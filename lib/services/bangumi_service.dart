@@ -203,8 +203,8 @@ class BangumiService {
     return out;
   }
 
-  /// Bangumi 时长字符串（HH:MM:SS / MM:SS）转分钟，四舍五入；空或无法解析返回 0
-  static int parseDurationToMinutes(String? raw) {
+  /// Bangumi 时长字符串（HH:MM:SS / MM:SS）转秒；空或无法解析返回 0
+  static int parseDurationToSeconds(String? raw) {
     final text = (raw ?? '').trim();
     if (text.isEmpty) return 0;
     final parts = text.split(':');
@@ -218,7 +218,12 @@ class BangumiService {
     final seconds = values.length == 2
         ? values[0] * 60 + values[1]
         : values[0] * 3600 + values[1] * 60 + values[2];
-    if (seconds <= 0) return 0;
-    return (seconds / 60).round();
+    return seconds > 0 ? seconds : 0;
+  }
+
+  /// Bangumi 时长字符串（HH:MM:SS / MM:SS）转分钟，四舍五入；空或无法解析返回 0
+  static int parseDurationToMinutes(String? raw) {
+    final seconds = parseDurationToSeconds(raw);
+    return seconds <= 0 ? 0 : (seconds / 60).round();
   }
 }
