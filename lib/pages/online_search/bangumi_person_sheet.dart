@@ -768,6 +768,7 @@ Future<void> showBangumiCharacterSheet(
   required int sortOrder,
   required String target,
   required Future<String?> Function() ensureSubject,
+  required Future<String?> Function() resolveLocalId,
 }) {
   final colors = Theme.of(context).colorScheme;
   return appModalBottomSheet(
@@ -784,6 +785,7 @@ Future<void> showBangumiCharacterSheet(
           sortOrder: sortOrder,
           target: target,
           ensureSubject: ensureSubject,
+          resolveLocalId: resolveLocalId,
         ),
       ),
     ),
@@ -797,6 +799,7 @@ Future<void> showBangumiPersonSheet(
   required Map<String, dynamic> personRef,
   required String target,
   required Future<String?> Function() ensureSubject,
+  required Future<String?> Function() resolveLocalId,
   String? characterName,
 }) {
   final colors = Theme.of(context).colorScheme;
@@ -813,6 +816,7 @@ Future<void> showBangumiPersonSheet(
           personRef: personRef,
           target: target,
           ensureSubject: ensureSubject,
+          resolveLocalId: resolveLocalId,
           characterName: characterName,
         ),
       ),
@@ -1097,12 +1101,14 @@ class _BangumiCharacterSheet extends StatefulWidget {
   final int sortOrder;
   final String target;
   final Future<String?> Function() ensureSubject;
+  final Future<String?> Function() resolveLocalId;
 
   const _BangumiCharacterSheet({
     required this.character,
     required this.sortOrder,
     required this.target,
     required this.ensureSubject,
+    required this.resolveLocalId,
   });
 
   @override
@@ -1141,9 +1147,14 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
       if (!mounted) return;
       await _checkCvLocal();
       if (!mounted) return;
+      // 先用列表里的名字（含原名）查一次，避免等网络导致按钮先显示未保存
+      await _checkCharSaved();
+      if (!mounted) return;
       await _loadNames();
       if (!mounted) return;
       await _checkCvLocal();
+      if (!mounted) return;
+      await _checkCharSaved();
     });
   }
 
@@ -1163,11 +1174,12 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
         }
       }();
 
-  /// 本地已收藏该声优（主名或别名命中）时从"已收藏"起步
+  /// 本地已收藏该声优（主名或别名命中）时从"已收藏"起步；已关联则直接置为完成。
+  /// 中文名补齐后会再查一次，允许从 1 升级到 2（不降级、不覆盖操作中的状态）
   Future<void> _checkCvLocal() async {
-    if (_stage != 0) return;
+    if (_stage == 2 || _busy) return;
     await _ensurePeople();
-    if (!mounted || _stage != 0) return;
+    if (!mounted || _stage == 2 || _busy) return;
     final provider = context.read<AppProvider>();
     final names = <String>[
       _cvName,
@@ -1177,9 +1189,70 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
           (a['name_cn'] ?? '').toString(),
         ],
     ];
-    if (findPeopleByAnyName(provider.people, names).isNotEmpty) {
-      setState(() => _stage = 1);
+    final matches = findPeopleByAnyName(provider.people, names);
+    if (matches.isEmpty || !mounted) return;
+    var linked = false;
+    final localId = await widget.resolveLocalId();
+    if (localId != null && mounted) {
+      linked = await _hasCvLink(
+          provider, localId, matches.map((e) => e.id).toSet());
     }
+    if (!mounted || _busy) return;
+    final next = linked ? 2 : 1;
+    if (next <= _stage) return;
+    setState(() => _stage = next);
+  }
+
+  /// 该作品是否已存在这些声优中任意一位的关联（movie 还需角色名一致）
+  Future<bool> _hasCvLink(
+      AppProvider provider, String localId, Set<String> personIds) async {
+    switch (widget.target) {
+      case 'book':
+        final rels = await provider.getBookPeople(localId);
+        return rels.any((r) =>
+            personIds.contains(r.personId) && r.roleType == 'voiceActor');
+      case 'game':
+        final rels = await provider.getGamePeople(localId);
+        return rels.any((r) =>
+            personIds.contains(r.personId) && r.roleType == 'voiceActor');
+      default:
+        final rels = await provider.getMoviePeople(localId);
+        return rels.any((r) =>
+            personIds.contains(r.personId) &&
+            r.roleType == 'voiceActor' &&
+            (r.characterName ?? '') == _name);
+    }
+  }
+
+  /// 角色是否已保存到本地作品（按显示名 / 原名 / 别名匹配）
+  Future<void> _checkCharSaved() async {
+    if (_charSaved) return;
+    final localId = await widget.resolveLocalId();
+    if (localId == null || !mounted) return;
+    final provider = context.read<AppProvider>();
+    final cn = (widget.character['name_cn'] ?? '').toString().trim();
+    final raw = (widget.character['name'] ?? '').toString();
+    final name = cn.isNotEmpty ? cn : raw;
+    bool match(String n, List<String> aliases) =>
+        n == name ||
+        n == raw ||
+        aliases.contains(name) ||
+        aliases.contains(raw);
+    var saved = false;
+    switch (widget.target) {
+      case 'book':
+        saved = (await provider.getBookCharacters(localId))
+            .any((e) => !e.isDeleted && match(e.name, e.aliases));
+        break;
+      case 'game':
+        saved = (await provider.getGameCharacters(localId))
+            .any((e) => !e.isDeleted && match(e.name, e.aliases));
+        break;
+      default:
+        saved = (await provider.getMovieCharacters(localId))
+            .any((e) => !e.isDeleted && match(e.name, e.aliases));
+    }
+    if (saved && mounted) setState(() => _charSaved = true);
   }
 
   @override
@@ -1388,6 +1461,7 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
                           personRef: a as Map<String, dynamic>,
                           target: widget.target,
                           ensureSubject: widget.ensureSubject,
+                          resolveLocalId: widget.resolveLocalId,
                           characterName: _name,
                         );
                         // 真人弹层拉到的简体中文名已合并进声优数据，刷新列表
@@ -1515,12 +1589,14 @@ class _BangumiPersonSheet extends StatefulWidget {
   final Map<String, dynamic> personRef;
   final String target;
   final Future<String?> Function() ensureSubject;
+  final Future<String?> Function() resolveLocalId;
   final String? characterName;
 
   const _BangumiPersonSheet({
     required this.personRef,
     required this.target,
     required this.ensureSubject,
+    required this.resolveLocalId,
     this.characterName,
   });
 
@@ -1630,7 +1706,7 @@ class _BangumiPersonSheetState extends State<_BangumiPersonSheet> {
         }
       }();
 
-  /// 本地已存在同名或同别名人物时从"已收藏"起步
+  /// 本地已存在同名或同别名人物时从"已收藏"起步；已关联则直接置为完成
   Future<void> _checkLocal() async {
     await _ensurePeople();
     if (!mounted || _stage != 0) return;
@@ -1639,7 +1715,33 @@ class _BangumiPersonSheetState extends State<_BangumiPersonSheet> {
       _name,
       (widget.personRef['name'] ?? '').toString(),
     ]);
-    if (matches.isNotEmpty) setState(() => _stage = 1);
+    if (matches.isEmpty || !mounted) return;
+    var linked = false;
+    final localId = await widget.resolveLocalId();
+    if (localId != null && mounted) {
+      final ids = matches.map((e) => e.id).toSet();
+      switch (widget.target) {
+        case 'book':
+          final rels = await provider.getBookPeople(localId);
+          linked = rels.any((r) =>
+              ids.contains(r.personId) && r.roleType == _roleType);
+          break;
+        case 'game':
+          final rels = await provider.getGamePeople(localId);
+          linked = rels.any((r) =>
+              ids.contains(r.personId) && r.roleType == _roleType);
+          break;
+        default:
+          final rels = await provider.getMoviePeople(localId);
+          final cn = widget.characterName ?? '';
+          linked = rels.any((r) =>
+              ids.contains(r.personId) &&
+              r.roleType == _roleType &&
+              (r.characterName ?? '') == cn);
+      }
+    }
+    if (!mounted || _stage != 0) return;
+    setState(() => _stage = linked ? 2 : 1);
   }
 
   @override

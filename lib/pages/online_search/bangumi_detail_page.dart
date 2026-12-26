@@ -138,6 +138,17 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
         _ => '',
       };
 
+  /// 只读解析本地同名条目 id（不触发入库），供弹层回显已关联 / 已保存状态
+  Future<String?> _resolveLocalId() async {
+    await _ensureTargetLoaded();
+    if (!mounted) return _localId;
+    if (_localId == null) {
+      final existing = _findExisting();
+      if (existing != null) _localId = _entityId(existing);
+    }
+    return _localId;
+  }
+
   Future<_DuplicateAction?> _confirmDuplicate(Object existing) {
     final colors = Theme.of(context).colorScheme;
     final title = _title;
@@ -718,6 +729,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
             characters: sorted,
             target: _target,
             ensureSubject: _ensureSubjectForLink,
+            resolveLocalId: _resolveLocalId,
           )),
         );
       }),
@@ -740,6 +752,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
                   sortOrder: i,
                   target: _target,
                   ensureSubject: _ensureSubjectForLink,
+                  resolveLocalId: _resolveLocalId,
                 );
                 // 弹层内按需拉取的简体中文名已合并进数据，返回后刷新卡片
                 if (mounted) setState(() {});
@@ -792,6 +805,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
             staff: merged,
             target: _target,
             ensureSubject: _ensureSubjectForLink,
+            resolveLocalId: _resolveLocalId,
           )),
         );
       }),
@@ -819,6 +833,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
                   personRef: s,
                   target: _target,
                   ensureSubject: _ensureSubjectForLink,
+                  resolveLocalId: _resolveLocalId,
                 );
                 // 弹层内按需拉取的简体中文名已合并进数据，返回后刷新卡片
                 if (mounted) setState(() {});
