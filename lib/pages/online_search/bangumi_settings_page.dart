@@ -143,7 +143,7 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
           const SizedBox(height: 16),
           _buildStatusBanner(colors),
           const SizedBox(height: 20),
-          _buildSectionLabel(colors, 'Bangumi Access Token'.tr),
+          _buildSectionLabel(colors, 'Bangumi Access Token（选填）'.tr),
           const SizedBox(height: 8),
           _buildTokenInput(colors),
           const SizedBox(height: 20),
@@ -247,7 +247,7 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              _saved ? 'Bangumi 搜索已开启'.tr : '填写 Access Token 并测试成功后开启'.tr,
+              _saved ? 'Bangumi 搜索已开启'.tr : '未填写 Token，可匿名搜索（不含观看记录）'.tr,
               style: TextStyle(
                 fontSize: 13,
                 color: _saved
@@ -526,6 +526,7 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
                   color: colors.onSurface.withValues(alpha: 0.4),
                   letterSpacing: 0.5)),
           const SizedBox(height: 10),
+          _tip(colors, '不填 Token 也可搜索与入库（含每集时长），仅无法导入你在 Bangumi 的分集观看记录'.tr),
           _tip(colors, '在 bgm.tv 登录后，于 设置 → 开发者 → Access Token 页面创建令牌'.tr),
           _tip(colors, '支持搜索动画、书籍、游戏、三次元条目'.tr),
           _tip(colors, '需要设备能正常访问 Bangumi 服务器'.tr),

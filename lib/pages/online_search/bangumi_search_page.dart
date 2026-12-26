@@ -93,10 +93,6 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
 
   Future<void> _search(String keyword, int offset) async {
     final callSeq = ++_callSeq;
-    if (_userPrefs.bangumiAccessToken.isEmpty) {
-      if (callSeq == _callSeq) ToastUtil.show(context, '请先在设置中配置 Bangumi Token'.tr);
-      return;
-    }
 
     setState(() {
       if (offset == 0) {
@@ -225,7 +221,7 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
   Widget _buildResults(ColorScheme colors) {
     if (_tokenInvalid) {
       return _buildEmptyState(
-          colors, 'Token 已失效，请前往设置重新验证'.tr, Icons.vpn_key_outlined);
+          colors, 'Token 无效：请在设置中修正，或清空 Token 匿名使用'.tr, Icons.vpn_key_outlined);
     }
     if (_loading) return _buildLoadingState(colors);
     if (_list.isEmpty) {

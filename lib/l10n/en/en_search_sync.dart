@@ -179,9 +179,9 @@ const Map<String, String> enSearchSync = {
       'Network unreachable, cannot connect to Bangumi server, not saved',
   '已清除 Bangumi Token': 'Bangumi Token cleared',
   'Bangumi 搜索已开启': 'Bangumi search is enabled',
-  '填写 Access Token 并测试成功后开启':
-      'Enter an Access Token and pass the test to enable',
-  'Bangumi Access Token': 'Bangumi Access Token',
+  '未填写 Token，可匿名搜索（不含观看记录）':
+      'No token set: anonymous search available (no watch records)',
+  'Bangumi Access Token（选填）': 'Bangumi Access Token (optional)',
   '输入 Access Token': 'Enter Access Token',
   '在 bgm.tv 登录后，于 设置 → 开发者 → Access Token 页面创建令牌':
       'Log in at bgm.tv, then create a token under Settings → Developer → Access Token',
@@ -190,7 +190,10 @@ const Map<String, String> enSearchSync = {
   '需要设备能正常访问 Bangumi 服务器': 'Requires network access to Bangumi servers',
   'Token 仅保存在本地，用于搜索条目信息':
       'Token is stored locally only, used to search entry information',
-  '请先在设置中配置 Bangumi Token': 'Configure the Bangumi Token in Settings first',
+  '不填 Token 也可搜索与入库（含每集时长），仅无法导入你在 Bangumi 的分集观看记录':
+      'Works without a token for search and import (including episode duration); only your Bangumi episode watch records cannot be imported',
+  'Token 无效：请在设置中修正，或清空 Token 匿名使用':
+      'Invalid token: fix it in Settings, or clear it to use anonymously',
   '搜索动画、书籍、游戏...': 'Search anime, books, games...',
   '搜索你想找的动画、书籍或游戏': 'Search for anime, books or games',
   '动画': 'Anime',

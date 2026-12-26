@@ -82,11 +82,15 @@ class BangumiService {
 
   // ── 请求 ──────────────────────────────────────────────
 
-  Future<Map<String, String>> _headers() async => {
-        'Authorization': 'Bearer $_token',
-        'User-Agent': await userAgent(),
-        'accept': 'application/json',
-      };
+  Future<Map<String, String>> _headers() async {
+    final headers = <String, String>{
+      'User-Agent': await userAgent(),
+      'accept': 'application/json',
+    };
+    // 未配置 Token 时走公开端点；空 Bearer 会被服务端判为 401
+    if (_token.isNotEmpty) headers['Authorization'] = 'Bearer $_token';
+    return headers;
+  }
 
   Future<Object?> _send(String method, String path,
       {Map<String, dynamic>? body, Map<String, String> query = const {}}) async {
@@ -178,5 +182,43 @@ class BangumiService {
       if (data.isEmpty || offset >= total) break;
     }
     return out;
+  }
+
+  /// 当前用户对该条目分集的收藏状态（需 Token，未配置会抛 BangumiAuthException）
+  /// 元素含 episode(id/ep/type/name/name_cn/airdate/duration)、
+  /// type(0未收藏 1想看 2看过 3抛弃)、updated_at(unix 秒，0=未知)
+  Future<List<dynamic>> subjectEpisodeCollections(int id) async {
+    final out = <dynamic>[];
+    var offset = 0;
+    while (true) {
+      final page = await _request(
+          'GET', '/v0/users/-/collections/$id/episodes',
+          query: {'limit': '100', 'offset': '$offset'});
+      final data = (page['data'] as List? ?? []);
+      out.addAll(data);
+      final total = (page['total'] as num?)?.toInt() ?? out.length;
+      offset += data.length;
+      if (data.isEmpty || offset >= total) break;
+    }
+    return out;
+  }
+
+  /// Bangumi 时长字符串（HH:MM:SS / MM:SS）转分钟，四舍五入；空或无法解析返回 0
+  static int parseDurationToMinutes(String? raw) {
+    final text = (raw ?? '').trim();
+    if (text.isEmpty) return 0;
+    final parts = text.split(':');
+    if (parts.length < 2 || parts.length > 3) return 0;
+    final values = <int>[];
+    for (final p in parts) {
+      final v = int.tryParse(p.trim());
+      if (v == null || v < 0) return 0;
+      values.add(v);
+    }
+    final seconds = values.length == 2
+        ? values[0] * 60 + values[1]
+        : values[0] * 3600 + values[1] * 60 + values[2];
+    if (seconds <= 0) return 0;
+    return (seconds / 60).round();
   }
 }

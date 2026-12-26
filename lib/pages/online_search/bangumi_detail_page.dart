@@ -84,7 +84,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'Token 已失效，请前往设置重新验证'.tr;
+          _error = 'Token 无效：请在设置中修正，或清空 Token 匿名使用'.tr;
         });
       }
     } on BangumiNetworkException {
@@ -453,31 +453,59 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
           await provider.addMovie(movie);
         }
         await provider.loadMovies();
-        // 分集记录：拉取本篇分集，写入集号与中文标题（name_cn 优先）。
+        // 分集记录：拉取本篇分集，写入集号、中文标题与单集时长（name_cn 优先）。
         // 放送中的条目后续话可能尚无名称——仍创建，标题留空。
-        // "已看"入库时全部勾选已观看，观看日期为今天。
+        // 配置了 Token 时额外拉取 Bangumi 上的分集观看状态：
+        // 「看过」的集以 Bangumi 为准勾选，并用其更新时间作观看日期；
+        // 其余分集按入库状态处理（选「已看」则全部勾选、日期为今天）。
         if (!overwrite && subjectId is int) {
           try {
             final eps = await _bgm.subjectEpisodes(subjectId);
+            final watchedOnBgm = <int, DateTime?>{};
+            if (_bgm.isConfigured) {
+              try {
+                final cols = await _bgm.subjectEpisodeCollections(subjectId);
+                for (final c in cols) {
+                  final cm = c as Map<String, dynamic>;
+                  final ep = cm['episode'];
+                  if (ep is! Map<String, dynamic>) continue;
+                  // 只取本篇（0），SP/OP/ED 不进分集记录
+                  if (((ep['type'] as num?)?.toInt() ?? 0) != 0) continue;
+                  // 只取「看过」
+                  if (((cm['type'] as num?)?.toInt() ?? 0) != 2) continue;
+                  final no = _episodeNoOf(ep);
+                  if (no == null) continue;
+                  final ts = (cm['updated_at'] as num?)?.toInt() ?? 0;
+                  watchedOnBgm[no] = ts > 0
+                      ? DateTime.fromMillisecondsSinceEpoch(ts * 1000)
+                      : null; // updated_at=0 表示无记录，留空不伪造日期
+                }
+              } catch (_) {
+                // Token 失效/网络异常：退回按入库状态处理，不阻塞入库
+                watchedOnBgm.clear();
+              }
+            }
             final seen = <int>{};
             final list = <MovieEpisode>[];
             final epNow = DateTime.now();
             final watchedAll = status == 'watched';
             for (final e in eps) {
               final em = e as Map<String, dynamic>;
-              final no = em['ep'] is int
-                  ? em['ep'] as int
-                  : int.tryParse((em['ep'] ?? '').toString());
+              final no = _episodeNoOf(em);
               if (no == null || !seen.add(no)) continue;
               final cn = (em['name_cn'] ?? '').toString().trim();
               final jp = (em['name'] ?? '').toString().trim();
+              final bgmWatched = watchedOnBgm.containsKey(no);
               list.add(MovieEpisode(
                 id: const Uuid().v4(),
                 movieId: id,
                 episodeNo: no,
                 title: cn.isNotEmpty ? cn : jp,
-                watched: watchedAll,
-                watchDate: watchedAll ? epNow : null,
+                duration: BangumiService.parseDurationToMinutes(
+                    em['duration']?.toString()),
+                watched: bgmWatched || watchedAll,
+                watchDate:
+                    bgmWatched ? watchedOnBgm[no] : (watchedAll ? epNow : null),
                 createdAt: epNow,
                 updatedAt: epNow,
               ));
@@ -525,6 +553,13 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
       if (n.isEmpty || !existing.add(n)) continue;
       await provider.addTag(n, type);
     }
+  }
+
+  /// 从 Bangumi 分集对象取集号（ep 优先，回退 sort）
+  int? _episodeNoOf(Map<String, dynamic> ep) {
+    final raw = ep['ep'] ?? ep['sort'];
+    if (raw is num) return raw.toInt();
+    return int.tryParse((raw ?? '').toString());
   }
 
   Future<void> _ensureTargetLoaded() {

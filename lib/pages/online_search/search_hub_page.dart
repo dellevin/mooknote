@@ -23,9 +23,7 @@ class _SearchHubPageState extends State<SearchHubPage> {
   bool get _enhancedOn => UserPrefs().enhancedSearchEnabled;
   bool get _tmdbOn =>
       UserPrefs().tmdbSearchEnabled && UserPrefs().tmdbApiToken.isNotEmpty;
-  bool get _bgmOn =>
-      UserPrefs().bangumiSearchEnabled &&
-      UserPrefs().bangumiAccessToken.isNotEmpty;
+  bool get _bgmOn => UserPrefs().bangumiSearchEnabled;
   bool get _doubanOn => UserPrefs().doubanSearchEnabled;
 
   /// 可用模式: 0=本地, 1=增强, 2=TMDB, 3=Bangumi, 4=豆瓣
