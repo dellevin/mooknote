@@ -730,16 +730,114 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     });
   }
 
-  Future<void> _markSelectedWatched() async {
+  /// 批量标记：标记完成（可选记录日期）、批量设置日期、清除日期
+  Future<void> _showBatchMarkSheet() async {
     if (_selectedIds.isEmpty) return;
+    final colors = Theme.of(context).colorScheme;
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: colors.onSurface.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text('批量标记'.tr,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface)),
+              const SizedBox(height: 14),
+              _batchSheetItem(
+                ctx,
+                colors,
+                Icons.check_circle_outline,
+                '标记为{label}（不记录时间）'.trf({'label': _cfg.doneLabel.tr}),
+                () => _applyBatchMark(),
+              ),
+              _batchSheetItem(
+                ctx,
+                colors,
+                Icons.event_available_outlined,
+                '标记为{label}并设置日期'.trf({'label': _cfg.doneLabel.tr}),
+                () => _applyBatchMark(pickDate: true),
+              ),
+              _batchSheetItem(
+                ctx,
+                colors,
+                Icons.event_busy_outlined,
+                '清除{label}'.trf({'label': _cfg.dateLabel.tr}),
+                _clearSelectedDates,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _batchSheetItem(
+    BuildContext ctx,
+    ColorScheme colors,
+    IconData icon,
+    String label,
+    Future<void> Function() action,
+  ) {
+    return InkWell(
+      onTap: () {
+        Navigator.pop(ctx);
+        action();
+      },
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        margin: const EdgeInsets.only(bottom: 4),
+        child: Row(children: [
+          Icon(icon, size: 22, color: colors.onSurface.withValues(alpha: 0.6)),
+          const SizedBox(width: 12),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: colors.onSurface)),
+        ]),
+      ),
+    );
+  }
+
+  /// 批量标记完成；[pickDate] 时先选日期，否则保留各条目已有日期
+  /// （即支持「已看/已读但不记录具体时间」）
+  Future<void> _applyBatchMark({bool pickDate = false}) async {
     final selectedIds = Set<String>.of(_selectedIds);
+    if (selectedIds.isEmpty) return;
+    DateTime? picked;
+    if (pickDate) {
+      picked = await showDatePickerSheet(
+        context: context,
+        title: _cfg.dateLabel.tr,
+        initial: DateTime.now(),
+      );
+      if (picked == null || !mounted) return;
+    }
     final now = DateTime.now();
     final provider = context.read<AppProvider>();
     final items = _items
-        .where((item) =>
-            selectedIds.contains(_cfg.idOf(item)) && !_cfg.doneOf(item))
+        .where((item) => selectedIds.contains(_cfg.idOf(item)))
         .toList();
-
     _exitSelect();
     for (final item in items) {
       await _cfg.update(
@@ -747,9 +845,29 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
         _cfg.edit(
           item,
           done: true,
-          date: _cfg.dateOf(item) ?? (_cfg.dateOptional ? null : now),
+          date: pickDate ? picked : _cfg.dateOf(item),
           updatedAt: now,
         ),
+      );
+    }
+    await _load();
+  }
+
+  /// 批量清除完成日期，保留已看/已读/已通关状态
+  Future<void> _clearSelectedDates() async {
+    final selectedIds = Set<String>.of(_selectedIds);
+    if (selectedIds.isEmpty) return;
+    final now = DateTime.now();
+    final provider = context.read<AppProvider>();
+    final items = _items
+        .where((item) =>
+            selectedIds.contains(_cfg.idOf(item)) && _cfg.dateOf(item) != null)
+        .toList();
+    _exitSelect();
+    for (final item in items) {
+      await _cfg.update(
+        provider,
+        _cfg.edit(item, date: null, updatedAt: now),
       );
     }
     await _load();
@@ -852,14 +970,12 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
                       }
                     }),
                   ),
-                  if (_isMovie)
-                    IconButton(
-                      tooltip: '标记已看'.tr,
-                      icon: const Icon(Icons.done_all),
-                      onPressed:
-                          _selectedIds.isEmpty ? null : _markSelectedWatched,
-                    ),
                   IconButton(
+                    tooltip: '批量标记'.tr,
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed:
+                        _selectedIds.isEmpty ? null : _showBatchMarkSheet,
+                  ),                  IconButton(
                     tooltip: '删除'.tr,
                     icon: const Icon(Icons.delete_outline),
                     color: colors.error,
