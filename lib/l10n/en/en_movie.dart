@@ -303,6 +303,7 @@ const Map<String, String> enMovie = {
   '电脑端豆瓣书籍解析规则': 'Desktop Douban book rule',
   '电脑端豆瓣游戏解析规则': 'Desktop Douban game rule',
   '手机端番茄阅读解析规则': 'Mobile Fanqie Reader rule',
+  '电脑端微信读书解析规则': 'Desktop WeChat Read rule',
   '电脑端Steam游戏界面解析规则': 'Desktop Steam store page rule',
   '网页显示': 'Web View',
   '手机端': 'Mobile',

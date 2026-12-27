@@ -184,7 +184,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
                     ),
                     const SizedBox(height: 18),
                     Text(
-                      '支持豆瓣影视 / 书籍 / 游戏、番茄阅读和 Steam 商店链接'.tr,
+                      '支持豆瓣影视 / 书籍 / 游戏、番茄阅读、微信读书和 Steam 商店链接'.tr,
                       style: TextStyle(
                         fontSize: 12,
                         height: 1.45,
@@ -198,6 +198,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
                       children: [
                         _buildSourceTag(colors, '豆瓣'),
                         _buildSourceTag(colors, '番茄阅读'),
+                        _buildSourceTag(colors, '微信读书'),
                         _buildSourceTag(colors, 'Steam'),
                       ],
                     ),
@@ -296,12 +297,14 @@ class _QuickAddPageState extends State<QuickAddPage> {
       return 'fanqie';
     }
     if (url.contains('steampowered.com')) return 'steam';
+    if (url.contains('weread.qq.com')) return 'weread';
     return 'douban';
   }
 
   String _detectCategory(String url, String source) {
     if (source == 'fanqie') return 'book';
     if (source == 'steam') return 'game';
+    if (source == 'weread') return 'book';
     if (DoubanBookParser.isBookSubjectUrl(url)) return 'book';
     if (DoubanGameParser.isGameSubjectUrl(url)) return 'game';
     return 'movie';
@@ -378,6 +381,8 @@ class _QuickAddPageState extends State<QuickAddPage> {
         prefill['isbn'] = info['isbn']?.toString().trim() ?? '';
         prefill['publishDate'] = releaseDate;
         prefill['pageCount'] = info['pageCount'];
+        prefill['wordCount'] = info['wordCount'];
+        prefill['chapters'] = info['chapters'] ?? const [];
         Navigator.of(context)
             .pushNamed('/book-form', arguments: {'prefill': prefill});
       case 'game':

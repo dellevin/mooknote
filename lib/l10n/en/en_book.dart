@@ -196,6 +196,7 @@ const Map<String, String> enBook = {
 
   // 提示
   '添加成功': 'Added successfully',
+  '添加成功，已导入{n}章目录': 'Added with {n} chapters imported',
   '更新成功': 'Updated successfully',
   '添加于 {date}': 'Added on {date}',
   '保存失败: {e}': 'Failed to save: {e}',

@@ -308,8 +308,13 @@ const Map<String, String> enSearchSync = {
       'Open the page, then choose an entry type and parsing rule',
   '粘贴网页链接': 'Paste a web page link',
   '打开网页': 'Open Page',
-  '支持豆瓣影视 / 书籍 / 游戏、番茄阅读和 Steam 商店链接':
-      'Supports Douban movies / books / games, Fanqie Reader, and Steam store links',
+  '支持豆瓣影视 / 书籍 / 游戏、番茄阅读、微信读书和 Steam 商店链接':
+      'Supports Douban movies / books / games, Fanqie Reader, WeChat Read, and Steam store links',
+  '链接可能已失效，请在微信读书中打开该书 → 分享 → 复制链接':
+      'The link may be invalid. Open the book in WeChat Read, tap Share, then Copy Link',
+  '目录': 'Contents',
+  '共 {n} 章': '{n} chapters',
+  '推荐值': 'Recommendation',
   '正在打开...': 'Opening...',
   '豆瓣': 'Douban',
   '输入豆瓣链接，自动解析并填充信息': 'Enter a Douban link to auto-parse and fill in info',

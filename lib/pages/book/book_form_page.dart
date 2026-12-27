@@ -74,6 +74,7 @@ class _BookFormPageState extends State<BookFormPage> {
   int _readDuration = 0;
   int _wordCount = 0;
   int _pageCount = 0;
+  List<String> _prefillChapters = const []; // 快捷添加带来的目录（保存后写入章节）
   bool _isDownloading = false;
   bool _coverSearchEnabled = false;
 
@@ -146,6 +147,7 @@ class _BookFormPageState extends State<BookFormPage> {
     _publishDate = prefill['publishDate'] as DateTime?;
     _wordCount = _asCount(prefill['wordCount']);
     _pageCount = _asCount(prefill['pageCount']);
+    _prefillChapters = List<String>.from(prefill['chapters'] ?? const []);
   }
 
   int _asCount(Object? value) {
@@ -1493,6 +1495,21 @@ class _BookFormPageState extends State<BookFormPage> {
         await context.read<AppProvider>().addBook(newBook);
         if (!mounted) return;
         await context.read<AppProvider>().loadBooks();
+        if (_prefillChapters.isNotEmpty) {
+          final chapters = <BookChapter>[
+            for (var i = 0; i < _prefillChapters.length; i++)
+              BookChapter(
+                id: const Uuid().v4(),
+                bookId: newBookId,
+                chapterNo: i + 1,
+                title: _prefillChapters[i],
+                createdAt: now,
+                updatedAt: now,
+              ),
+          ];
+          if (!mounted) return;
+          await context.read<AppProvider>().addBookChaptersBatch(chapters);
+        }
       } else {
         final updatedBook = widget.book!.copyWith(
           title: _titleController.text.trim(),
@@ -1525,7 +1542,14 @@ class _BookFormPageState extends State<BookFormPage> {
       }
 
       if (!mounted) return;
-      ToastUtil.show(context, widget.book == null ? '添加成功'.tr : '更新成功'.tr);
+      ToastUtil.show(
+          context,
+          widget.book == null
+              ? (_prefillChapters.isNotEmpty
+                  ? '添加成功，已导入{n}章目录'
+                      .trf({'n': _prefillChapters.length})
+                  : '添加成功'.tr)
+              : '更新成功'.tr);
       Navigator.pop(context);
     } catch (e) {
       _isSaving = false;
