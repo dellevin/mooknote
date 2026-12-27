@@ -24,7 +24,14 @@ String bangumiTypeLabel(int type) {
 
 /// Bangumi 搜索 body —— 可嵌入到统一搜索页 SearchHubPage
 class BangumiSearchPageBody extends StatefulWidget {
-  const BangumiSearchPageBody({super.key});
+  const BangumiSearchPageBody(
+      {super.key, this.initialKeyword, this.focusOnOpen = false});
+
+  /// 首帧自动搜索的关键词（空=不自动搜索）
+  final String? initialKeyword;
+
+  /// 进入时聚焦输入框（从快捷添加磁贴进入时为 true）
+  final bool focusOnOpen;
 
   @override
   State<BangumiSearchPageBody> createState() => _BangumiSearchPageBodyState();
@@ -68,6 +75,13 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
         _search(_query, _offset);
       }
     });
+    final keyword = widget.initialKeyword?.trim() ?? '';
+    if (keyword.isNotEmpty) {
+      _searchController.text = keyword;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _doSearch();
+      });
+    }
   }
 
   @override
@@ -250,6 +264,7 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
           Expanded(
             child: TextField(
               controller: _searchController,
+              autofocus: widget.focusOnOpen,
               style: TextStyle(fontSize: 13, color: colors.onSurface),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(

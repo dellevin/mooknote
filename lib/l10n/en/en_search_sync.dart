@@ -303,13 +303,22 @@ const Map<String, String> enSearchSync = {
 
   // ── 快捷添加 ──
   '快捷添加': 'Quick Add',
+  '搜索添加': 'Search to Add',
+  '更多来源': 'More Sources',
+  '更多来源暂未开放': 'More sources are not available yet',
+  '影视 / 书籍 / 游戏': 'Movies / Books / Games',
+  '影视/书籍/游戏': 'Movies / Books / Games',
+  '影视条目': 'Movie & TV entries',
+  '动画/书籍/游戏': 'Anime / Books / Games',
+  '影视/书籍': 'Movies / Books',
+  '需代理': 'Proxy required',
+  '部分网络需代理': 'Proxy may be required',
   '粘贴链接，快速添加': 'Paste a link to quick add',
   '打开网页后，可选择添加类型和解析规则':
       'Open the page, then choose an entry type and parsing rule',
   '粘贴网页链接': 'Paste a web page link',
   '打开网页': 'Open Page',
-  '支持豆瓣影视 / 书籍 / 游戏、番茄阅读、微信读书和 Steam 商店链接':
-      'Supports Douban movies / books / games, Fanqie Reader, WeChat Read, and Steam store links',
+  '支持以下来源的链接': 'Supports links from the following sources',
   '链接可能已失效，请在微信读书中打开该书 → 分享 → 复制链接':
       'The link may be invalid. Open the book in WeChat Read, tap Share, then Copy Link',
   '目录': 'Contents',

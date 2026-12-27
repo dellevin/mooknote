@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
@@ -8,12 +9,19 @@ import '../../utils/image_path_helper.dart';
 import '../../utils/quick_add_url.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/douban_parser.dart';
+import '../../utils/search_sources.dart';
+import '../../utils/slide_up_page_route.dart';
+import '../../utils/user_prefs.dart';
 import '../../l10n/app_strings.dart';
 import '../../widgets/app_back_button.dart';
+import '../online_search/search_hub_page.dart';
 
 /// 快捷添加页 — 统一链接入口，解析类型与规则在 WebView 中选择。
 class QuickAddPage extends StatefulWidget {
-  const QuickAddPage({super.key});
+  /// 入口带入的类型：movie / book / game；为空时沿用上次选择
+  final String? initialCategory;
+
+  const QuickAddPage({super.key, this.initialCategory});
 
   @override
   State<QuickAddPage> createState() => _QuickAddPageState();
@@ -22,7 +30,19 @@ class QuickAddPage extends StatefulWidget {
 class _QuickAddPageState extends State<QuickAddPage> {
   final _urlController = TextEditingController();
   bool _opening = false;
-  String _category = 'movie';
+  late String _category;
+
+  static const _categories = {'movie', 'book', 'game'};
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialCategory;
+    _category = initial != null && _categories.contains(initial)
+        ? initial
+        : UserPrefs().lastQuickAddCategory;
+    if (!_categories.contains(_category)) _category = 'movie';
+  }
 
   @override
   void dispose() {
@@ -52,40 +72,52 @@ class _QuickAddPageState extends State<QuickAddPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(
-                        Icons.add_link_rounded,
-                        size: 23,
-                        color: colors.onPrimaryContainer,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: colors.primaryContainer,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            Icons.add_link_rounded,
+                            size: 20,
+                            color: colors.onPrimaryContainer,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '粘贴链接，快速添加'.tr,
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                  color: colors.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '打开网页后，可选择添加类型和解析规则'.tr,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.4,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 18),
-                    Text(
-                      '粘贴链接，快速添加'.tr,
-                      style: TextStyle(
-                        fontSize: 24,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '打开网页后，可选择添加类型和解析规则'.tr,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.5,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 28),
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -116,7 +148,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
                                 child: FilledButton(
                                   onPressed: _opening ? null : _openWebView,
                                   style: FilledButton.styleFrom(
-                                    minimumSize: const Size.fromHeight(48),
+                                    minimumSize: const Size.fromHeight(42),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(12),
                                     ),
@@ -161,7 +193,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
                               ),
                               const SizedBox(width: 10),
                               SizedBox.square(
-                                dimension: 48,
+                                dimension: 42,
                                 child: OutlinedButton(
                                   key: const ValueKey('quick-add-paste'),
                                   onPressed: _pasteInto,
@@ -182,16 +214,16 @@ class _QuickAddPageState extends State<QuickAddPage> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 14),
                     Text(
-                      '支持豆瓣影视 / 书籍 / 游戏、番茄阅读、微信读书和 Steam 商店链接'.tr,
+                      '支持以下来源的链接'.tr,
                       style: TextStyle(
                         fontSize: 12,
-                        height: 1.45,
+                        height: 1.4,
                         color: colors.onSurface.withValues(alpha: 0.45),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -202,6 +234,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
                         _buildSourceTag(colors, 'Steam'),
                       ],
                     ),
+                    _buildSearchCard(colors),
                   ],
                 ),
               ),
@@ -230,6 +263,259 @@ class _QuickAddPageState extends State<QuickAddPage> {
     );
   }
 
+  // ─── 搜索添加（分类型来源网格） ─────────────────────────────
+
+  Widget _buildSearchCard(ColorScheme colors) {
+    final segments = ['movie', 'book', 'game']
+        .where((c) => SearchSources.availableFor(c).isNotEmpty)
+        .toList();
+    if (segments.isEmpty) return const SizedBox.shrink();
+    if (!segments.contains(_category)) _category = segments.first;
+    final sources = SearchSources.orderedFor(_category);
+    final showMore = sources.length > 6;
+    final tiles = showMore ? sources.take(5).toList() : sources;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        Text(
+          '搜索添加'.tr,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: colors.onSurface,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              for (final c in segments)
+                Expanded(child: _buildSegmentButton(colors, c)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        GridView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            mainAxisExtent: 68,
+          ),
+          children: [
+            for (final source in tiles) _buildSourceTile(colors, source),
+            if (showMore) _buildMoreSourcesTile(colors),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSegmentButton(ColorScheme colors, String category) {
+    final selected = _category == category;
+    return Material(
+      color: selected ? colors.primary : Colors.transparent,
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: () => _setCategory(category),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            _categoryLabel(category),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: selected
+                  ? colors.onPrimary
+                  : colors.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSourceTile(ColorScheme colors, SearchSource source) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _openSourceSearch(source),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.outlineVariant, width: 0.8),
+        ),
+        child: Row(
+          children: [
+            _buildSourceIcon(colors, source.id),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          source.label.tr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurface,
+                          ),
+                        ),
+                      ),
+                      if (source.networkHint != SearchSourceNetworkHint.none) ...[
+                        const SizedBox(width: 6),
+                        _buildNetworkTag(colors, source.networkHint),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    source.description.tr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onSurface.withValues(alpha: 0.45),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNetworkTag(ColorScheme colors, SearchSourceNetworkHint hint) {
+    final label = hint == SearchSourceNetworkHint.proxyRequired
+        ? '需代理'.tr
+        : '部分网络需代理'.tr;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: colors.tertiaryContainer.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 9,
+          color: colors.onTertiaryContainer.withValues(alpha: 0.8),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMoreSourcesTile(ColorScheme colors) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => ToastUtil.show(context, '更多来源暂未开放'.tr),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.outlineVariant, width: 0.8),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: colors.onSurface.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(Icons.more_horiz,
+                  size: 18, color: colors.onSurface.withValues(alpha: 0.4)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '更多来源'.tr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface.withValues(alpha: 0.7),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _categoryLabel(String category) => switch (category) {
+        'book' => '阅读'.tr,
+        'game' => '游戏'.tr,
+        _ => '观影'.tr,
+      };
+
+  /// 来源图标：沿用「在线搜索 API」设置页的同款标识（SVG 品牌图 + 增强搜索系统图标）
+  Widget _buildSourceIcon(ColorScheme colors, String id) {
+    final svgAsset = switch (id) {
+      'douban' => 'assets/svg/douban_search.svg',
+      'tmdb' => 'assets/svg/tmdb_search.svg',
+      'bangumi' => 'assets/svg/bangumi_search.svg',
+      _ => null,
+    };
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: svgAsset != null
+          ? Padding(
+              padding: const EdgeInsets.all(7),
+              child: SvgPicture.asset(svgAsset),
+            )
+          : Icon(Icons.manage_search,
+              size: 19, color: colors.onSurface.withValues(alpha: 0.6)),
+    );
+  }
+
+  void _setCategory(String category) {
+    if (_category == category) return;
+    setState(() => _category = category);
+    UserPrefs().setLastQuickAddCategory(category);
+  }
+
+  Future<void> _openSourceSearch(SearchSource source) async {
+    UserPrefs().setLastQuickAddCategory(_category);
+    await UserPrefs().markRecentSearchSource(_category, source.id);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      SlideUpPageRoute(page: SearchHubPage(initialMode: source.hubMode)),
+    );
+    // 返回后按最新「最近使用」重排磁贴
+    if (mounted) setState(() {});
+  }
+
   /// 多行链接输入框。长链接和分享文本可换行编辑。
   Widget _buildLinkField(ColorScheme colors) {
     return ValueListenableBuilder<TextEditingValue>(
@@ -238,9 +524,9 @@ class _QuickAddPageState extends State<QuickAddPage> {
         controller: _urlController,
         keyboardType: TextInputType.multiline,
         textInputAction: TextInputAction.newline,
-        minLines: 3,
+        minLines: 2,
         maxLines: 6,
-        autofocus: true,
+        autofocus: false,
         style: TextStyle(
           fontSize: 14,
           height: 1.35,

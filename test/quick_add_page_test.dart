@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mooknote/pages/quick_add/quick_add_page.dart';
+import 'package:mooknote/utils/user_prefs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('quick add uses an editable multiline text area', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await UserPrefs.init();
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -23,7 +27,7 @@ void main() {
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(field.keyboardType, TextInputType.multiline);
     expect(field.textInputAction, TextInputAction.newline);
-    expect(field.minLines, 3);
+    expect(field.minLines, 2);
     expect(field.maxLines, 6);
     expect(field.onSubmitted, isNull);
     expect(field.decoration?.prefixIcon, isNull);
@@ -31,7 +35,7 @@ void main() {
 
     final pasteButton = find.byKey(const ValueKey('quick-add-paste'));
     expect(pasteButton, findsOneWidget);
-    expect(tester.getSize(pasteButton), const Size(48, 48));
+    expect(tester.getSize(pasteButton), const Size(42, 42));
 
     await tester.enterText(find.byType(TextField), '这段内容还需要继续编辑');
     expect(find.text('这段内容还需要继续编辑'), findsOneWidget);
