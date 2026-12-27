@@ -32,6 +32,7 @@ class ExcelExporter {
       '简介'.tr,
       '创建时间'.tr,
       '更新时间'.tr,
+      '时长(秒)'.tr,
     ]));
 
     final statusMap = {
@@ -62,10 +63,11 @@ class ExcelExporter {
         _fmtDate(m.releaseDate),
         _fmtDate(m.watchDate),
         m.watchCount.toString(),
-        formatDurationClock(m.duration, m.durationSeconds),
+        m.duration.toString(),
         m.summary ?? '',
         _fmtDateTime(m.createdAt),
         _fmtDateTime(m.updatedAt),
+        m.durationSeconds > 0 ? m.durationSeconds.toString() : '',
       ]));
     }
 
@@ -105,12 +107,12 @@ class ExcelExporter {
               titles[e.movieId] ?? '',
               '${e.episodeNo}',
               e.title,
-              formatDurationClock(e.duration, e.durationSeconds),
               e.watched ? '是'.tr : '否'.tr,
               _fmtDate(e.watchDate),
               e.rating?.toString() ?? '',
               e.review,
               '${e.images.length}',
+              formatDurationClock(e.duration, e.durationSeconds),
             ],
         ],
         withDuration: true,
@@ -377,7 +379,7 @@ class ExcelExporter {
     return values.map((v) => TextCellValue(v)).toList();
   }
 
-  /// 追加分集/章节/关卡进度 sheet；[withDuration] 为 true 时在「名称」后插入「时长」列
+  /// 追加分集/章节/关卡进度 sheet；[withDuration] 为 true 时在末尾追加「时长」列
   static void _appendProgressSheet(
       Excel excel,
       String sheetName,
@@ -392,12 +394,12 @@ class ExcelExporter {
       entityHeader,
       seqHeader,
       '名称'.tr,
-      if (withDuration) '时长'.tr,
       doneHeader,
       dateHeader,
       '评分'.tr,
       '评价'.tr,
       '截图数'.tr,
+      if (withDuration) '时长'.tr,
     ]));
     for (final r in rows) {
       sheet.appendRow(_row(r));

@@ -273,8 +273,10 @@ class _QuickAddPageState extends State<QuickAddPage> {
         .where((c) => SearchSources.availableFor(c).isNotEmpty)
         .toList();
     if (segments.isEmpty) return const SizedBox.shrink();
-    if (!segments.contains(_category)) _category = segments.first;
-    final sources = SearchSources.orderedFor(_category);
+    // 当前分段可能因来源开关变化而不可用：本次构建回退到第一个可用分段，
+    // 不在 build 内改 _category（避免无 setState 的隐式状态修改）
+    final category = segments.contains(_category) ? _category : segments.first;
+    final sources = SearchSources.orderedFor(category);
     final showMore = sources.length > 6;
     final tiles = showMore ? sources.take(5).toList() : sources;
 
@@ -300,7 +302,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
           child: Row(
             children: [
               for (final c in segments)
-                Expanded(child: _buildSegmentButton(colors, c)),
+                Expanded(child: _buildSegmentButton(colors, c, category)),
             ],
           ),
         ),
@@ -316,7 +318,8 @@ class _QuickAddPageState extends State<QuickAddPage> {
             mainAxisExtent: 68,
           ),
           children: [
-            for (final source in tiles) _buildSourceTile(colors, source),
+            for (final source in tiles)
+              _buildSourceTile(colors, source, category),
             if (showMore) _buildMoreSourcesTile(colors),
           ],
         ),
@@ -324,8 +327,9 @@ class _QuickAddPageState extends State<QuickAddPage> {
     );
   }
 
-  Widget _buildSegmentButton(ColorScheme colors, String category) {
-    final selected = _category == category;
+  Widget _buildSegmentButton(
+      ColorScheme colors, String category, String active) {
+    final selected = active == category;
     return Material(
       color: selected ? colors.primary : Colors.transparent,
       borderRadius: BorderRadius.circular(9),
@@ -350,10 +354,11 @@ class _QuickAddPageState extends State<QuickAddPage> {
     );
   }
 
-  Widget _buildSourceTile(ColorScheme colors, SearchSource source) {
+  Widget _buildSourceTile(
+      ColorScheme colors, SearchSource source, String category) {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => _openSourceSearch(source),
+      onTap: () => _openSourceSearch(source, category),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
@@ -517,9 +522,9 @@ class _QuickAddPageState extends State<QuickAddPage> {
     UserPrefs().setLastQuickAddCategory(category);
   }
 
-  Future<void> _openSourceSearch(SearchSource source) async {
-    UserPrefs().setLastQuickAddCategory(_category);
-    await UserPrefs().markRecentSearchSource(_category, source.id);
+  Future<void> _openSourceSearch(SearchSource source, String category) async {
+    UserPrefs().setLastQuickAddCategory(category);
+    await UserPrefs().markRecentSearchSource(category, source.id);
     if (!mounted) return;
     // Steam / 微信读书走独立搜索页，不并入首页搜索中心的来源切换
     final Widget page = switch (source.id) {

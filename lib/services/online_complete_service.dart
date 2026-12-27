@@ -1,14 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as p;
 
 import '../models/online_complete.dart';
 import '../pages/online_search/bangumi_person_sheet.dart' show bangumiRoleType;
+import '../utils/cover_downloader.dart';
 import '../utils/douban_parser.dart';
-import '../utils/image_path_helper.dart';
 import '../utils/steam_parser.dart';
+import '../utils/text_utils.dart';
 import '../utils/user_prefs.dart';
 import '../utils/weread_parser.dart';
 import 'bangumi_service.dart';
@@ -24,6 +21,17 @@ class OnlineCompleteException implements Exception {
   final String message;
 }
 
+/// 多来源并发搜索的结果：成功项 + 请求失败的来源展示名
+class OnlineCompleteSearchOutcome {
+  const OnlineCompleteSearchOutcome({
+    required this.items,
+    required this.failedSources,
+  });
+
+  final List<OnlineCompleteCandidate> items;
+  final List<String> failedSources;
+}
+
 /// 在线补全服务：按媒体类型聚合来源搜索、拉取详情并归一化为统一字段，
 /// 同时负责链接解析与封面落盘。只读取在线数据，不写库。
 class OnlineCompleteService {
@@ -31,8 +39,7 @@ class OnlineCompleteService {
   static final OnlineCompleteService instance = OnlineCompleteService._();
 
   static const _steamHeaders = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-        'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'User-Agent': webUserAgent,
     'Referer': 'https://store.steampowered.com/',
   };
 
@@ -72,21 +79,29 @@ class OnlineCompleteService {
   // ── 搜索 ──────────────────────────────────────────────
 
   /// 并发搜索所选来源；单个来源失败不影响其它来源
-  Future<List<OnlineCompleteCandidate>> searchAll(
+  Future<OnlineCompleteSearchOutcome> searchAll(
     String mediaType,
     String keyword,
     List<String> sourceIds,
   ) async {
     final sources =
         sourcesFor(mediaType).where((s) => sourceIds.contains(s.id)).toList();
+    final failed = <String>[];
     final results = await Future.wait(sources.map((source) async {
       try {
         return await _searchSource(mediaType, source, keyword);
-      } catch (_) {
+      } catch (e) {
+        // 单个来源失败不影响其它来源，但要把失败来源带回给界面，
+        // 否则网络/代理问题会被误报成「未找到相关内容」
+        debugPrint('[在线补全][${source.id}] 搜索失败: $e');
+        failed.add(source.label);
         return const <OnlineCompleteCandidate>[];
       }
     }));
-    return [for (final list in results) ...list];
+    return OnlineCompleteSearchOutcome(
+      items: [for (final list in results) ...list],
+      failedSources: failed,
+    );
   }
 
   Future<List<OnlineCompleteCandidate>> _searchSource(
@@ -330,7 +345,7 @@ class OnlineCompleteService {
         'directors': directors,
         'actors': _nameList(data['actors']),
         'genres': _stringList(data['genres']),
-        'duration': durations.isEmpty ? 0 : _asInt(durations.first),
+        'duration': durations.isEmpty ? 0 : _durationMinutes(durations.first),
         'summary': _text(data['intro']),
         'rating': _asDouble((data['rating'] as Map?)?['value']),
         'cover': cover,
@@ -620,31 +635,32 @@ class OnlineCompleteService {
     if (deepLink.isNotEmpty) {
       data = await WereadBookParser.fetch(deepLink);
     }
-    final title = _text(data == null ? null : data['title']).isNotEmpty
-        ? _text(data!['title'])
-        : candidate.title;
+    final title = firstNonEmpty([data?['title']?.toString(), candidate.title]);
     if (title.isEmpty) {
       throw OnlineCompleteException(
           '链接可能已失效，请在微信读书中打开该书 → 分享 → 复制链接');
     }
-    final authorValue = data == null ? null : data['author'];
-    final authorText = _text(authorValue).isNotEmpty
-        ? _text(authorValue)
-        : _text(candidate.extra['author']);
-    final authors = _splitList(authorText);
-    final cover = _text(data == null ? null : data['coverUrl']).isNotEmpty
-        ? _text(data!['coverUrl'])
-        : candidate.coverUrl;
-    final chapters = ((data == null ? null : data['chapters']) as List? ??
-            const [])
-        .map((e) => e.toString())
-        .toList();
-    final publisher = _text(data == null ? null : data['publisher']).isNotEmpty
-        ? _text(data!['publisher'])
-        : _text(candidate.extra['publisher']);
-    final summary = _text(data == null ? null : data['summary']).isNotEmpty
-        ? _text(data!['summary'])
-        : _text(candidate.extra['intro']);
+    final authorText = firstNonEmpty([
+      data?['author']?.toString(),
+      candidate.extra['author']?.toString(),
+    ]);
+    final authors = splitListValue(authorText);
+    final cover = firstNonEmpty([
+      data?['coverUrl']?.toString(),
+      candidate.coverUrl,
+    ]);
+    final chapters =
+        ((data == null ? null : data['chapters']) as List? ?? const [])
+            .map((e) => e.toString())
+            .toList();
+    final publisher = firstNonEmpty([
+      data?['publisher']?.toString(),
+      candidate.extra['publisher']?.toString(),
+    ]);
+    final summary = firstNonEmpty([
+      data?['summary']?.toString(),
+      candidate.extra['intro']?.toString(),
+    ]);
     return OnlineCompleteResult(
       mediaType: 'book',
       sourceId: candidate.sourceId,
@@ -657,12 +673,12 @@ class OnlineCompleteService {
       fields: _compact({
         'title': title,
         'authors': authors,
-        'translators': _splitList(_text(data == null ? null : data['translator'])),
+        'translators': splitListValue(_text(data == null ? null : data['translator'])),
         'publisher': publisher,
         'publishDate': _asDate(data == null ? null : data['releaseDate']),
         'isbn': _text(data == null ? null : data['isbn']),
         'wordCount': _asInt(data == null ? null : data['wordCount']),
-        'genres': _splitList(_text(data == null ? null : data['genres'])),
+        'genres': splitListValue(_text(data == null ? null : data['genres'])),
         'summary': summary,
         'cover': cover,
       }),
@@ -746,9 +762,9 @@ class OnlineCompleteService {
       coverUrl: cover,
       fields: _compact({
         'title': title,
-        'developer': _splitList(_text(info['developer'])),
-        'genres': _splitList(_text(info['genres'])),
-        'platforms': _splitList(_text(info['platforms'])),
+        'developer': splitListValue(_text(info['developer'])),
+        'genres': splitListValue(_text(info['genres'])),
+        'platforms': splitListValue(_text(info['platforms'])),
         'releaseDate': _asDate(info['releaseDate']),
         'summary': _text(info['summary']),
         'rating': _asDouble(info['rating']),
@@ -773,52 +789,16 @@ class OnlineCompleteService {
       'steam' => _steamHeaders,
       _ => const {'User-Agent': 'Mozilla/5.0'},
     };
-    for (final candidate in [url, ...fallbacks]) {
-      final path = await _downloadCoverUrl(
-        mediaType: mediaType,
-        entityId: entityId,
-        sourceId: sourceId,
-        url: candidate,
-        headers: headers,
-      );
-      if (path != null) return path;
-    }
-    return null;
-  }
-
-  Future<String?> _downloadCoverUrl({
-    required String mediaType,
-    required String entityId,
-    required String sourceId,
-    required String url,
-    required Map<String, String> headers,
-  }) async {
-    if (url.isEmpty || !url.startsWith('http')) return null;
-    // 豆瓣部分封面是 .webp 地址，统一按 jpg 落盘（字节内容为服务端实际格式）
-    final normalized = sourceId == 'douban' && url.contains('.webp')
-        ? url.replaceAll('.webp', '.jpg')
-        : url;
-    try {
-      final resp = await http
-          .get(Uri.parse(normalized), headers: headers)
-          .timeout(const Duration(seconds: 20));
-      if (resp.statusCode != 200) return null;
-      final contentType = resp.headers['content-type'];
-      if (contentType != null && !contentType.startsWith('image/')) return null;
-
-      final fileName = 'cover_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final helper = ImagePathHelper.instance;
-      final targetPath = switch (mediaType) {
-        'movie' => await helper.getMoviePosterPath(entityId, fileName),
-        'book' => await helper.getBookCoverPath(entityId, fileName),
-        _ => await helper.getGameCoverPath(entityId, fileName),
-      };
-      await helper.ensureDirExists(p.dirname(targetPath));
-      await File(targetPath).writeAsBytes(resp.bodyBytes);
-      return targetPath;
-    } catch (_) {
-      return null;
-    }
+    return downloadCoverTo(
+      mediaType: mediaType,
+      entityId: entityId,
+      urls: [url, ...fallbacks],
+      headers: headers,
+      // 豆瓣部分封面是 .webp 地址，统一按 jpg 落盘（字节内容为服务端实际格式）
+      normalizeUrl: sourceId == 'douban'
+          ? (u) => u.contains('.webp') ? u.replaceAll('.webp', '.jpg') : u
+          : null,
+    );
   }
 
   // ── 解析辅助 ──────────────────────────────────────────────
@@ -841,6 +821,24 @@ class OnlineCompleteService {
     if (raw is num) return raw.toInt();
     final m = RegExp(r'\d+').firstMatch(_text(raw));
     return m == null ? 0 : int.parse(m.group(0)!);
+  }
+
+  /// 时长文本 → 分钟。豆瓣可能是「142分钟」或「2小时22分」，
+  /// 只取首个数字会把后者错解成 2 分钟，这里按小时/分钟分别取值
+  static int _durationMinutes(Object? raw) {
+    if (raw is num) return raw.toInt();
+    final text = _text(raw);
+    if (text.isEmpty) return 0;
+    final hours = RegExp(r'(\d+)\s*(?:小时|時|时|h)', caseSensitive: false)
+        .firstMatch(text);
+    final minutes = RegExp(r'(\d+)\s*(?:分钟|分鐘|分|m)', caseSensitive: false)
+        .firstMatch(text);
+    if (hours != null || minutes != null) {
+      final h = hours == null ? 0 : int.parse(hours.group(1)!);
+      final m = minutes == null ? 0 : int.parse(minutes.group(1)!);
+      return h * 60 + m;
+    }
+    return _asInt(text);
   }
 
   static double? _asDouble(Object? raw) {
@@ -879,15 +877,6 @@ class OnlineCompleteService {
     ].where((s) => s.isNotEmpty).toList();
   }
 
-  static List<String> _splitList(String text) {
-    if (text.isEmpty) return const [];
-    return text
-        .split(RegExp(r'[/、,，]'))
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-  }
-
   static String _bgmInfobox(Map<String, dynamic> data, String key) {
     for (final e in (data['infobox'] as List? ?? const [])) {
       if (e is! Map || e['key'] != key) continue;
@@ -905,7 +894,7 @@ class OnlineCompleteService {
   }
 
   static List<String> _bgmInfoboxList(Map<String, dynamic> data, String key) =>
-      _splitList(_bgmInfobox(data, key));
+      splitListValue(_bgmInfobox(data, key));
 
   /// 从 Bangumi 制作人员列表按既有职务映射取人名（去重保序）
   static List<String> _staffNames(

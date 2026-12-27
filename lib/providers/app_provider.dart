@@ -3318,6 +3318,44 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 批量更新分集（批量标记用）：单事务写入，只触碰父行一次、通知一次
+  Future<void> updateMovieEpisodesBatch(List<MovieEpisode> list) async {
+    if (list.isEmpty) return;
+    if (_cloudMovieMode) {
+      for (final e in list) {
+        await _cloudMovie.updateChild('movie_episodes', e.id, e.toJson());
+      }
+      if (_showMovieProgress ||
+          _movieProgressSummaries.containsKey(list.first.movieId)) {
+        await _reloadMovieProgressSummary(list.first.movieId);
+      }
+      notifyListeners();
+      return;
+    }
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      _requireAffectedRow(await txn.update(
+        'movies',
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [list.first.movieId],
+      ));
+      for (final e in list) {
+        await txn.update(
+          'movie_episodes',
+          e.toJson(),
+          where: 'id = ? AND is_deleted = 0',
+          whereArgs: [e.id],
+        );
+      }
+    });
+    if (_showMovieProgress ||
+        _movieProgressSummaries.containsKey(list.first.movieId)) {
+      await _reloadMovieProgressSummary(list.first.movieId);
+    }
+    notifyListeners();
+  }
+
   Future<void> removeMovieEpisode(String id) async {
     if (_cloudMovieMode) {
       // 云端截图为网络 URL，无本地目录可删；服务端硬删并 bump 父行
@@ -3429,6 +3467,44 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 批量更新章节（批量标记用）：单事务写入，只触碰父行一次、通知一次
+  Future<void> updateBookChaptersBatch(List<BookChapter> list) async {
+    if (list.isEmpty) return;
+    if (_cloudBookMode) {
+      for (final c in list) {
+        await _cloudDomain.updateChild('book_chapters', c.id, c.toJson());
+      }
+      if (_showBookProgress ||
+          _bookProgressSummaries.containsKey(list.first.bookId)) {
+        await _reloadBookProgressSummary(list.first.bookId);
+      }
+      notifyListeners();
+      return;
+    }
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      _requireAffectedRow(await txn.update(
+        'books',
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [list.first.bookId],
+      ));
+      for (final c in list) {
+        await txn.update(
+          'book_chapters',
+          c.toJson(),
+          where: 'id = ? AND is_deleted = 0',
+          whereArgs: [c.id],
+        );
+      }
+    });
+    if (_showBookProgress ||
+        _bookProgressSummaries.containsKey(list.first.bookId)) {
+      await _reloadBookProgressSummary(list.first.bookId);
+    }
+    notifyListeners();
+  }
+
   Future<void> removeBookChapter(String id) async {
     if (_cloudBookMode) {
       await _cloudDomain.deleteChild('book_chapters', id);
@@ -3533,6 +3609,44 @@ class AppProvider extends ChangeNotifier {
     _requireAffectedRow(await _gameLevelDao.updateLevel(l));
     if (_showGameProgress || _gameProgressSummaries.containsKey(l.gameId)) {
       await _reloadGameProgressSummary(l.gameId);
+    }
+    notifyListeners();
+  }
+
+  /// 批量更新关卡（批量标记用）：单事务写入，只触碰父行一次、通知一次
+  Future<void> updateGameLevelsBatch(List<GameLevel> list) async {
+    if (list.isEmpty) return;
+    if (_cloudGameMode) {
+      for (final l in list) {
+        await _cloudDomain.updateChild('game_levels', l.id, l.toJson());
+      }
+      if (_showGameProgress ||
+          _gameProgressSummaries.containsKey(list.first.gameId)) {
+        await _reloadGameProgressSummary(list.first.gameId);
+      }
+      notifyListeners();
+      return;
+    }
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      _requireAffectedRow(await txn.update(
+        'games',
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [list.first.gameId],
+      ));
+      for (final l in list) {
+        await txn.update(
+          'game_levels',
+          l.toJson(),
+          where: 'id = ? AND is_deleted = 0',
+          whereArgs: [l.id],
+        );
+      }
+    });
+    if (_showGameProgress ||
+        _gameProgressSummaries.containsKey(list.first.gameId)) {
+      await _reloadGameProgressSummary(list.first.gameId);
     }
     notifyListeners();
   }

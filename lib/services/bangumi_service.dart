@@ -305,8 +305,20 @@ class BangumiService {
         }
       }
     }
-    await _nameCache.putBatch(BangumiNameKind.character.name, characters);
-    await _nameCache.putBatch(BangumiNameKind.person.name, actors);
+    // 只写缓存里还没有的条目，避免每次拉列表都整批覆盖
+    final cachedCharacters = await _nameCache.getBatch(
+        BangumiNameKind.character.name,
+        [for (final e in characters) e.bgmId]);
+    await _nameCache.putBatch(
+      BangumiNameKind.character.name,
+      characters.where((e) => !cachedCharacters.containsKey(e.bgmId)),
+    );
+    final cachedActors = await _nameCache.getBatch(
+        BangumiNameKind.person.name, [for (final e in actors) e.bgmId]);
+    await _nameCache.putBatch(
+      BangumiNameKind.person.name,
+      actors.where((e) => !cachedActors.containsKey(e.bgmId)),
+    );
   }
 
   /// 制作人员列表写穿（中文名通常为空，空值不写）
@@ -324,7 +336,12 @@ class BangumiService {
         ));
       }
     }
-    await _nameCache.putBatch(BangumiNameKind.person.name, persons);
+    final cachedPersons = await _nameCache.getBatch(
+        BangumiNameKind.person.name, [for (final e in persons) e.bgmId]);
+    await _nameCache.putBatch(
+      BangumiNameKind.person.name,
+      persons.where((e) => !cachedPersons.containsKey(e.bgmId)),
+    );
   }
 
   /// 条目本篇分集（type=0），自动翻页拉全；元素含 ep/name/name_cn/airdate 等。

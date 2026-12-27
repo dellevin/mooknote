@@ -748,7 +748,7 @@ const Map<String, String> enSearchSync = {
       'Only updates this entry; nothing new is created',
   '可搜索或粘贴分享链接，只更新当前条目':
       'Search or paste a share link; only updates this entry',
-  '粘贴链接，或输入影视名称': 'Paste a link or enter a movie / TV title',
+  '输入影视名称': 'Enter a movie / TV title',
   '粘贴链接，或输入书名': 'Paste a link or enter a book title',
   '粘贴链接，或输入游戏名': 'Paste a link or enter a game title',
   '影视链接暂不支持，请直接搜索':
@@ -791,4 +791,12 @@ const Map<String, String> enSearchSync = {
   '剧集列表': 'Episodes',
   '该来源未提供可补全的信息':
       'This source has no information available to fill',
+  '搜索失败，请检查网络或代理（{sources}）':
+      'Search failed. Check your network or proxy ({sources})',
+  '已补全 {n} 项，剧集/目录合并失败':
+      '{n} items filled, but episode / chapter merging failed',
+  '封面下载失败': 'Cover download failed',
+  '是否跳过封面，继续应用其它已选字段？':
+      'Skip the cover and apply the other selected fields?',
+  '跳过封面': 'Skip cover',
 };

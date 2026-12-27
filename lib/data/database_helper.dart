@@ -670,20 +670,24 @@ class DatabaseHelper {
       // 秒级时长（v67）：旧数据的 duration 单位是分钟，回填秒列；
       // 模型 fromJson 对缺失/为 0 的秒值也会用分钟换算，兼容云端旧记录与旧备份
       final movieCols = await db.rawQuery('PRAGMA table_info(movies)');
-      if (!movieCols.any((c) => c['name'] == 'duration_seconds')) {
-        await db.execute(
-            'ALTER TABLE movies ADD COLUMN duration_seconds INTEGER DEFAULT 0');
+      if (movieCols.isNotEmpty) {
+        if (!movieCols.any((c) => c['name'] == 'duration_seconds')) {
+          await db.execute(
+              'ALTER TABLE movies ADD COLUMN duration_seconds INTEGER DEFAULT 0');
+        }
+        await db.execute('UPDATE movies SET duration_seconds = duration * 60 '
+            'WHERE duration_seconds = 0 AND duration > 0');
       }
-      await db.execute('UPDATE movies SET duration_seconds = duration * 60 '
-          'WHERE duration_seconds = 0 AND duration > 0');
       final episodeCols = await db.rawQuery('PRAGMA table_info(movie_episodes)');
-      if (!episodeCols.any((c) => c['name'] == 'duration_seconds')) {
+      if (episodeCols.isNotEmpty) {
+        if (!episodeCols.any((c) => c['name'] == 'duration_seconds')) {
+          await db.execute(
+              'ALTER TABLE movie_episodes ADD COLUMN duration_seconds INTEGER DEFAULT 0');
+        }
         await db.execute(
-            'ALTER TABLE movie_episodes ADD COLUMN duration_seconds INTEGER DEFAULT 0');
+            'UPDATE movie_episodes SET duration_seconds = duration * 60 '
+            'WHERE duration_seconds = 0 AND duration > 0');
       }
-      await db.execute(
-          'UPDATE movie_episodes SET duration_seconds = duration * 60 '
-          'WHERE duration_seconds = 0 AND duration > 0');
     }
     if (oldVersion < 68) {
       // Bangumi 译名缓存（仅本地，不进备份与同步）

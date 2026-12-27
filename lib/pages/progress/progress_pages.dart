@@ -47,6 +47,7 @@ class ProgressConfig<T> {
   final Future<void> Function(AppProvider p, T item) add;
   final Future<void> Function(AppProvider p, List<T> items) addBatch;
   final Future<void> Function(AppProvider p, T item) update;
+  final Future<void> Function(AppProvider p, List<T> items) updateBatch;
   final Future<void> Function(AppProvider p, String id) remove;
 
   final String Function(T) idOf;
@@ -111,6 +112,7 @@ class ProgressConfig<T> {
     required this.add,
     required this.addBatch,
     required this.update,
+    required this.updateBatch,
     required this.remove,
     required this.idOf,
     required this.parentOf,
@@ -147,6 +149,7 @@ class ProgressConfig<T> {
     add: (p, e) => p.addMovieEpisode(e),
     addBatch: (p, list) => p.addMovieEpisodesBatch(list),
     update: (p, e) => p.updateMovieEpisode(e),
+    updateBatch: (p, list) => p.updateMovieEpisodesBatch(list),
     remove: (p, id) => p.removeMovieEpisode(id),
     idOf: (e) => e.id,
     parentOf: (e) => e.movieId,
@@ -226,6 +229,7 @@ class ProgressConfig<T> {
     add: (p, c) => p.addBookChapter(c),
     addBatch: (p, list) => p.addBookChaptersBatch(list),
     update: (p, c) => p.updateBookChapter(c),
+    updateBatch: (p, list) => p.updateBookChaptersBatch(list),
     remove: (p, id) => p.removeBookChapter(id),
     idOf: (c) => c.id,
     parentOf: (c) => c.bookId,
@@ -299,6 +303,7 @@ class ProgressConfig<T> {
     add: (p, l) => p.addGameLevel(l),
     addBatch: (p, list) => p.addGameLevelsBatch(list),
     update: (p, l) => p.updateGameLevel(l),
+    updateBatch: (p, list) => p.updateGameLevelsBatch(list),
     remove: (p, id) => p.removeGameLevel(id),
     idOf: (l) => l.id,
     parentOf: (l) => l.gameId,
@@ -839,17 +844,16 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
         .where((item) => selectedIds.contains(_cfg.idOf(item)))
         .toList();
     _exitSelect();
-    for (final item in items) {
-      await _cfg.update(
-        provider,
+    // 单事务批量写入：不再逐条 update（避免 N 次进度汇总查询与重建）
+    await _cfg.updateBatch(provider, [
+      for (final item in items)
         _cfg.edit(
           item,
           done: true,
           date: pickDate ? picked : _cfg.dateOf(item),
           updatedAt: now,
         ),
-      );
-    }
+    ]);
     await _load();
   }
 
@@ -864,12 +868,9 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
             selectedIds.contains(_cfg.idOf(item)) && _cfg.dateOf(item) != null)
         .toList();
     _exitSelect();
-    for (final item in items) {
-      await _cfg.update(
-        provider,
-        _cfg.edit(item, date: null, updatedAt: now),
-      );
-    }
+    await _cfg.updateBatch(provider, [
+      for (final item in items) _cfg.edit(item, date: null, updatedAt: now),
+    ]);
     await _load();
   }
 

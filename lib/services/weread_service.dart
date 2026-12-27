@@ -1,12 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as p;
 
-import '../utils/image_path_helper.dart';
+import '../utils/cover_downloader.dart';
+import '../utils/text_utils.dart';
 
 /// 网络不通 / 请求失败
 class WereadNetworkException implements Exception {}
@@ -66,8 +64,7 @@ class WereadService {
   static const int maxPages = 3;
 
   static const Map<String, String> _headers = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-        'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'User-Agent': webUserAgent,
     'Accept-Language': 'zh-CN,zh;q=0.9',
   };
 
@@ -97,27 +94,13 @@ class WereadService {
   }
 
   /// 下载封面到本地书籍封面目录，失败返回 null
-  Future<String?> downloadCover(String url, String bookId) async {
-    if (url.isEmpty || !url.startsWith('http')) return null;
-    try {
-      final resp = await http
-          .get(Uri.parse(url), headers: _headers)
-          .timeout(const Duration(seconds: 15));
-      if (resp.statusCode != 200) return null;
-      final contentType = resp.headers['content-type'];
-      if (contentType != null && !contentType.startsWith('image/')) return null;
-
-      final fileName = 'cover_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final targetPath =
-          await ImagePathHelper.instance.getBookCoverPath(bookId, fileName);
-      await ImagePathHelper.instance.ensureDirExists(p.dirname(targetPath));
-      await File(targetPath).writeAsBytes(resp.bodyBytes);
-      return targetPath;
-    } catch (e) {
-      debugPrint('微信读书封面下载失败: $e');
-      return null;
-    }
-  }
+  Future<String?> downloadCover(String url, String bookId) => downloadCoverTo(
+        mediaType: 'book',
+        entityId: bookId,
+        urls: [url],
+        headers: _headers,
+        timeout: const Duration(seconds: 15),
+      );
 
   static List<WereadSearchItem> _parseBooks(List raw) {
     final items = <WereadSearchItem>[];

@@ -13,6 +13,7 @@ import '../../utils/book_format.dart';
 import '../../utils/slide_up_page_route.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/app_overlay.dart';
 import '../../widgets/douban_network_image.dart';
 
 /// 在线补全：搜索候选列表（链接解析时直接进入对比页）
@@ -59,13 +60,21 @@ class _OnlineCompletePageState extends State<OnlineCompletePage> {
       _loading = true;
       _error = null;
     });
-    final list = await _service.searchAll(
+    final outcome = await _service.searchAll(
         widget.mediaType, widget.request.keyword, widget.request.sourceIds);
     if (!mounted) return;
     setState(() {
       _loading = false;
-      _candidates = list;
       _expandedSources.clear();
+      if (outcome.items.isEmpty && outcome.failedSources.isNotEmpty) {
+        // 全部来源请求失败时不要显示「未找到相关内容」，否则网络/代理问题会被误判
+        _candidates = const [];
+        _error = '搜索失败，请检查网络或代理（{sources}）'.trf({
+          'sources': outcome.failedSources.map((s) => s.tr).join('、'),
+        });
+      } else {
+        _candidates = outcome.items;
+      }
     });
   }
 
@@ -536,6 +545,9 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
   final Set<String> _selected = {};
   bool _applying = false;
   String? _downloadedCover;
+
+  /// 父实体已写入但剧集/目录合并失败（部分完成）
+  bool _partialMergeFailed = false;
 
   String get _entityId => switch (widget.entity) {
         Movie m => m.id,
@@ -1050,6 +1062,7 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
     final selected = Set<String>.from(_selected);
     setState(() => _applying = true);
     final provider = context.read<AppProvider>();
+    _partialMergeFailed = false;
     try {
       if (selected.contains('cover')) {
         final url = _text(widget.result.fields['cover']);
@@ -1062,8 +1075,11 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
           fallbacks: widget.result.coverFallbacks,
         );
         if (_downloadedCover == null) {
-          if (mounted) ToastUtil.show(context, '封面下载失败，请稍后重试'.tr);
-          return;
+          if (!mounted) return;
+          // 封面失败不拖累其它字段：询问后跳过封面继续写
+          final skip = await _confirmSkipCover();
+          if (skip != true) return;
+          selected.remove('cover');
         }
       }
       if (widget.mediaType == 'movie') {
@@ -1074,13 +1090,49 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
         await _applyGame(provider, selected);
       }
       if (!mounted) return;
-      ToastUtil.show(context, '已补全 {n} 项'.trf({'n': selected.length}));
+      ToastUtil.show(
+          context,
+          _partialMergeFailed
+              ? '已补全 {n} 项，剧集/目录合并失败'.trf({'n': selected.length})
+              : '已补全 {n} 项'.trf({'n': selected.length}));
       Navigator.of(context).pop(true);
     } catch (_) {
       if (mounted) ToastUtil.show(context, '应用失败，请稍后重试'.tr);
     } finally {
       if (mounted) setState(() => _applying = false);
     }
+  }
+
+  /// 封面下载失败时询问是否跳过；返回 true 表示跳过封面继续应用
+  Future<bool?> _confirmSkipCover() {
+    final colors = Theme.of(context).colorScheme;
+    return appDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: colors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('封面下载失败'.tr,
+            style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurface)),
+        content: Text('是否跳过封面，继续应用其它已选字段？'.tr,
+            style: TextStyle(
+                fontSize: 14,
+                color: colors.onSurface.withValues(alpha: 0.7))),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: Text('取消'.tr),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: Text('跳过封面'.tr),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _applyMovie(AppProvider provider, Set<String> selected) async {
@@ -1108,7 +1160,13 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
     }
     await provider.updateMovie(updated.copyWith(updatedAt: DateTime.now()));
     if (selected.contains('parts') && widget.result.parts.isNotEmpty) {
-      await _mergeEpisodes(provider, current.id);
+      try {
+        await _mergeEpisodes(provider, current.id);
+      } catch (e) {
+        // 父实体已写入，只有剧集合并失败：提示"部分完成"，不整体报失败
+        debugPrint('[在线补全] 分集合并失败: $e');
+        _partialMergeFailed = true;
+      }
     }
   }
 
@@ -1139,7 +1197,12 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
     }
     await provider.updateBook(updated.copyWith(updatedAt: DateTime.now()));
     if (selected.contains('parts') && widget.result.parts.isNotEmpty) {
-      await _mergeChapters(provider, current.id);
+      try {
+        await _mergeChapters(provider, current.id);
+      } catch (e) {
+        debugPrint('[在线补全] 目录合并失败: $e');
+        _partialMergeFailed = true;
+      }
     }
   }
 

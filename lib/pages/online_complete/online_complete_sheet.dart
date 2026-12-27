@@ -58,7 +58,7 @@ class _OnlineCompleteSheetState extends State<_OnlineCompleteSheet> {
   }
 
   String get _hint => switch (widget.mediaType) {
-        'movie' => '粘贴链接，或输入影视名称',
+        'movie' => '输入影视名称',
         'book' => '粘贴链接，或输入书名',
         _ => '粘贴链接，或输入游戏名',
       };

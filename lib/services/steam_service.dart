@@ -1,13 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as p;
 
-import '../utils/image_path_helper.dart';
+import '../utils/cover_downloader.dart';
 import '../utils/steam_parser.dart';
+import '../utils/text_utils.dart';
 import 'api_proxy_client.dart';
 
 /// 网络不通 / 请求失败
@@ -70,8 +68,7 @@ class SteamService {
   static const int pageSize = 50;
 
   static const Map<String, String> _headers = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-        'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'User-Agent': webUserAgent,
     'Accept-Language': 'zh-CN,zh;q=0.9',
     'Referer': 'https://store.steampowered.com/',
   };
@@ -170,34 +167,14 @@ class SteamService {
   /// 下载封面到本地游戏封面目录：
   /// 竖图 600×900 → 竖图 300×450 → header 横图（DLC / 工具类没有竖图）
   Future<String?> downloadCover(
-      int appid, String headerUrl, String gameId) async {
-    for (final url in SteamGameParser.coverCandidates(appid, headerUrl)) {
-      final path = await _downloadCover(url, gameId);
-      if (path != null) return path;
-    }
-    return null;
-  }
-
-  Future<String?> _downloadCover(String url, String gameId) async {
-    try {
-      final resp = await _client
-          .get(Uri.parse(url), headers: _headers)
-          .timeout(const Duration(seconds: 20));
-      if (resp.statusCode != 200) return null;
-      final contentType = resp.headers['content-type'];
-      if (contentType != null && !contentType.startsWith('image/')) return null;
-
-      final fileName = 'cover_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final targetPath =
-          await ImagePathHelper.instance.getGameCoverPath(gameId, fileName);
-      await ImagePathHelper.instance.ensureDirExists(p.dirname(targetPath));
-      await File(targetPath).writeAsBytes(resp.bodyBytes);
-      return targetPath;
-    } catch (e) {
-      debugPrint('Steam 封面下载失败: $e');
-      return null;
-    }
-  }
+          int appid, String headerUrl, String gameId) =>
+      downloadCoverTo(
+        mediaType: 'game',
+        entityId: gameId,
+        urls: SteamGameParser.coverCandidates(appid, headerUrl),
+        headers: _headers,
+        client: _client,
+      );
 
   /// 测试代理连通性：拿到一条搜索结果即视为成功
   static Future<bool> testConnection(String proxy) async {

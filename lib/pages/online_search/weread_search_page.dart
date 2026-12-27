@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_strings.dart';
 import '../../services/weread_service.dart';
+import '../../utils/text_utils.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/weread_parser.dart';
@@ -152,7 +153,7 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
     try {
       // 详情页失败不阻塞：回退为搜索结果字段（缺失留空）
       final detail = await WereadBookParser.fetch(item.deepLink);
-      final coverUrl = _firstNonEmpty(
+      final coverUrl = firstNonEmpty(
           [detail?['coverUrl']?.toString(), item.coverUrl]);
       final coverPath = await _service.downloadCover(coverUrl, item.bookId);
       if (!mounted) return;
@@ -167,45 +168,28 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
 
   Map<String, dynamic> _buildPrefill(WereadSearchItem item,
       Map<String, dynamic>? detail, String? coverPath) {
-    final title = _firstNonEmpty(
+    final title = firstNonEmpty(
         [detail?['title']?.toString(), item.title]);
-    final author = _firstNonEmpty(
+    final author = firstNonEmpty(
         [detail?['author']?.toString(), item.author]);
-    final summary = _firstNonEmpty(
+    final summary = firstNonEmpty(
         [detail?['summary']?.toString().trim(), item.intro]);
-    final publisher = _firstNonEmpty(
+    final publisher = firstNonEmpty(
         [detail?['publisher']?.toString(), item.publisher]);
     return {
       'title': title,
-      'authors': _splitList(author),
-      'translators': _splitList(detail?['translator']?.toString()),
+      'authors': splitListValue(author),
+      'translators': splitListValue(detail?['translator']?.toString()),
       'publisher': publisher,
       'isbn': detail?['isbn']?.toString() ?? '',
       'publishDate':
           DateTime.tryParse(detail?['releaseDate']?.toString() ?? ''),
       'wordCount': detail?['wordCount'],
       'summary': summary,
-      'genres': _splitList(detail?['genres']?.toString()),
+      'genres': splitListValue(detail?['genres']?.toString()),
       'chapters': detail?['chapters'] ?? const [],
       'coverPath': coverPath,
     };
-  }
-
-  static String _firstNonEmpty(List<String?> values) {
-    for (final v in values) {
-      final s = v?.trim() ?? '';
-      if (s.isNotEmpty) return s;
-    }
-    return '';
-  }
-
-  static List<String> _splitList(String? value) {
-    if (value == null) return const [];
-    return value
-        .split(RegExp(r'[/、,，]'))
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
   }
 
   // ── 界面 ────────────────────────────────────────────────
