@@ -1107,6 +1107,12 @@ class UserPrefs extends ChangeNotifier {
   Future<bool> setDoubanSearchSegment(String value) =>
       _setString('doubanSearchSegment', value);
 
+  // ========== Steam 搜索 ==========
+
+  /// Steam 专用 HTTP 代理（host:port，空=不走代理）
+  String get steamProxy => prefs.getString('steamProxy') ?? '';
+  Future<bool> setSteamProxy(String value) => _setString('steamProxy', value);
+
   // ========== 版本更新 ==========
 
   /// 已忽略的版本号（不再提示更新）

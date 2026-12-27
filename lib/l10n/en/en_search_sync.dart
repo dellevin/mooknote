@@ -341,6 +341,26 @@ const Map<String, String> enSearchSync = {
   '请输入豆瓣链接': 'Please enter a Douban link',
   '请输入番茄小说链接': 'Please enter a Fanqie Novel link',
 
+  // ── Steam 搜索 ──
+  'Steam 商店': 'Steam store',
+  'Steam 搜索': 'Steam Search',
+  '搜索 Steam 商店游戏，免登录': 'Search Steam store games without signing in',
+  '免登录，无需 API Key': 'No sign-in or API key required',
+  '搜索 Steam 游戏...': 'Search Steam games...',
+  '输入游戏名称搜索 Steam 商店': 'Search the Steam store by game name',
+  '去设置代理': 'Configure proxy',
+  '部分网络无法直连 Steam 商店，可配置代理后重试':
+      'Some networks cannot reach the Steam store directly. Configure a proxy and retry',
+  'Steam 商店无需登录即可搜索，无需 API Key':
+      'Steam store search needs no sign-in and no API key',
+  '代理仅对搜索接口生效，封面图片仍走直连（不支持 SOCKS5）':
+      'The proxy only applies to search APIs; cover images still load directly '
+      '(SOCKS5 is not supported)',
+  'Steam 未公开开放搜索接口，页面结构变化时可能解析失败':
+      'Steam does not officially expose a search API; parsing may break if the '
+      'page structure changes',
+  '连接正常': 'Connection OK',
+
   // ── WebDAV 同步 ──
   '请输入服务器地址': 'Please enter the server URL',
   '请输入用户名': 'Please enter the username',

@@ -8,6 +8,7 @@ import 'enhanced_search_settings_page.dart';
 import 'tmdb_settings_page.dart';
 import 'bangumi_settings_page.dart';
 import 'douban_settings_page.dart';
+import 'steam_settings_page.dart';
 
 /// 在线搜索 API 设置入口：聚合增强搜索 / TMDB / Bangumi / 豆瓣四个数据源
 class OnlineSearchApiSettingsPage extends StatefulWidget {
@@ -117,6 +118,15 @@ class _OnlineSearchApiSettingsPageState
                   title: '豆瓣搜索'.tr,
                   subtitle: '登录豆瓣后搜索影视和书籍，支持翻页'.tr,
                   page: const DoubanSettingsPage(),
+                ),
+                _divider(colors),
+                _buildItem(
+                  context,
+                  icon: Icons.sports_esports_outlined,
+                  svgAsset: 'assets/svg/steam_search.svg',
+                  title: 'Steam 搜索'.tr,
+                  subtitle: '搜索 Steam 商店游戏，免登录'.tr,
+                  page: const SteamSettingsPage(),
                 ),
               ],
             ),

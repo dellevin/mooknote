@@ -12,9 +12,11 @@ import '../../utils/douban_parser.dart';
 import '../../utils/search_sources.dart';
 import '../../utils/slide_up_page_route.dart';
 import '../../utils/user_prefs.dart';
+import '../../services/steam_service.dart';
 import '../../l10n/app_strings.dart';
 import '../../widgets/app_back_button.dart';
 import '../online_search/search_hub_page.dart';
+import '../online_search/steam_search_page.dart';
 
 /// 快捷添加页 — 统一链接入口，解析类型与规则在 WebView 中选择。
 class QuickAddPage extends StatefulWidget {
@@ -480,6 +482,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
       'douban' => 'assets/svg/douban_search.svg',
       'tmdb' => 'assets/svg/tmdb_search.svg',
       'bangumi' => 'assets/svg/bangumi_search.svg',
+      'steam' => 'assets/svg/steam_search.svg',
       _ => null,
     };
     return Container(
@@ -509,9 +512,11 @@ class _QuickAddPageState extends State<QuickAddPage> {
     UserPrefs().setLastQuickAddCategory(_category);
     await UserPrefs().markRecentSearchSource(_category, source.id);
     if (!mounted) return;
-    await Navigator.of(context).push(
-      SlideUpPageRoute(page: SearchHubPage(initialMode: source.hubMode)),
-    );
+    // 无 hubMode 的来源（Steam）走独立搜索页，不并入首页搜索中心的来源切换
+    final Widget page = source.hubMode == null
+        ? const SteamSearchPage()
+        : SearchHubPage(initialMode: source.hubMode);
+    await Navigator.of(context).push(SlideUpPageRoute(page: page));
     // 返回后按最新「最近使用」重排磁贴
     if (mounted) setState(() {});
   }
@@ -645,8 +650,12 @@ class _QuickAddPageState extends State<QuickAddPage> {
         : info['author'];
 
     // 尽力下载封面，失败不阻塞。
-    final coverPath =
-        await _downloadCover(info['coverUrl']?.toString() ?? '', id);
+    // Steam：竖图 600×900 → 竖图 300×450 → header 横图；其余来源单图直下
+    final appId = int.tryParse(info['appid']?.toString() ?? '');
+    final coverPath = appId != null
+        ? await _downloadSteamCover(
+            appId, info['headerImage']?.toString() ?? '', id)
+        : await _downloadCover(info['coverUrl']?.toString() ?? '', id);
 
     if (!mounted) return;
 
@@ -711,6 +720,13 @@ class _QuickAddPageState extends State<QuickAddPage> {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Steam 封面：竖图优先，DLC / 工具类回退 header 横图
+  Future<String?> _downloadSteamCover(
+      int appId, String headerUrl, String id) {
+    SteamService.instance.configure(proxy: UserPrefs().steamProxy);
+    return SteamService.instance.downloadCover(appId, headerUrl, id);
   }
 
   /// 下载封面到本地，返回本地路径；失败返回 null。

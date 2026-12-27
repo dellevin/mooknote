@@ -11,7 +11,7 @@ class SearchSource {
     required this.categories,
     required this.description,
     required this.availability,
-    required this.hubMode,
+    this.hubMode,
     this.networkHint = SearchSourceNetworkHint.none,
   });
 
@@ -29,8 +29,8 @@ class SearchSource {
   /// 是否可用：跟随来源自身的既有设置，不新增开关
   final bool Function() availability;
 
-  /// SearchHubPage 的模式号
-  final int hubMode;
+  /// SearchHubPage 的模式号；null=独立搜索页（不进搜索中心）
+  final int? hubMode;
 
   final SearchSourceNetworkHint networkHint;
 }
@@ -38,11 +38,19 @@ class SearchSource {
 /// 快捷添加搜索来源注册表。
 /// 固定推荐顺序（最近使用置顶后按此补齐）：
 /// Steam → 豆瓣 → 微信读书 → TMDB → Bangumi → 增强搜索；
-/// 各类型过滤后即为：观影 豆瓣→TMDB→Bangumi→增强搜索，阅读 豆瓣→Bangumi→增强搜索，游戏 豆瓣→Bangumi。
+/// 各类型过滤后即为：观影 豆瓣→TMDB→Bangumi→增强搜索，阅读 豆瓣→Bangumi→增强搜索，
+/// 游戏 Steam→豆瓣→Bangumi。
 class SearchSources {
   SearchSources._();
 
   static final List<SearchSource> all = [
+    SearchSource(
+      id: 'steam',
+      label: 'Steam',
+      categories: const {'game'},
+      description: 'Steam 商店',
+      availability: () => true,
+    ),
     SearchSource(
       id: 'douban',
       label: '豆瓣',

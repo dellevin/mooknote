@@ -38,20 +38,36 @@ class SteamGameParser {
     }
     // 年龄验证页未绕过 / 页面结构异常
     if (!html.contains('appHubAppName')) return null;
-    return _parse(html);
+    return _parse(html, int.tryParse(id) ?? 0);
   }
 
-  static Map<String, dynamic> _parse(String html) {
+  /// 竖版封面（图书馆胶囊图）：retina=true 为 600×900，否则 300×450
+  static String libraryCoverUrl(int appId, {bool retina = true}) =>
+      'https://cdn.akamai.steamstatic.com/steam/apps/$appId/'
+      'library_600x900${retina ? '_2x' : ''}.jpg';
+
+  /// 封面回退链：竖图 600×900 → 竖图 300×450 → header 横图
+  /// （DLC / 工具类 appid 没有竖图，需回退宽图）
+  static List<String> coverCandidates(int appId, String headerUrl) => [
+        if (appId > 0) libraryCoverUrl(appId),
+        if (appId > 0) libraryCoverUrl(appId, retina: false),
+        if (headerUrl.isNotEmpty) headerUrl,
+      ];
+
+  static Map<String, dynamic> _parse(String html, int appId) {
     final info = <String, dynamic>{};
 
     // 标题
     info['title'] =
         _clean(_first(html, RegExp(r'id="appHubAppName"[^>]*>([\s\S]*?)</div>')));
 
-    // 封面（header 横图）
-    info['coverUrl'] = _first(html,
-            RegExp(r'class="game_header_image_full"[^>]*src="([^"]+)"')) ??
+    // 封面：优先竖图（按 appid 构造），header 横图保留作回退
+    final header = _first(
+            html, RegExp(r'class="game_header_image_full"[^>]*src="([^"]+)"')) ??
         '';
+    info['appid'] = appId;
+    info['headerImage'] = header;
+    info['coverUrl'] = appId > 0 ? libraryCoverUrl(appId) : header;
 
     // 简介
     info['summary'] = _clean(_first(html,
@@ -105,6 +121,18 @@ class SteamGameParser {
   }
 
   static String? _first(String html, RegExp re) => re.firstMatch(html)?[1];
+
+  /// 剥离 HTML 标签并反转义（供搜索服务复用）
+  static String cleanText(String? s) => _clean(s);
+
+  /// 反转义 HTML 实体（供搜索服务解析 data-tooltip-html 等属性）
+  static String unescapeHtml(String s) => _unescape(s);
+
+  /// 「2023 年 5 月 26 日」/「2023 年 5 月」→ DateTime；无法识别返回 null
+  static DateTime? parseDate(String? s) {
+    final normalized = _normalizeDate(s ?? '');
+    return normalized.isEmpty ? null : DateTime.tryParse(normalized);
+  }
 
   static String _clean(String? s) => _unescape(
           (s ?? '').replaceAll(RegExp(r'<[^>]+>'), ''))
