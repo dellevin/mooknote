@@ -23,6 +23,7 @@ class SteamSearchItem {
     this.reviewPercent,
     this.priceText = '',
     this.platforms = const [],
+    this.imageUrl = '',
   });
 
   final int appid;
@@ -41,6 +42,9 @@ class SteamSearchItem {
   final String priceText;
 
   final List<String> platforms;
+
+  /// 搜索结果行的胶囊图（新上架游戏可能没有 library 竖图，用作回退）
+  final String imageUrl;
 
   /// 竖版封面（300×450）
   String get coverUrl => SteamGameParser.libraryCoverUrl(appid, retina: false);
@@ -248,6 +252,9 @@ class SteamService {
           ? ''
           : _collapse(SteamGameParser.cleanText(priceMatches.last[1]));
 
+      final imageUrl = SteamGameParser.unescapeHtml(
+          RegExp(r'<img\s+src="([^"]+)"').firstMatch(body)?[1] ?? '');
+
       items.add(SteamSearchItem(
         appid: appid,
         title: title,
@@ -260,6 +267,7 @@ class SteamService {
           if (body.contains('platform_img mac')) 'macOS',
           if (body.contains('platform_img linux')) 'SteamOS + Linux',
         ],
+        imageUrl: imageUrl,
       ));
     }
     return items;

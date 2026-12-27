@@ -22,6 +22,7 @@ import '../../utils/duration_format.dart';
 import '../../utils/markdown_utils.dart';
 import '../../utils/person_name_matcher.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/slide_up_page_route.dart';
 import '../../widgets/work_people_section.dart';
 import '../../widgets/person_name_link.dart';
 import '../../widgets/character_preview_section.dart';
@@ -33,6 +34,8 @@ import 'movie_share_page.dart';
 import 'movie_web_search_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
+import '../online_complete/online_complete_page.dart';
+import '../online_complete/online_complete_sheet.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/frosted_detail_theme.dart';
 import '../../l10n/app_strings.dart';
@@ -1985,12 +1988,29 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
       onEdit: () => _navigateToEdit(context),
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(movie),
+      onOnlineComplete: () => _openOnlineComplete(movie),
       onGlobalSearch: _hasValidMovieSearchToken &&
               UserPrefs().movieWebSearchEnabled
           ? () => _openGlobalSearch(movie)
           : null,
       onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: movie.id, mediaType: 'movie', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
     );
+  }
+
+  Future<void> _openOnlineComplete(Movie movie) async {
+    final request = await showOnlineCompleteSheet(
+      context,
+      mediaType: 'movie',
+      initialText: movie.title,
+    );
+    if (request == null || !mounted) return;
+    await Navigator.of(context).push(SlideUpPageRoute(
+      page: OnlineCompletePage(
+        mediaType: 'movie',
+        entity: movie,
+        request: request,
+      ),
+    ));
   }
 
   Future<void> _verifyMovieSearchToken() async {

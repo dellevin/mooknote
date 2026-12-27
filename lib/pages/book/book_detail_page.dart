@@ -16,6 +16,7 @@ import '../../data/detail_page/detail_page_design_dao.dart';
 import '../../data/detail_page/detail_page_design_refresh.dart';
 import '../detail_page/detail_page_design_list_page.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/slide_up_page_route.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/work_people_section.dart';
 import '../../widgets/person_name_link.dart';
@@ -30,6 +31,8 @@ import 'book_excerpts_page.dart';
 import 'book_share_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
+import '../online_complete/online_complete_page.dart';
+import '../online_complete/online_complete_sheet.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/frosted_detail_theme.dart';
 import 'package:mooknote/l10n/app_strings.dart';
@@ -1663,8 +1666,25 @@ class _BookDetailPageState extends State<BookDetailPage> {
       onEdit: () => _navigateToEdit(context),
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(book),
+      onOnlineComplete: () => _openOnlineComplete(book),
       onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: book.id, mediaType: 'book', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
     );
+  }
+
+  Future<void> _openOnlineComplete(Book book) async {
+    final request = await showOnlineCompleteSheet(
+      context,
+      mediaType: 'book',
+      initialText: book.title,
+    );
+    if (request == null || !mounted) return;
+    await Navigator.of(context).push(SlideUpPageRoute(
+      page: OnlineCompletePage(
+        mediaType: 'book',
+        entity: book,
+        request: request,
+      ),
+    ));
   }
 
   /// 固定在顶部的导航栏（纯色，与主体一致）

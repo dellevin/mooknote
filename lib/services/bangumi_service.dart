@@ -89,22 +89,26 @@ class BangumiService {
 
   // ── 请求 ──────────────────────────────────────────────
 
-  Future<Map<String, String>> _headers() async {
+  Future<Map<String, String>> _headers({bool withAuth = true}) async {
     final headers = <String, String>{
       'User-Agent': await userAgent(),
       'accept': 'application/json',
     };
     // 未配置 Token 时走公开端点；空 Bearer 会被服务端判为 401
-    if (_token.isNotEmpty) headers['Authorization'] = 'Bearer $_token';
+    if (withAuth && _token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $_token';
+    }
     return headers;
   }
 
   Future<Object?> _send(String method, String path,
-      {Map<String, dynamic>? body, Map<String, String> query = const {}}) async {
+      {Map<String, dynamic>? body,
+      Map<String, String> query = const {},
+      bool withAuth = true}) async {
     http.Response resp;
     try {
       final uri = Uri.parse('$_base$path').replace(queryParameters: query);
-      final headers = await _headers();
+      final headers = await _headers(withAuth: withAuth);
       if (method == 'POST') {
         resp = await _client
             .post(uri,
@@ -129,14 +133,19 @@ class BangumiService {
   }
 
   Future<Map<String, dynamic>> _request(String method, String path,
-      {Map<String, dynamic>? body, Map<String, String> query = const {}}) async {
-    return await _send(method, path, body: body, query: query)
-        as Map<String, dynamic>;
+      {Map<String, dynamic>? body,
+      Map<String, String> query = const {},
+      bool withAuth = true}) async {
+    return await _send(method, path,
+        body: body, query: query, withAuth: withAuth) as Map<String, dynamic>;
   }
 
   Future<List<dynamic>> _requestList(String method, String path,
-      {Map<String, dynamic>? body, Map<String, String> query = const {}}) async {
-    return await _send(method, path, body: body, query: query) as List<dynamic>;
+      {Map<String, dynamic>? body,
+      Map<String, String> query = const {},
+      bool withAuth = true}) async {
+    return await _send(method, path,
+        body: body, query: query, withAuth: withAuth) as List<dynamic>;
   }
 
   // ── 搜索 / 详情 ──────────────────────────────────────────────
@@ -318,8 +327,10 @@ class BangumiService {
     await _nameCache.putBatch(BangumiNameKind.person.name, persons);
   }
 
-  /// 条目本篇分集（type=0），自动翻页拉全；元素含 ep/name/name_cn/airdate 等
-  Future<List<dynamic>> subjectEpisodes(int id) async {
+  /// 条目本篇分集（type=0），自动翻页拉全；元素含 ep/name/name_cn/airdate 等。
+  /// [withAuth] 为 false 时匿名请求：公开分集接口在 Token 失效时会返回 401，
+  /// 调用方可用匿名方式重试。
+  Future<List<dynamic>> subjectEpisodes(int id, {bool withAuth = true}) async {
     final out = <dynamic>[];
     var offset = 0;
     while (true) {
@@ -328,7 +339,7 @@ class BangumiService {
         'type': '0',
         'limit': '100',
         'offset': '$offset',
-      });
+      }, withAuth: withAuth);
       final data = (page['data'] as List? ?? []);
       out.addAll(data);
       final total = (page['total'] as num?)?.toInt() ?? out.length;

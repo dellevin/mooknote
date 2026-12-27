@@ -8,6 +8,7 @@ class DetailActionMenu extends StatefulWidget {
   final VoidCallback? onShare;
   final VoidCallback? onGlobalSearch;
   final VoidCallback? onAddToPlaylist;
+  final VoidCallback? onOnlineComplete;
 
   const DetailActionMenu({
     super.key,
@@ -16,6 +17,7 @@ class DetailActionMenu extends StatefulWidget {
     this.onShare,
     this.onGlobalSearch,
     this.onAddToPlaylist,
+    this.onOnlineComplete,
   });
 
   @override
@@ -97,6 +99,10 @@ class _DetailActionMenuState extends State<DetailActionMenu>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
+                        if (widget.onOnlineComplete != null)
+                          action('补全'.tr, Icons.auto_fix_high_rounded,
+                            widget.onOnlineComplete!,
+                            backgroundColor: colors.secondary, foregroundColor: colors.onSecondary),
                         action('编辑'.tr, Icons.edit_outlined, widget.onEdit,
                             backgroundColor: colors.primary, foregroundColor: colors.onPrimary),
                         action('删除'.tr, Icons.delete_outline, widget.onDelete,

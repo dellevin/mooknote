@@ -740,4 +740,55 @@ const Map<String, String> enSearchSync = {
   '搜索页面地址无效': 'Invalid search page address',
   '搜索页面加载失败，请稍后重试':
       'Could not load the search page. Please try again later.',
+
+  // ── 在线补全 ──
+  '在线补全': 'Online Complete',
+  '补全': 'Complete',
+  '只更新当前条目，不会新增条目':
+      'Only updates this entry; nothing new is created',
+  '可搜索或粘贴分享链接，只更新当前条目':
+      'Search or paste a share link; only updates this entry',
+  '粘贴链接，或输入影视名称': 'Paste a link or enter a movie / TV title',
+  '粘贴链接，或输入书名': 'Paste a link or enter a book title',
+  '粘贴链接，或输入游戏名': 'Paste a link or enter a game title',
+  '影视链接暂不支持，请直接搜索':
+      'Movie / TV links are not supported; please search instead',
+  '支持豆瓣书籍、微信读书链接': 'Supports Douban book and WeRead links',
+  '支持 Steam、豆瓣游戏链接': 'Supports Steam and Douban game links',
+  '搜索来源': 'Search sources',
+  '暂无可用搜索来源，可在设置中启用':
+      'No search source available; enable one in Settings',
+  '继续': 'Continue',
+  '粘贴剪切板': 'Paste from clipboard',
+  '剪切板为空': 'Clipboard is empty',
+  '粘贴失败，请重试': 'Paste failed, please try again',
+  '请选择至少一个来源': 'Select at least one source',
+  '已解析链接': 'Link parsed',
+  '{source}还有 {n} 条结果，点击展开':
+      'Show {n} more from {source}',
+  '解析失败，请稍后重试': 'Failed to parse, please try again later',
+  '该链接仅适用于书籍': 'This link only works for books',
+  '该链接仅适用于游戏': 'This link only works for games',
+  '影视链接暂不支持，请改用搜索':
+      'Movie / TV links are not supported yet; please search instead',
+  '链接不受支持，请粘贴豆瓣书籍 / 游戏、微信读书或 Steam 链接':
+      'Unsupported link. Paste a Douban book / game, WeRead, or Steam link',
+  '链接可能已失效，请检查后重试':
+      'The link may be invalid; please check and retry',
+  '暂不支持该来源': 'This source is not supported',
+  '当前为空': 'Currently empty',
+  '原名': 'Original Title',
+  '页': 'pages',
+  '应用': 'Apply',
+  '已补全 {n} 项': '{n} items filled',
+  '应用失败，请稍后重试': 'Failed to apply, please try again later',
+  '封面下载失败，请稍后重试':
+      'Cover download failed, please try again later',
+  '当前 {n} 章': 'Current: {n} chapters',
+  '当前 {n} 集': 'Current: {n} episodes',
+  '共 {n} 集': '{n} episodes',
+  '已看 {n} 集': '{n} watched',
+  '剧集列表': 'Episodes',
+  '该来源未提供可补全的信息':
+      'This source has no information available to fill',
 };
