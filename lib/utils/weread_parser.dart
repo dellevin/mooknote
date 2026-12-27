@@ -175,6 +175,10 @@ class WereadBookParser {
     info['author'] = author;
     info['isbn'] = isbn;
 
+    // 译者：详情页内嵌 JSON 的 translator 字段（并非每本书都有）
+    info['translator'] = _unescape(
+        _first(html, RegExp(r'"translator":"([^"]*)"')) ?? '');
+
     // 封面（og:image 可直接 GET，无需 Referer）
     info['coverUrl'] = _unescape(_first(html,
             RegExp(r'<meta[^>]*property="og:image"[^>]*content="([^"]*)"', caseSensitive: false)) ??

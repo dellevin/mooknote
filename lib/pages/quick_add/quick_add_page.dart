@@ -17,6 +17,7 @@ import '../../l10n/app_strings.dart';
 import '../../widgets/app_back_button.dart';
 import '../online_search/search_hub_page.dart';
 import '../online_search/steam_search_page.dart';
+import '../online_search/weread_search_page.dart';
 
 /// 快捷添加页 — 统一链接入口，解析类型与规则在 WebView 中选择。
 class QuickAddPage extends StatefulWidget {
@@ -485,6 +486,9 @@ class _QuickAddPageState extends State<QuickAddPage> {
       'steam' => 'assets/svg/steam_search.svg',
       _ => null,
     };
+    // 微信读书沿用导入页的官方图标
+    final imageAsset =
+        id == 'weread' ? 'assets/images/imp_book/wxreader.webp' : null;
     return Container(
       width: 34,
       height: 34,
@@ -497,8 +501,13 @@ class _QuickAddPageState extends State<QuickAddPage> {
               padding: const EdgeInsets.all(7),
               child: SvgPicture.asset(svgAsset),
             )
-          : Icon(Icons.manage_search,
-              size: 19, color: colors.onSurface.withValues(alpha: 0.6)),
+          : imageAsset != null
+              ? Padding(
+                  padding: const EdgeInsets.all(7),
+                  child: Image.asset(imageAsset, fit: BoxFit.contain),
+                )
+              : Icon(Icons.manage_search,
+                  size: 19, color: colors.onSurface.withValues(alpha: 0.6)),
     );
   }
 
@@ -512,10 +521,12 @@ class _QuickAddPageState extends State<QuickAddPage> {
     UserPrefs().setLastQuickAddCategory(_category);
     await UserPrefs().markRecentSearchSource(_category, source.id);
     if (!mounted) return;
-    // 无 hubMode 的来源（Steam）走独立搜索页，不并入首页搜索中心的来源切换
-    final Widget page = source.hubMode == null
-        ? const SteamSearchPage()
-        : SearchHubPage(initialMode: source.hubMode);
+    // Steam / 微信读书走独立搜索页，不并入首页搜索中心的来源切换
+    final Widget page = switch (source.id) {
+      'steam' => const SteamSearchPage(),
+      'weread' => const WereadSearchPage(),
+      _ => SearchHubPage(initialMode: source.hubMode),
+    };
     await Navigator.of(context).push(SlideUpPageRoute(page: page));
     // 返回后按最新「最近使用」重排磁贴
     if (mounted) setState(() {});

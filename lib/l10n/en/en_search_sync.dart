@@ -361,6 +361,13 @@ const Map<String, String> enSearchSync = {
       'page structure changes',
   '连接正常': 'Connection OK',
 
+  // ── 微信读书搜索 ──
+  '电子书/网文': 'E-books / Web novels',
+  '搜索微信读书书籍...': 'Search WeRead books...',
+  '按书名或作者搜索微信读书': 'Search WeRead by title or author',
+  '微信读书最多展示前 3 页结果': 'WeRead shows at most the first 3 pages',
+  '已下架': 'Unavailable',
+
   // ── WebDAV 同步 ──
   '请输入服务器地址': 'Please enter the server URL',
   '请输入用户名': 'Please enter the username',

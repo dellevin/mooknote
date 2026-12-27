@@ -52,6 +52,13 @@ class SearchSources {
       availability: () => true,
     ),
     SearchSource(
+      id: 'weread',
+      label: '微信读书',
+      categories: const {'book'},
+      description: '电子书/网文',
+      availability: () => true,
+    ),
+    SearchSource(
       id: 'douban',
       label: '豆瓣',
       categories: const {'movie', 'book', 'game'},
