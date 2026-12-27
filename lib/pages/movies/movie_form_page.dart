@@ -16,6 +16,7 @@ import '../../widgets/fade_in_local_image.dart';
 import 'package:uuid/uuid.dart';
 import '../../models/data_models.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/duration_format.dart';
 import '../../utils/image_path_helper.dart';
 import '../../widgets/genre_selector_page.dart';
 import '../../widgets/duration_picker.dart';
@@ -771,20 +772,9 @@ class _MovieFormPageState extends State<MovieFormPage> {
     }
   }
 
-  /// 格式化时长：120 -> "2小时0分"；有秒值时按秒精确展示
-  String _formatDuration(int minutes, [int seconds = 0]) {
-    final total = seconds > 0 ? seconds : minutes * 60;
-    if (total <= 0) return '';
-    final h = total ~/ 3600;
-    final m = (total % 3600) ~/ 60;
-    final s = seconds > 0 ? total % 60 : 0;
-    final parts = <String>[];
-    if (h > 0) parts.add('{h}小时'.trf({'h': h}));
-    if (m > 0) parts.add('{m}分'.trf({'m': m}));
-    if (s > 0) parts.add('{s}秒'.trf({'s': s}));
-    if (parts.isEmpty) parts.add('{m}分'.trf({'m': 0}));
-    return parts.join('');
-  }
+  /// 格式化时长：120 -> "2小时"；有秒值时按秒精确展示
+  String _formatDuration(int minutes, [int seconds = 0]) =>
+      formatDurationText(minutes, seconds);
 
   /// 编辑剧情简介（底部弹层）
   Future<void> _editSummary() async {

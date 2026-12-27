@@ -1139,6 +1139,14 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
   String get _relation => (widget.character['relation'] ?? '').toString();
   String get _summary => (widget.character['summary'] ?? '').toString().trim();
 
+  /// 角色关联可接受的本地名（显示名 / 中文名 / 原名），
+  /// 兼容「关联时还没有中文名、之后补全」导致的名称差异
+  Set<String> get _characterNames => <String>{
+        _name.trim(),
+        (widget.character['name_cn'] ?? '').toString().trim(),
+        (widget.character['name'] ?? '').toString().trim(),
+      }..removeWhere((n) => n.isEmpty);
+
   @override
   void initState() {
     super.initState();
@@ -1177,30 +1185,32 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
   /// 本地已收藏该声优（主名或别名命中）时从"已收藏"起步；已关联则直接置为完成。
   /// 中文名补齐后会再查一次，允许从 1 升级到 2（不降级、不覆盖操作中的状态）
   Future<void> _checkCvLocal() async {
-    if (_stage == 2 || _busy) return;
-    await _ensurePeople();
-    if (!mounted || _stage == 2 || _busy) return;
-    final provider = context.read<AppProvider>();
-    final names = <String>[
-      _cvName,
-      for (final a in _actors)
-        if (a is Map) ...[
-          (a['name'] ?? '').toString(),
-          (a['name_cn'] ?? '').toString(),
-        ],
-    ];
-    final matches = findPeopleByAnyName(provider.people, names);
-    if (matches.isEmpty || !mounted) return;
-    var linked = false;
-    final localId = await widget.resolveLocalId();
-    if (localId != null && mounted) {
-      linked = await _hasCvLink(
-          provider, localId, matches.map((e) => e.id).toSet());
+    if (_actors.isEmpty || _stage == 2 || _busy) return;
+    try {
+      await _ensurePeople();
+      if (!mounted || _stage == 2 || _busy) return;
+      final provider = context.read<AppProvider>();
+      // 只按当前展示的这位声优匹配：角色可能挂多位 CV，不能把其他人的收藏算进来
+      final names = <String>[
+        _cvName,
+        (_firstActor['name'] ?? '').toString(),
+        (_firstActor['name_cn'] ?? '').toString(),
+      ];
+      final matches = findPeopleByAnyName(provider.people, names);
+      if (matches.isEmpty || !mounted) return;
+      var linked = false;
+      final localId = await widget.resolveLocalId();
+      if (localId != null && mounted) {
+        linked = await _hasCvLink(
+            provider, localId, matches.map((e) => e.id).toSet());
+      }
+      if (!mounted || _busy) return;
+      final next = linked ? 2 : 1;
+      if (next <= _stage) return;
+      setState(() => _stage = next);
+    } catch (_) {
+      // 状态回显失败不阻塞弹层使用
     }
-    if (!mounted || _busy) return;
-    final next = linked ? 2 : 1;
-    if (next <= _stage) return;
-    setState(() => _stage = next);
   }
 
   /// 该作品是否已存在这些声优中任意一位的关联（movie 还需角色名一致）
@@ -1220,39 +1230,43 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
         return rels.any((r) =>
             personIds.contains(r.personId) &&
             r.roleType == 'voiceActor' &&
-            (r.characterName ?? '') == _name);
+            _characterNames.contains((r.characterName ?? '').trim()));
     }
   }
 
   /// 角色是否已保存到本地作品（按显示名 / 原名 / 别名匹配）
   Future<void> _checkCharSaved() async {
     if (_charSaved) return;
-    final localId = await widget.resolveLocalId();
-    if (localId == null || !mounted) return;
-    final provider = context.read<AppProvider>();
-    final cn = (widget.character['name_cn'] ?? '').toString().trim();
-    final raw = (widget.character['name'] ?? '').toString();
-    final name = cn.isNotEmpty ? cn : raw;
-    bool match(String n, List<String> aliases) =>
-        n == name ||
-        n == raw ||
-        aliases.contains(name) ||
-        aliases.contains(raw);
-    var saved = false;
-    switch (widget.target) {
-      case 'book':
-        saved = (await provider.getBookCharacters(localId))
-            .any((e) => !e.isDeleted && match(e.name, e.aliases));
-        break;
-      case 'game':
-        saved = (await provider.getGameCharacters(localId))
-            .any((e) => !e.isDeleted && match(e.name, e.aliases));
-        break;
-      default:
-        saved = (await provider.getMovieCharacters(localId))
-            .any((e) => !e.isDeleted && match(e.name, e.aliases));
+    try {
+      final localId = await widget.resolveLocalId();
+      if (localId == null || !mounted) return;
+      final provider = context.read<AppProvider>();
+      final cn = (widget.character['name_cn'] ?? '').toString().trim();
+      final raw = (widget.character['name'] ?? '').toString();
+      final name = cn.isNotEmpty ? cn : raw;
+      bool match(String n, List<String> aliases) =>
+          n == name ||
+          n == raw ||
+          aliases.contains(name) ||
+          aliases.contains(raw);
+      var saved = false;
+      switch (widget.target) {
+        case 'book':
+          saved = (await provider.getBookCharacters(localId))
+              .any((e) => !e.isDeleted && match(e.name, e.aliases));
+          break;
+        case 'game':
+          saved = (await provider.getGameCharacters(localId))
+              .any((e) => !e.isDeleted && match(e.name, e.aliases));
+          break;
+        default:
+          saved = (await provider.getMovieCharacters(localId))
+              .any((e) => !e.isDeleted && match(e.name, e.aliases));
+      }
+      if (saved && mounted) setState(() => _charSaved = true);
+    } catch (_) {
+      // 状态回显失败不阻塞弹层使用
     }
-    if (saved && mounted) setState(() => _charSaved = true);
   }
 
   @override
@@ -1299,7 +1313,7 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
           roleType: 'voiceActor');
       if (mounted && person != null) setState(() => _stage = 1);
     } on BangumiAuthException {
-      if (mounted) ToastUtil.show(context, 'Token 已失效，请前往设置重新验证'.tr);
+      if (mounted) ToastUtil.show(context, 'Token 无效：请在设置中修正，或清空 Token 匿名使用'.tr);
     } on BangumiNetworkException {
       if (mounted) ToastUtil.show(context, '网络错误'.tr);
     } catch (_) {
@@ -1331,7 +1345,7 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
         ToastUtil.show(context, '已关联「{name}」'.trf({'name': _cvName}));
       }
     } on BangumiAuthException {
-      if (mounted) ToastUtil.show(context, 'Token 已失效，请前往设置重新验证'.tr);
+      if (mounted) ToastUtil.show(context, 'Token 无效：请在设置中修正，或清空 Token 匿名使用'.tr);
     } catch (_) {
       if (mounted) ToastUtil.show(context, '网络错误'.tr);
     } finally {
@@ -1358,7 +1372,7 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
         ToastUtil.show(context, '角色已存在'.tr);
       }
     } on BangumiAuthException {
-      if (mounted) ToastUtil.show(context, 'Token 已失效，请前往设置重新验证'.tr);
+      if (mounted) ToastUtil.show(context, 'Token 无效：请在设置中修正，或清空 Token 匿名使用'.tr);
     } catch (_) {
       if (mounted) ToastUtil.show(context, '网络错误'.tr);
     } finally {
@@ -1677,7 +1691,7 @@ class _BangumiPersonSheetState extends State<_BangumiPersonSheet> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'Token 已失效，请前往设置重新验证'.tr;
+          _error = 'Token 无效：请在设置中修正，或清空 Token 匿名使用'.tr;
         });
       }
     } on BangumiNetworkException {
@@ -1708,40 +1722,44 @@ class _BangumiPersonSheetState extends State<_BangumiPersonSheet> {
 
   /// 本地已存在同名或同别名人物时从"已收藏"起步；已关联则直接置为完成
   Future<void> _checkLocal() async {
-    await _ensurePeople();
-    if (!mounted || _stage != 0) return;
-    final provider = context.read<AppProvider>();
-    final matches = findPeopleByAnyName(provider.people, [
-      _name,
-      (widget.personRef['name'] ?? '').toString(),
-    ]);
-    if (matches.isEmpty || !mounted) return;
-    var linked = false;
-    final localId = await widget.resolveLocalId();
-    if (localId != null && mounted) {
-      final ids = matches.map((e) => e.id).toSet();
-      switch (widget.target) {
-        case 'book':
-          final rels = await provider.getBookPeople(localId);
-          linked = rels.any((r) =>
-              ids.contains(r.personId) && r.roleType == _roleType);
-          break;
-        case 'game':
-          final rels = await provider.getGamePeople(localId);
-          linked = rels.any((r) =>
-              ids.contains(r.personId) && r.roleType == _roleType);
-          break;
-        default:
-          final rels = await provider.getMoviePeople(localId);
-          final cn = widget.characterName ?? '';
-          linked = rels.any((r) =>
-              ids.contains(r.personId) &&
-              r.roleType == _roleType &&
-              (r.characterName ?? '') == cn);
+    try {
+      await _ensurePeople();
+      if (!mounted || _stage != 0) return;
+      final provider = context.read<AppProvider>();
+      final matches = findPeopleByAnyName(provider.people, [
+        _name,
+        (widget.personRef['name'] ?? '').toString(),
+      ]);
+      if (matches.isEmpty || !mounted) return;
+      var linked = false;
+      final localId = await widget.resolveLocalId();
+      if (localId != null && mounted) {
+        final ids = matches.map((e) => e.id).toSet();
+        switch (widget.target) {
+          case 'book':
+            final rels = await provider.getBookPeople(localId);
+            linked = rels.any((r) =>
+                ids.contains(r.personId) && r.roleType == _roleType);
+            break;
+          case 'game':
+            final rels = await provider.getGamePeople(localId);
+            linked = rels.any((r) =>
+                ids.contains(r.personId) && r.roleType == _roleType);
+            break;
+          default:
+            final rels = await provider.getMoviePeople(localId);
+            final cn = widget.characterName ?? '';
+            linked = rels.any((r) =>
+                ids.contains(r.personId) &&
+                r.roleType == _roleType &&
+                (r.characterName ?? '') == cn);
+        }
       }
+      if (!mounted || _stage != 0) return;
+      setState(() => _stage = linked ? 2 : 1);
+    } catch (_) {
+      // 状态回显失败不阻塞弹层使用
     }
-    if (!mounted || _stage != 0) return;
-    setState(() => _stage = linked ? 2 : 1);
   }
 
   @override

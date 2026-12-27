@@ -18,6 +18,7 @@ import '../../data/detail_page/detail_page_design_refresh.dart';
 import '../detail_page/detail_page_design_list_page.dart';
 import '../detail_page/detail_page_labels.dart';
 import '../../utils/user_prefs.dart';
+import '../../utils/duration_format.dart';
 import '../../utils/markdown_utils.dart';
 import '../../utils/person_name_matcher.dart';
 import '../../utils/toast_util.dart';
@@ -3519,19 +3520,10 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
-  /// 格式化时长：120 -> "2小时0分"；有秒值时按秒精确展示
+  /// 格式化时长：120 -> "2小时"；有秒值时按秒精确展示
   String _formatDuration(int minutes, [int seconds = 0]) {
-    final total = seconds > 0 ? seconds : minutes * 60;
-    if (total <= 0) return '';
-    final h = total ~/ 3600;
-    final m = (total % 3600) ~/ 60;
-    final s = seconds > 0 ? total % 60 : 0;
-    final parts = <String>[];
-    if (h > 0) parts.add('{h}小时'.trf({'h': h}));
-    if (m > 0) parts.add('{m}分'.trf({'m': m}));
-    if (s > 0) parts.add('{s}秒'.trf({'s': s}));
-    if (parts.isEmpty) parts.add('{m}分'.trf({'m': 0}));
-    return '${'时长'.tr} ${parts.join('')}';
+    final text = formatDurationText(minutes, seconds);
+    return text.isEmpty ? '' : '${'时长'.tr} $text';
   }
 
   void _navigateToEdit(BuildContext context) {

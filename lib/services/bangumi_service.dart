@@ -222,10 +222,4 @@ class BangumiService {
         : values[0] * 3600 + values[1] * 60 + values[2];
     return seconds > 0 ? seconds : 0;
   }
-
-  /// Bangumi 时长字符串（HH:MM:SS / MM:SS）转分钟，四舍五入；空或无法解析返回 0
-  static int parseDurationToMinutes(String? raw) {
-    final seconds = parseDurationToSeconds(raw);
-    return seconds <= 0 ? 0 : (seconds / 60).round();
-  }
 }

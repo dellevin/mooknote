@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../models/data_models.dart';
 import '../../providers/app_provider.dart';
 import '../../services/cloud/cloud_image_upload.dart';
+import '../../utils/duration_format.dart';
 import '../../utils/image_path_helper.dart';
 import '../../utils/image_picker_helper.dart';
 import '../../utils/user_prefs.dart';
@@ -364,29 +365,6 @@ class ProgressConfig<T> {
 
 String _fmtDate(DateTime d) =>
     '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
-
-/// 分钟 → X小时X分（列表/表单共用）
-String _fmtDuration(int minutes) {
-  if (minutes <= 0) return '';
-  final h = minutes ~/ 60;
-  final m = minutes % 60;
-  if (h > 0 && m > 0) return '{h}小时{m}分'.trf({'h': h, 'm': m});
-  if (h > 0) return '{h}小时'.trf({'h': h});
-  return '{m}分'.trf({'m': m});
-}
-
-/// 分钟 + 秒 → X小时X分X秒；秒值 >0 时优先按秒展示
-String _fmtDurationPrecise(int minutes, int seconds) {
-  if (seconds <= 0) return _fmtDuration(minutes);
-  final h = seconds ~/ 3600;
-  final m = (seconds % 3600) ~/ 60;
-  final s = seconds % 60;
-  final parts = <String>[];
-  if (h > 0) parts.add('{h}小时'.trf({'h': h}));
-  if (m > 0) parts.add('{m}分'.trf({'m': m}));
-  if (s > 0) parts.add('{s}秒'.trf({'s': s}));
-  return parts.join('');
-}
 
 /// 详情页入口卡片：显示 完成数/总数 + 进度条 + 均分，点击进入列表页
 class ProgressEntryCard<T> extends StatefulWidget {
@@ -1388,7 +1366,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     if (duration > 0 || durationSeconds > 0) {
       items.add(_buildMetadataItem(
         Icons.schedule_outlined,
-        _fmtDurationPrecise(duration, durationSeconds),
+        formatDurationText(duration, durationSeconds),
         colors,
       ));
     }
@@ -1694,7 +1672,8 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
                         icon: Icons.schedule_outlined,
                         label: _cfg.durationLabel.tr,
                         value: _durationSeconds > 0
-                            ? _fmtDurationPrecise(_duration, _durationSeconds)
+                            ? formatDurationText(
+                                _duration, _durationSeconds)
                             : '选填'.tr,
                         onTap: _editDuration,
                         colors: colors,

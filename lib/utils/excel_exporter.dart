@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../l10n/app_strings.dart';
 import '../models/data_models.dart';
+import 'duration_format.dart';
 import 'status_labels.dart';
 
 /// 数据导出为 Excel 文件
@@ -61,7 +62,7 @@ class ExcelExporter {
         _fmtDate(m.releaseDate),
         _fmtDate(m.watchDate),
         m.watchCount.toString(),
-        _fmtDurationCell(m.duration, m.durationSeconds),
+        formatDurationClock(m.duration, m.durationSeconds),
         m.summary ?? '',
         _fmtDateTime(m.createdAt),
         _fmtDateTime(m.updatedAt),
@@ -91,31 +92,29 @@ class ExcelExporter {
 
     if (episodes != null) {
       final titles = {for (final m in movies) m.id: m.title};
-      final sheet = excel['分集'.tr];
-      sheet.appendRow(_row([
+      _appendProgressSheet(
+        excel,
+        '分集'.tr,
         '影视名称'.tr,
         '集号'.tr,
-        '名称'.tr,
-        '时长'.tr,
         '已观看'.tr,
         '观看日期'.tr,
-        '评分'.tr,
-        '评价'.tr,
-        '截图数'.tr,
-      ]));
-      for (final e in episodes) {
-        sheet.appendRow(_row([
-          titles[e.movieId] ?? '',
-          '${e.episodeNo}',
-          e.title,
-          _fmtDurationCell(e.duration, e.durationSeconds),
-          e.watched ? '是'.tr : '否'.tr,
-          _fmtDate(e.watchDate),
-          e.rating?.toString() ?? '',
-          e.review,
-          '${e.images.length}',
-        ]));
-      }
+        [
+          for (final e in episodes)
+            [
+              titles[e.movieId] ?? '',
+              '${e.episodeNo}',
+              e.title,
+              formatDurationClock(e.duration, e.durationSeconds),
+              e.watched ? '是'.tr : '否'.tr,
+              _fmtDate(e.watchDate),
+              e.rating?.toString() ?? '',
+              e.review,
+              '${e.images.length}',
+            ],
+        ],
+        withDuration: true,
+      );
     }
 
     return _save(excel, '影视'.tr);
@@ -374,19 +373,7 @@ class ExcelExporter {
     return values.map((v) => TextCellValue(v)).toList();
   }
 
-  /// 分钟+秒 → H:MM:SS / MM:SS（导出用）
-  static String _fmtDurationCell(int minutes, int seconds) {
-    final total = seconds > 0 ? seconds : minutes * 60;
-    if (total <= 0) return '';
-    final h = total ~/ 3600;
-    final m = (total % 3600) ~/ 60;
-    final s = total % 60;
-    final mm = m.toString().padLeft(2, '0');
-    final ss = s.toString().padLeft(2, '0');
-    return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
-  }
-
-  /// 追加分集/章节/关卡进度 sheet
+  /// 追加分集/章节/关卡进度 sheet；[withDuration] 为 true 时在「名称」后插入「时长」列
   static void _appendProgressSheet(
       Excel excel,
       String sheetName,
@@ -394,12 +381,14 @@ class ExcelExporter {
       String seqHeader,
       String doneHeader,
       String dateHeader,
-      List<List<String>> rows) {
+      List<List<String>> rows,
+      {bool withDuration = false}) {
     final sheet = excel[sheetName];
     sheet.appendRow(_row([
       entityHeader,
       seqHeader,
       '名称'.tr,
+      if (withDuration) '时长'.tr,
       doneHeader,
       dateHeader,
       '评分'.tr,
