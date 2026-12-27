@@ -799,4 +799,6 @@ const Map<String, String> enSearchSync = {
   '是否跳过封面，继续应用其它已选字段？':
       'Skip the cover and apply the other selected fields?',
   '跳过封面': 'Skip cover',
+  '在线数据来自豆瓣、TMDB、Bangumi、Steam、微信读书等第三方网站，仅供个人整理收藏使用；请遵守各平台用户协议，勿用于商业用途。':
+      'Online data comes from third-party sites such as Douban, TMDB, Bangumi, Steam, and WeRead, and is intended for personal organization only. Please follow the terms of service of each platform and do not use the data commercially.',
 };

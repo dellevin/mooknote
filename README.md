@@ -90,6 +90,10 @@ flutter build appbundle --release --dart-define-from-file=config/production.json
 
 数据已对接 7w+o。所有影视书籍来源皆为网络资源收集，部分数据可能会有偏差，如数据有问题，也请联系开发者及时修复。
 
+## 数据来源与使用声明
+
+在线搜索 / 在线补全的条目数据来自豆瓣、TMDB、Bangumi、Steam、微信读书等第三方网站，仅供个人整理收藏使用；请遵守各平台用户协议，勿用于商业用途。封面等图片仅缓存于本机。
+
 ## 开源协议
 
 本项目采用 [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html) 开源协议。

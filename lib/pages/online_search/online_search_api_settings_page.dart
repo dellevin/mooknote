@@ -131,6 +131,18 @@ class _OnlineSearchApiSettingsPageState
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+            child: Text(
+              '在线数据来自豆瓣、TMDB、Bangumi、Steam、微信读书等第三方网站，仅供个人整理收藏使用；请遵守各平台用户协议，勿用于商业用途。'
+                  .tr,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.6,
+                color: colors.onSurface.withValues(alpha: 0.35),
+              ),
+            ),
+          ),
         ],
       ),
     );
