@@ -143,6 +143,8 @@ class ExcelExporter {
       '简介'.tr,
       '创建时间'.tr,
       '更新时间'.tr,
+      '字数'.tr,
+      '页数'.tr,
     ]));
 
     final statusMap = {
@@ -168,6 +170,8 @@ class ExcelExporter {
         b.summary ?? '',
         _fmtDateTime(b.createdAt),
         _fmtDateTime(b.updatedAt),
+        b.wordCount > 0 ? b.wordCount.toString() : '',
+        b.pageCount > 0 ? b.pageCount.toString() : '',
       ]));
     }
 

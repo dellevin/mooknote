@@ -8,7 +8,7 @@ import '../models/data_models.dart';
 
 /// 数据库帮助类 - 管理数据库的创建和版本控制
 class DatabaseHelper {
-  static const int databaseVersion = 68;
+  static const int databaseVersion = 69;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
   static Completer<void>? _reopenCompleter;
@@ -689,6 +689,20 @@ class DatabaseHelper {
       // Bangumi 译名缓存（仅本地，不进备份与同步）
       await _createBangumiNameCacheTable(db);
     }
+    if (oldVersion < 69) {
+      // 书籍字数 / 页数（0=未知，两列互不换算）
+      final cols = await db.rawQuery('PRAGMA table_info(books)');
+      if (cols.isNotEmpty) {
+        if (!cols.any((c) => c['name'] == 'word_count')) {
+          await db.execute(
+              'ALTER TABLE books ADD COLUMN word_count INTEGER DEFAULT 0');
+        }
+        if (!cols.any((c) => c['name'] == 'page_count')) {
+          await db.execute(
+              'ALTER TABLE books ADD COLUMN page_count INTEGER DEFAULT 0');
+        }
+      }
+    }
   }
 
   /// Bangumi 译名缓存表（v68，onCreate 与迁移共用）
@@ -1308,6 +1322,8 @@ class DatabaseHelper {
         finish_date TEXT,
         read_count INTEGER DEFAULT 0,
         read_duration INTEGER DEFAULT 0,
+        word_count INTEGER DEFAULT 0,
+        page_count INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         is_deleted INTEGER DEFAULT 0,

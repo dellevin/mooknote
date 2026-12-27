@@ -261,6 +261,8 @@ class Book {
   final DateTime? finishDate; // 读完日期
   final int readCount; // 阅读次数
   final int readDuration; // 阅读总时长（分钟）
+  final int wordCount; // 字数（0=未知）
+  final int pageCount; // 页数（0=未知）
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool isDeleted;
@@ -285,6 +287,8 @@ class Book {
     this.finishDate,
     this.readCount = 0,
     this.readDuration = 0,
+    this.wordCount = 0,
+    this.pageCount = 0,
     required this.createdAt,
     required this.updatedAt,
     this.isDeleted = false,
@@ -311,6 +315,8 @@ class Book {
       finishDate: _safeParseDate(json['finish_date']),
       readCount: json['read_count'] ?? 0,
       readDuration: _safeParseInt(json['read_duration']),
+      wordCount: _safeParseInt(json['word_count']),
+      pageCount: _safeParseInt(json['page_count']),
       createdAt: _safeParseDate(json['created_at'], fallback: DateTime.now())!,
       updatedAt: _safeParseDate(json['updated_at'], fallback: DateTime.now())!,
       isDeleted: json['is_deleted'] == 1 || json['is_deleted'] == true,
@@ -338,6 +344,8 @@ class Book {
       'finish_date': finishDate?.toUtc().toIso8601String(),
       'read_count': readCount,
       'read_duration': readDuration,
+      'word_count': wordCount,
+      'page_count': pageCount,
       'created_at': createdAt.toUtc().toIso8601String(),
       'updated_at': updatedAt.toUtc().toIso8601String(),
       'is_deleted': isDeleted ? 1 : 0,
@@ -371,6 +379,8 @@ class Book {
     Object? finishDate = _copyWithNull,
     int? readCount,
     int? readDuration,
+    int? wordCount,
+    int? pageCount,
     DateTime? createdAt,
     DateTime? updatedAt,
     bool? isDeleted,
@@ -406,6 +416,8 @@ class Book {
           : (finishDate as DateTime?),
       readCount: readCount ?? this.readCount,
       readDuration: readDuration ?? this.readDuration,
+      wordCount: wordCount ?? this.wordCount,
+      pageCount: pageCount ?? this.pageCount,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isDeleted: isDeleted ?? this.isDeleted,

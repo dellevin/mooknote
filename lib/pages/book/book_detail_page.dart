@@ -34,6 +34,7 @@ import '../../widgets/app_overlay.dart';
 import '../../widgets/frosted_detail_theme.dart';
 import 'package:mooknote/l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
+import '../../utils/book_format.dart';
 
 /// 书籍详情页 - 极简主义设计
 class BookDetailPage extends StatefulWidget {
@@ -192,6 +193,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
       if (!visible || (onlyModuleId != null && id != onlyModuleId)) continue;
       final module = configuredModules?[index];
       if (design != null && id == DetailPageModuleId.credits) {
+        final extent = bookExtentInfo(
+            pageCount: book.pageCount, wordCount: book.wordCount);
         final rows = <({String label, String value})>[
           if (book.authors.isNotEmpty)
             (label: '作者', value: book.authors.join('、')),
@@ -203,6 +206,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
             (label: 'ISBN', value: book.isbn!),
           if (book.publishDate != null)
             (label: '出版时间', value: _formatDate(book.publishDate!)),
+          if (extent != null) (label: extent.label, value: extent.value),
           if (book.readDuration > 0)
             (label: '阅读时长', value: _formatReadDuration(book.readDuration)),
         ];
@@ -275,6 +279,12 @@ class _BookDetailPageState extends State<BookDetailPage> {
                   }),
                   colors));
             }
+            final extent = bookExtentInfo(
+                pageCount: book.pageCount, wordCount: book.wordCount);
+            if (extent != null) {
+              result.add(
+                  _buildLayeredInfoRow(extent.label.tr, extent.value, colors));
+            }
             if (book.startDate != null ||
                 book.finishDate != null ||
                 book.readCount > 0) {
@@ -297,6 +307,11 @@ class _BookDetailPageState extends State<BookDetailPage> {
             }
             if (book.publishDate != null) {
               result.add(_buildPublishDateSection(book));
+            }
+            final extent = bookExtentInfo(
+                pageCount: book.pageCount, wordCount: book.wordCount);
+            if (extent != null) {
+              result.add(_buildInfoTextSection(extent.label, extent.value));
             }
             if (book.startDate != null ||
                 book.finishDate != null ||
@@ -2408,6 +2423,42 @@ class _BookDetailPageState extends State<BookDetailPage> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildInfoTextSection(String label, String value) {
+    final isOverlay = _designController.design == null && _detailStyle == 1;
+    final colors = _colors;
+    return Padding(
+      padding:
+          EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 64,
+            child: Text(
+              label.tr,
+              style: TextStyle(
+                fontSize: 13,
+                color: isOverlay
+                    ? const Color(0x66FFFFFF)
+                    : colors.onSurface.withValues(alpha: 0.4),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 15,
+                color: isOverlay ? Colors.white : colors.onSurface,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

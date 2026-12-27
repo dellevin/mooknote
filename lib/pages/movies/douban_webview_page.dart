@@ -1235,7 +1235,7 @@ const String _movieScript = r'''
 
 /// 书籍抓取脚本（豆瓣网页版 subject 页为主，保留移动版回退）
 /// 元信息解析与参考 Python 版一致：#info 按 <br> 分段，span.pl 为标签，
-/// 段内 <a> 链接文本或标签后的纯文本为值（作者/译者/出版社/出版年/ISBN/原作名）
+/// 段内 <a> 链接文本或标签后的纯文本为值（作者/译者/出版社/出版时间/ISBN/原作名）
 const String _bookScript = r'''
         (function() {
           const info = {};
@@ -1293,8 +1293,10 @@ const String _bookScript = r'''
           info.isbn = pick('ISBN');
           info.director = info.author; // 供提取预览弹窗"作者"行展示
 
-          // 出版年（如 "2026-7" / "2026-7-1"）规整为 yyyy-MM-dd，供 Dart DateTime.parse
-          const dm = pick('出版年').match(/(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/);
+          // 出版时间（新版页标签为「出版时间」，旧版为「出版年」；
+          // 如 "2026-7" / "2026-7-1"）规整为 yyyy-MM-dd，供 Dart DateTime.parse
+          const pubDate = pick('出版年') || pick('出版时间');
+          const dm = pubDate.match(/(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/);
           info.releaseDate = dm
             ? dm[1] + '-' + (dm[2] || '01').padStart(2, '0') + '-' + (dm[3] || '01').padStart(2, '0')
             : '';

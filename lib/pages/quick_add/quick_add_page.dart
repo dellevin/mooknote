@@ -377,6 +377,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
         prefill['publisher'] = info['publisher']?.toString().trim() ?? '';
         prefill['isbn'] = info['isbn']?.toString().trim() ?? '';
         prefill['publishDate'] = releaseDate;
+        prefill['pageCount'] = info['pageCount'];
         Navigator.of(context)
             .pushNamed('/book-form', arguments: {'prefill': prefill});
       case 'game':
