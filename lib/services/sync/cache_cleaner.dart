@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as path;
+import '../../data/bangumi/bangumi_name_cache_dao.dart';
 import '../../data/database_helper.dart';
 import '../../data/gallery/image_asset_dao.dart';
 import '../../l10n/app_strings.dart';
@@ -9,7 +10,7 @@ import '../../utils/image_path_helper.dart';
 import '../../utils/user_prefs.dart';
 import 'incremental/sync_tombstones.dart';
 
-enum CacheCategory { images, temp, systemCache, emptyDirs, orphanData }
+enum CacheCategory { images, temp, systemCache, emptyDirs, orphanData, bangumiNames }
 
 enum CacheScanPhase {
   databaseReferences,
@@ -52,6 +53,7 @@ class CacheCleaner {
     var systemCache = const _DeleteStats();
     var emptyDirs = const _DeleteStats();
     var orphanData = const _DeleteStats();
+    var bangumiNames = const _DeleteStats();
     var metadataRemoved = 0;
     var metadataFailed = 0;
 
@@ -84,6 +86,9 @@ class CacheCleaner {
     if (categories.contains(CacheCategory.orphanData)) {
       orphanData = await _cleanOrphanData();
     }
+    if (categories.contains(CacheCategory.bangumiNames)) {
+      bangumiNames = await _cleanBangumiNames();
+    }
 
     return CacheCleanResult(
       images: images.deleted,
@@ -91,11 +96,13 @@ class CacheCleaner {
       systemCache: systemCache.deleted,
       emptyDirs: emptyDirs.deleted,
       orphanData: orphanData.deleted,
+      bangumiNames: bangumiNames.deleted,
       failed: images.failed +
           temp.failed +
           systemCache.failed +
           emptyDirs.failed +
           orphanData.failed +
+          bangumiNames.failed +
           metadataFailed,
       protected: images.protected,
       metadataRemoved: metadataRemoved,
@@ -212,6 +219,8 @@ class CacheCleaner {
     final orphanData = await _scanOrphanData();
     failures += orphanData.$2;
 
+    final bangumiNames = await BangumiNameCacheDao().count();
+
     startPhase(CacheScanPhase.summary);
     return CacheScanResult(
       images: imageAnalysis.scan.files,
@@ -226,6 +235,7 @@ class CacheCleaner {
         cacheAnalysis.emptyDirsByRequiredMask,
       ),
       orphanData: orphanData.$1,
+      bangumiNames: bangumiNames,
       scanFailures: failures,
     );
   }
@@ -941,6 +951,16 @@ class CacheCleaner {
     return _DeleteStats(deleted: deleted, failed: failed);
   }
 
+  /// 清空 Bangumi 译名缓存（可重建，不涉及用户数据）
+  Future<_DeleteStats> _cleanBangumiNames() async {
+    try {
+      final deleted = await BangumiNameCacheDao().clear();
+      return _DeleteStats(deleted: deleted);
+    } catch (_) {
+      return const _DeleteStats(failed: 1);
+    }
+  }
+
   Future<_DeleteStats> _cleanEmptyDirectories() async {
     final appDirPath = await ImagePathHelper.getAppDir();
     final cacheDir = await getApplicationCacheDirectory();
@@ -1042,6 +1062,7 @@ class CacheCleanResult {
   final int systemCache;
   final int emptyDirs;
   final int orphanData;
+  final int bangumiNames;
   final int failed;
   final int protected;
   final int metadataRemoved;
@@ -1052,12 +1073,14 @@ class CacheCleanResult {
     required this.systemCache,
     required this.emptyDirs,
     this.orphanData = 0,
+    this.bangumiNames = 0,
     this.failed = 0,
     this.protected = 0,
     this.metadataRemoved = 0,
   });
 
-  int get total => images + temp + systemCache + emptyDirs + orphanData;
+  int get total =>
+      images + temp + systemCache + emptyDirs + orphanData + bangumiNames;
   bool get partiallyCompleted => failed > 0;
 
   String get description {
@@ -1083,6 +1106,7 @@ class CacheScanResult {
   final int systemCacheSize;
   final int emptyDirs;
   final int orphanData;
+  final int bangumiNames;
   final Map<int, int> emptyDirsByRequiredMask;
   final int scanFailures;
 
@@ -1095,11 +1119,13 @@ class CacheScanResult {
     required this.systemCacheSize,
     required this.emptyDirs,
     this.orphanData = 0,
+    this.bangumiNames = 0,
     this.emptyDirsByRequiredMask = const {},
     this.scanFailures = 0,
   });
 
-  int get total => images + temp + systemCache + emptyDirs + orphanData;
+  int get total =>
+      images + temp + systemCache + emptyDirs + orphanData + bangumiNames;
   int get totalSize => imagesSize + tempSize + systemCacheSize;
   bool get isComplete => scanFailures == 0;
 
@@ -1109,6 +1135,7 @@ class CacheScanResult {
         CacheCategory.systemCache => systemCache,
         CacheCategory.emptyDirs => emptyDirs,
         CacheCategory.orphanData => orphanData,
+        CacheCategory.bangumiNames => bangumiNames,
       };
 
   int sizeFor(CacheCategory category) => switch (category) {
@@ -1117,6 +1144,7 @@ class CacheScanResult {
         CacheCategory.systemCache => systemCacheSize,
         CacheCategory.emptyDirs => 0,
         CacheCategory.orphanData => 0,
+        CacheCategory.bangumiNames => 0,
       };
 
   int countForCategories(Set<CacheCategory> categories) {

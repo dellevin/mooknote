@@ -100,17 +100,8 @@ String? _mapGender(dynamic gender) {
 }
 
 /// 从详情 infobox 提取「简体中文名」（无则返回 null）
-String? bangumiNameCn(Map<String, dynamic> detail) {
-  for (final item in (detail['infobox'] as List? ?? [])) {
-    if (item is Map && item['key'] == '简体中文名') {
-      final v = item['value'];
-      final s = (v is List ? v.join('；') : v?.toString()) ?? '';
-      final t = s.trim();
-      if (t.isNotEmpty) return t;
-    }
-  }
-  return null;
-}
+String? bangumiNameCn(Map<String, dynamic> detail) =>
+    BangumiService.nameCnFromDetail(detail);
 
 DateTime? _birthDate(Map<String, dynamic> d) {
   final y = d['birth_year'] as int?;
@@ -1150,15 +1141,18 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
   @override
   void initState() {
     super.initState();
-    // 先按本地已有声优定初始状态，再拉中文名复查（按钮可中途变正确）
+    // 先回填缓存译名再跑本地状态检查：缓存命中时按钮首帧即最终态；
+    // 未命中的再补网络请求，返回后复查一次
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      await _checkCvLocal();
+      await _applyCachedNames();
       if (!mounted) return;
       // 先用列表里的名字（含原名）查一次，避免等网络导致按钮先显示未保存
+      await _checkCvLocal();
+      if (!mounted) return;
       await _checkCharSaved();
       if (!mounted) return;
-      await _loadNames();
+      await _fetchMissingNames();
       if (!mounted) return;
       await _checkCvLocal();
       if (!mounted) return;
@@ -1275,30 +1269,54 @@ class _BangumiCharacterSheetState extends State<_BangumiCharacterSheet> {
     super.dispose();
   }
 
-  /// 按需拉取角色与声优详情，把 infobox 简体中文名合并进条目数据（name_cn）。
-  /// 弹层关闭后由调用方刷新卡片；不做批量预拉取，避免高频请求。
-  Future<void> _loadNames() async {
+  /// 用本地缓存的译名回填角色与声优（不发请求）
+  Future<void> _applyCachedNames() async {
     final cid = (widget.character['id'] as num?)?.toInt();
-    if (cid != null) {
-      try {
-        final d = await _bgm.characterDetail(cid);
-        final cn = bangumiNameCn(d);
-        if (mounted && cn != null && cn.isNotEmpty) {
-          setState(() => widget.character['name_cn'] = cn);
-        }
-      } catch (_) {}
+    final actorIds = <int>[
+      for (final a in _actors)
+        if (((a as Map)['name_cn'] ?? '').toString().trim().isEmpty)
+          if ((a['id'] as num?) != null) (a['id'] as num).toInt(),
+    ];
+    if (cid == null && actorIds.isEmpty) return;
+    final cachedCharacter = cid == null
+        ? const <int, String>{}
+        : await _bgm.nameCnBatch(BangumiNameKind.character, [cid]);
+    final cachedActors =
+        await _bgm.nameCnBatch(BangumiNameKind.person, actorIds);
+    if (!mounted || (cachedCharacter.isEmpty && cachedActors.isEmpty)) return;
+    setState(() {
+      if (cachedCharacter[cid] != null) {
+        widget.character['name_cn'] = cachedCharacter[cid];
+      }
+      for (final a in _actors) {
+        final actor = a as Map;
+        final cn = cachedActors[(actor['id'] as num?)?.toInt()];
+        if (cn != null) actor['name_cn'] = cn;
+      }
+    });
+  }
+
+  /// 对仍缺中文名的角色与声优逐个请求详情（串行），返回后写穿缓存。
+  /// 弹层关闭后由调用方刷新卡片；不做批量预拉取，避免高频请求。
+  Future<void> _fetchMissingNames() async {
+    final cid = (widget.character['id'] as num?)?.toInt();
+    if (cid != null &&
+        (widget.character['name_cn'] ?? '').toString().trim().isEmpty) {
+      final cn = await _bgm.characterNameCn(cid);
+      if (mounted && cn != null && cn.isNotEmpty) {
+        setState(() => widget.character['name_cn'] = cn);
+      }
     }
     for (final a in _actors) {
-      if (((a as Map)['name_cn'] ?? '').toString().trim().isNotEmpty) continue;
-      final aid = (a['id'] as num?)?.toInt();
+      if (!mounted) return;
+      final actor = a as Map;
+      if ((actor['name_cn'] ?? '').toString().trim().isNotEmpty) continue;
+      final aid = (actor['id'] as num?)?.toInt();
       if (aid == null) continue;
-      try {
-        final d = await _bgm.personDetail(aid);
-        final cn = bangumiNameCn(d);
-        if (mounted && cn != null && cn.isNotEmpty) {
-          setState(() => a['name_cn'] = cn);
-        }
-      } catch (_) {}
+      final cn = await _bgm.personNameCn(aid);
+      if (mounted && cn != null && cn.isNotEmpty) {
+        setState(() => actor['name_cn'] = cn);
+      }
     }
   }
 
@@ -1675,8 +1693,15 @@ class _BangumiPersonSheetState extends State<_BangumiPersonSheet> {
   }
 
   Future<void> _load() async {
+    final id = (widget.personRef['id'] as num).toInt();
+    // 缓存命中时先回填中文名（详情返回后再以详情为准）
+    final cached = await _bgm.nameCn(BangumiNameKind.person, id);
+    if (cached != null &&
+        mounted &&
+        (widget.personRef['name_cn'] ?? '').toString().trim().isEmpty) {
+      setState(() => widget.personRef['name_cn'] = cached);
+    }
     try {
-      final id = (widget.personRef['id'] as num).toInt();
       final detail = await _bgm.personDetail(id);
       if (!mounted) return;
       // 中文名合并进条目数据（name_cn），弹层关闭后卡片可刷新

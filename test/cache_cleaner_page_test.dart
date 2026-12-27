@@ -90,7 +90,7 @@ void main() {
         .widgetList<Checkbox>(find.byType(Checkbox))
         .map((checkbox) => checkbox.value)
         .toList();
-    expect(values, [true, true, true, false, false]);
+    expect(values, [true, true, true, false, false, false]);
     expect(find.text('可放心清理'), findsOneWidget);
     expect(find.text('建议检查'), findsOneWidget);
     expect(find.text('孤立关联数据'), findsOneWidget);

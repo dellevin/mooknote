@@ -705,12 +705,65 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
       final chars = await _bgm.subjectCharacters(subjectId);
       final staff = await _bgm.subjectPersons(subjectId);
       if (!mounted) return;
+      await _fillCachedNames(chars, staff);
+      if (!mounted) return;
       setState(() {
         _chars = chars;
         _staff = staff;
       });
     } catch (_) {
       // 拉取失败时静默隐藏两个区块
+    }
+  }
+
+  /// 用本地译名缓存补显角色 / 声优 / 制作人员中文名（不发网络请求）。
+  /// 未缓存的保持原名；共享 map 的改动会带到全量角色页与制作人员页
+  Future<void> _fillCachedNames(List<dynamic> chars, List<dynamic> staff) async {
+    final characterIds = <int>[];
+    final personIds = <int>[];
+    for (final raw in chars) {
+      if (raw is! Map) continue;
+      final cid = (raw['id'] as num?)?.toInt();
+      if (cid != null && (raw['name_cn'] ?? '').toString().trim().isEmpty) {
+        characterIds.add(cid);
+      }
+      for (final actor in (raw['actors'] as List? ?? [])) {
+        if (actor is! Map) continue;
+        final aid = (actor['id'] as num?)?.toInt();
+        if (aid != null && (actor['name_cn'] ?? '').toString().trim().isEmpty) {
+          personIds.add(aid);
+        }
+      }
+    }
+    for (final raw in staff) {
+      if (raw is! Map) continue;
+      final pid = (raw['id'] as num?)?.toInt();
+      if (pid != null && (raw['name_cn'] ?? '').toString().trim().isEmpty) {
+        personIds.add(pid);
+      }
+    }
+    if (characterIds.isEmpty && personIds.isEmpty) return;
+    final characterNames = characterIds.isEmpty
+        ? const <int, String>{}
+        : await _bgm.nameCnBatch(BangumiNameKind.character, characterIds);
+    final personNames = personIds.isEmpty
+        ? const <int, String>{}
+        : await _bgm.nameCnBatch(BangumiNameKind.person, personIds);
+    if (characterNames.isEmpty && personNames.isEmpty) return;
+    for (final raw in chars) {
+      if (raw is! Map) continue;
+      final cn = characterNames[(raw['id'] as num?)?.toInt()];
+      if (cn != null) raw['name_cn'] = cn;
+      for (final actor in (raw['actors'] as List? ?? [])) {
+        if (actor is! Map) continue;
+        final acn = personNames[(actor['id'] as num?)?.toInt()];
+        if (acn != null) actor['name_cn'] = acn;
+      }
+    }
+    for (final raw in staff) {
+      if (raw is! Map) continue;
+      final cn = personNames[(raw['id'] as num?)?.toInt()];
+      if (cn != null) raw['name_cn'] = cn;
     }
   }
 

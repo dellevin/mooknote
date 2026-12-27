@@ -3,10 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
+import '../data/bangumi/bangumi_name_cache_dao.dart';
 import 'api_proxy_client.dart';
 
 /// Bangumi Token 测试结果
 enum BangumiTestStatus { ok, invalidToken, networkError }
+
+/// 译名缓存的实体类型
+enum BangumiNameKind { subject, person, character }
 
 /// Token 认证失败（401）
 class BangumiAuthException implements Exception {}
@@ -31,6 +35,9 @@ class BangumiService {
   String _proxy = '';
   String? _userAgent;
   http.Client _client = http.Client();
+
+  final BangumiNameCacheDao _nameCache = BangumiNameCacheDao();
+  final Map<String, Future<String?>> _nameInFlight = {};
 
   bool get isConfigured => _token.isNotEmpty;
 
@@ -147,24 +154,169 @@ class BangumiService {
       });
 
   /// 条目详情
-  Future<Map<String, dynamic>> subjectDetail(int id) =>
-      _request('GET', '/v0/subjects/$id');
+  Future<Map<String, dynamic>> subjectDetail(int id) async {
+    final detail = await _request('GET', '/v0/subjects/$id');
+    unawaited(_cacheDetail(BangumiNameKind.subject, id, detail));
+    return detail;
+  }
 
   /// 条目关联人物（制作人员），元素含 id/name/relation/images/career
-  Future<List<dynamic>> subjectPersons(int id) =>
-      _requestList('GET', '/v0/subjects/$id/persons');
+  Future<List<dynamic>> subjectPersons(int id) async {
+    final data = await _requestList('GET', '/v0/subjects/$id/persons');
+    unawaited(_cachePersonList(data));
+    return data;
+  }
 
   /// 条目关联角色，元素含 id/name/relation/images/summary/actors（声优列表）
-  Future<List<dynamic>> subjectCharacters(int id) =>
-      _requestList('GET', '/v0/subjects/$id/characters');
+  Future<List<dynamic>> subjectCharacters(int id) async {
+    final data = await _requestList('GET', '/v0/subjects/$id/characters');
+    unawaited(_cacheCharacterList(data));
+    return data;
+  }
 
   /// 人物详情（含 gender/birth_*/infobox/summary）
-  Future<Map<String, dynamic>> personDetail(int id) =>
-      _request('GET', '/v0/persons/$id');
+  Future<Map<String, dynamic>> personDetail(int id) async {
+    final detail = await _request('GET', '/v0/persons/$id');
+    unawaited(_cacheDetail(BangumiNameKind.person, id, detail));
+    return detail;
+  }
 
   /// 角色详情（infobox 含简体中文名）
-  Future<Map<String, dynamic>> characterDetail(int id) =>
-      _request('GET', '/v0/characters/$id');
+  Future<Map<String, dynamic>> characterDetail(int id) async {
+    final detail = await _request('GET', '/v0/characters/$id');
+    unawaited(_cacheDetail(BangumiNameKind.character, id, detail));
+    return detail;
+  }
+
+  // ── 译名缓存 ──────────────────────────────────────────────
+
+  /// 读取已缓存的中文名（不请求网络）
+  Future<String?> nameCn(BangumiNameKind kind, int bgmId) =>
+      _nameCache.getName(kind.name, bgmId);
+
+  /// 批量读取已缓存的中文名（不请求网络）
+  Future<Map<int, String>> nameCnBatch(
+    BangumiNameKind kind,
+    Iterable<int> bgmIds,
+  ) =>
+      _nameCache.getBatch(kind.name, bgmIds);
+
+  /// 角色中文名：缓存命中直接返回，未命中才请求详情并写回缓存
+  Future<String?> characterNameCn(int id) =>
+      _nameCnWithCache(BangumiNameKind.character, id, () => characterDetail(id));
+
+  /// 人物中文名：缓存命中直接返回，未命中才请求详情并写回缓存
+  Future<String?> personNameCn(int id) =>
+      _nameCnWithCache(BangumiNameKind.person, id, () => personDetail(id));
+
+  /// 从详情提取中文名：优先 infobox「简体中文名」，回退顶层 name_cn
+  static String? nameCnFromDetail(Map<String, dynamic> detail) {
+    for (final item in (detail['infobox'] as List? ?? [])) {
+      if (item is Map && item['key'] == '简体中文名') {
+        final v = item['value'];
+        final s = (v is List ? v.join('；') : v?.toString()) ?? '';
+        final t = s.trim();
+        if (t.isNotEmpty) return t;
+      }
+    }
+    final top = (detail['name_cn'] ?? '').toString().trim();
+    return top.isEmpty ? null : top;
+  }
+
+  /// 同一 id 并发请求只发一次
+  Future<String?> _nameCnWithCache(
+    BangumiNameKind kind,
+    int id,
+    Future<Map<String, dynamic>> Function() fetch,
+  ) {
+    final key = '${kind.name}/$id';
+    final pending = _nameInFlight[key];
+    if (pending != null) return pending;
+    final future = () async {
+      final cached = await _nameCache.getName(kind.name, id);
+      if (cached != null) return cached;
+      try {
+        final detail = await fetch();
+        final cn = nameCnFromDetail(detail);
+        await _nameCache.put(
+          kind.name,
+          id,
+          name: detail['name']?.toString(),
+          nameCn: cn,
+        );
+        return cn;
+      } catch (_) {
+        return null;
+      }
+    }();
+    _nameInFlight[key] = future;
+    unawaited(future.whenComplete(() {
+      if (identical(_nameInFlight[key], future)) _nameInFlight.remove(key);
+    }));
+    return future;
+  }
+
+  Future<void> _cacheDetail(
+    BangumiNameKind kind,
+    int id,
+    Map<String, dynamic> detail,
+  ) =>
+      _nameCache.put(
+        kind.name,
+        id,
+        name: detail['name']?.toString(),
+        nameCn: nameCnFromDetail(detail),
+      );
+
+  /// 角色列表写穿：角色名 + 其声优名（列表接口的中文名通常为空，空值不写）
+  Future<void> _cacheCharacterList(List<dynamic> list) async {
+    final characters = <BangumiNameEntry>[];
+    final actors = <BangumiNameEntry>[];
+    for (final item in list) {
+      if (item is! Map) continue;
+      final cid = (item['id'] as num?)?.toInt();
+      final cn = (item['name_cn'] ?? '').toString().trim();
+      if (cid != null && cn.isNotEmpty) {
+        characters.add(BangumiNameEntry(
+          cid,
+          name: item['name']?.toString(),
+          nameCn: cn,
+        ));
+      }
+      for (final actor in (item['actors'] as List? ?? [])) {
+        if (actor is! Map) continue;
+        final aid = (actor['id'] as num?)?.toInt();
+        final actorCn = (actor['name_cn'] ?? '').toString().trim();
+        if (aid != null && actorCn.isNotEmpty) {
+          actors.add(BangumiNameEntry(
+            aid,
+            name: actor['name']?.toString(),
+            nameCn: actorCn,
+          ));
+        }
+      }
+    }
+    await _nameCache.putBatch(BangumiNameKind.character.name, characters);
+    await _nameCache.putBatch(BangumiNameKind.person.name, actors);
+  }
+
+  /// 制作人员列表写穿（中文名通常为空，空值不写）
+  Future<void> _cachePersonList(List<dynamic> list) async {
+    final persons = <BangumiNameEntry>[];
+    for (final item in list) {
+      if (item is! Map) continue;
+      final pid = (item['id'] as num?)?.toInt();
+      final cn = (item['name_cn'] ?? '').toString().trim();
+      if (pid != null && cn.isNotEmpty) {
+        persons.add(BangumiNameEntry(
+          pid,
+          name: item['name']?.toString(),
+          nameCn: cn,
+        ));
+      }
+    }
+    await _nameCache.putBatch(BangumiNameKind.person.name, persons);
+  }
 
   /// 条目本篇分集（type=0），自动翻页拉全；元素含 ep/name/name_cn/airdate 等
   Future<List<dynamic>> subjectEpisodes(int id) async {

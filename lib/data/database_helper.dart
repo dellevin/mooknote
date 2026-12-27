@@ -8,7 +8,7 @@ import '../models/data_models.dart';
 
 /// 数据库帮助类 - 管理数据库的创建和版本控制
 class DatabaseHelper {
-  static const int databaseVersion = 67;
+  static const int databaseVersion = 68;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
   static Completer<void>? _reopenCompleter;
@@ -685,6 +685,24 @@ class DatabaseHelper {
           'UPDATE movie_episodes SET duration_seconds = duration * 60 '
           'WHERE duration_seconds = 0 AND duration > 0');
     }
+    if (oldVersion < 68) {
+      // Bangumi 译名缓存（仅本地，不进备份与同步）
+      await _createBangumiNameCacheTable(db);
+    }
+  }
+
+  /// Bangumi 译名缓存表（v68，onCreate 与迁移共用）
+  Future<void> _createBangumiNameCacheTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bangumi_name_cache (
+        bgm_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        name TEXT,
+        name_cn TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (bgm_id, kind)
+      )
+    ''');
   }
 
   /// 自定义详情页方案表（v63 建立，v64 增加内容区布局，v66 增加主题）
@@ -1560,6 +1578,9 @@ class DatabaseHelper {
         PRIMARY KEY (entity_id, entity_type)
       )
     ''');
+
+    // Bangumi 译名缓存
+    await _createBangumiNameCacheTable(db);
   }
 
   /// 创建人物表和关联表
