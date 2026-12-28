@@ -8,6 +8,7 @@ import '../../utils/douban_parser.dart';
 import '../../utils/steam_parser.dart';
 import '../../utils/weread_parser.dart';
 import '../../services/quick_add_rule_service.dart';
+import '../../services/quick_add_local_rule_store.dart';
 import '../../l10n/app_strings.dart';
 
 /// 豆瓣WebView页面 - 用于抓取 影视/书籍/游戏 信息
@@ -120,6 +121,8 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
   late String _loadedSource;
   late String _loadedMode;
   List<QuickAddCloudRule> _cloudRules = const [];
+  List<QuickAddLocalRule> _localRules = const [];
+  QuickAddLocalRule? _selectedLocalRule;
   QuickAddCloudRule? _selectedRule;
   bool _rulesLoaded = false;
   Completer<void>? _pageLoadCompleter;
@@ -138,6 +141,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
     _loadedRuleCategory = _ruleCategory;
     _loadedSource = _source;
     _loadedMode = _openMode;
+    _localRules = QuickAddLocalRuleStore().getAll();
     _loadCloudRules();
   }
 
@@ -152,6 +156,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
   }
 
   String _titleFor() {
+    if (_source == 'custom') return '自定义解析规则'.tr;
     if (_source == 'cloud') return '云端解析'.tr;
     if (_source == 'fanqie') return '番茄阅读'.tr;
     if (_source == 'steam') return 'Steam'.tr;
@@ -543,10 +548,12 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
     final previousMode = _openMode;
     final previousRuleId = _ruleId;
     final previousRuleCategory = _ruleCategory;
+    final previousLocalRule = _selectedLocalRule;
     final previousCloudRule = _selectedRule;
     var confirmed = false;
     var changeType = false;
     var ruleTab = 0;
+    var localQuery = '';
     var cloudQuery = '';
 
     await appModalBottomSheet<void>(
@@ -563,6 +570,14 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
           final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
           final cloudRules = _cloudRules.where((rule) {
             final query = cloudQuery.trim().toLowerCase();
+            return query.isEmpty || rule.name.toLowerCase().contains(query);
+          }).toList();
+          final localBuiltInRules = _builtInParseRules.where((rule) {
+            final query = localQuery.trim().toLowerCase();
+            return query.isEmpty || rule.name.tr.toLowerCase().contains(query);
+          }).toList();
+          final localRules = _localRules.where((rule) {
+            final query = localQuery.trim().toLowerCase();
             return query.isEmpty || rule.name.toLowerCase().contains(query);
           }).toList();
 
@@ -736,6 +751,42 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                       ],
                     ),
                   ),
+                  if (ruleTab == 0) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 40,
+                      child: TextField(
+                        textInputAction: TextInputAction.search,
+                        onChanged: (value) {
+                          localQuery = value;
+                          setSheetState(() {});
+                        },
+                        style: const TextStyle(fontSize: 13),
+                        decoration: InputDecoration(
+                          hintText: '搜索本地规则'.tr,
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          isDense: true,
+                          filled: true,
+                          fillColor: colors.onSurface.withValues(alpha: 0.04),
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 8),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide.none,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide:
+                                BorderSide(color: colors.primary, width: 1),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (ruleTab == 1) ...[
                     const SizedBox(height: 10),
                     Row(
@@ -802,8 +853,22 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                       shrinkWrap: true,
                       padding: EdgeInsets.zero,
                       children: [
+                        if (ruleTab == 0 &&
+                            localBuiltInRules.isEmpty &&
+                            localRules.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 20, 14, 10),
+                            child: Text(
+                              '未找到匹配的本地规则'.tr,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
                         if (ruleTab == 0)
-                          for (final rule in _builtInParseRules)
+                          for (final rule in localBuiltInRules)
                             ruleTile(
                               title: rule.name.tr,
                               subtitle: 'App 内置解析规则'.tr,
@@ -815,6 +880,23 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                                   _ruleCategory = rule.category;
                                   _source = rule.source;
                                   _openMode = rule.openMode;
+                                  _selectedLocalRule = null;
+                                  _selectedRule = null;
+                                });
+                                setSheetState(() {});
+                              },
+                            ),
+                        if (ruleTab == 0)
+                          for (final rule in localRules)
+                            ruleTile(
+                              title: rule.name,
+                              subtitle: '自定义本地规则'.tr,
+                              selected: identical(_selectedLocalRule, rule),
+                              onTap: () {
+                                setState(() {
+                                  _ruleId = rule.id;
+                                  _source = 'custom';
+                                  _selectedLocalRule = rule;
                                   _selectedRule = null;
                                 });
                                 setSheetState(() {});
@@ -854,6 +936,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                               selected: identical(_selectedRule, rule),
                               onTap: () {
                                 setState(() {
+                                  _selectedLocalRule = null;
                                   _selectedRule = rule;
                                   _source = 'cloud';
                                 });
@@ -898,6 +981,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
         _openMode = previousMode;
         _ruleId = previousRuleId;
         _ruleCategory = previousRuleCategory;
+        _selectedLocalRule = previousLocalRule;
         _selectedRule = previousCloudRule;
       });
     }
@@ -969,8 +1053,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                 ('类型'.tr, info['genres']),
                 ('字数'.tr, info['wordCount']),
                 ('页数'.tr, info['pageCount']),
-                ('目录'.tr,
-                    chapters > 0 ? '共 {n} 章'.trf({'n': chapters}) : ''),
+                ('目录'.tr, chapters > 0 ? '共 {n} 章'.trf({'n': chapters}) : ''),
                 ('推荐值'.tr, recommend.isEmpty ? '' : '$recommend%'),
                 ('简介'.tr, info['summary']),
               ],
@@ -1103,7 +1186,10 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
 
       // 默认只执行 App 本地规则；用户手动选择云端规则后，只执行该规则。
       Map<String, dynamic>? info;
-      if (_selectedRule == null) {
+      if (_selectedLocalRule != null) {
+        info = await _evaluateScript(_selectedLocalRule!.script);
+        if (!_isValidInfo(info)) info = null;
+      } else if (_selectedRule == null) {
         info = await _extractWithLocalRules();
       } else {
         info = await _evaluateScript(_selectedRule!.script);

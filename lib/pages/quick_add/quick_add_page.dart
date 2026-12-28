@@ -12,6 +12,7 @@ import '../../utils/user_prefs.dart';
 import '../../services/steam_service.dart';
 import '../../l10n/app_strings.dart';
 import '../../widgets/app_back_button.dart';
+import 'quick_add_rules_page.dart';
 
 /// 快捷添加页 — 统一链接入口，解析类型与规则在 WebView 中选择。
 class QuickAddPage extends StatefulWidget {
@@ -55,184 +56,168 @@ class _QuickAddPageState extends State<QuickAddPage> {
       appBar: AppBar(
         leading: const AppBackButton(),
         title: Text('快捷添加'.tr),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const QuickAddRulesPage(),
+              ),
+            ),
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: '本地解析规则'.tr,
+          ),
+          const SizedBox(width: 6),
+        ],
         backgroundColor: colors.surface,
         scrolledUnderElevation: 0,
       ),
       body: SafeArea(
         top: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: colors.primaryContainer,
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: Icon(
-                            Icons.add_link_rounded,
-                            size: 20,
-                            color: colors.onPrimaryContainer,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '粘贴链接，快速添加'.tr,
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.3,
-                                  color: colors.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '打开网页后，可选择添加类型和解析规则'.tr,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  height: 1.4,
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    const SizedBox(height: 18),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: colors.outlineVariant,
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '链接地址'.tr,
-                            style: TextStyle(
-                              fontSize: 13,
+                    child: Icon(
+                      Icons.add_link_rounded,
+                      size: 22,
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '粘贴链接，快速添加'.tr,
+                    style: TextStyle(
+                      fontSize: 22,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '打开网页后，可选择添加类型和解析规则'.tr,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  Text(
+                    '链接地址'.tr,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildLinkField(colors),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _opening ? null : _openWebView,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(46),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 15,
                               fontWeight: FontWeight.w600,
-                              color: colors.onSurface,
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          _buildLinkField(colors),
-                          const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: FilledButton(
-                                  onPressed: _opening ? null : _openWebView,
-                                  style: FilledButton.styleFrom(
-                                    minimumSize: const Size.fromHeight(42),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    textStyle: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            child: _opening
+                                ? Row(
+                                    key: const ValueKey('opening'),
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const SizedBox(
+                                        width: 17,
+                                        height: 17,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text('正在打开...'.tr),
+                                    ],
+                                  )
+                                : Row(
+                                    key: const ValueKey('start'),
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text('打开网页'.tr),
+                                      const SizedBox(width: 7),
+                                      const Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 18,
+                                      ),
+                                    ],
                                   ),
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 180),
-                                    child: _opening
-                                        ? Row(
-                                            key: const ValueKey('opening'),
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const SizedBox(
-                                                width: 17,
-                                                height: 17,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                  strokeWidth: 2.2,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Text('正在打开...'.tr),
-                                            ],
-                                          )
-                                        : Row(
-                                            key: const ValueKey('start'),
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text('打开网页'.tr),
-                                              const SizedBox(width: 7),
-                                              const Icon(
-                                                Icons.arrow_forward_rounded,
-                                                size: 18,
-                                              ),
-                                            ],
-                                          ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              SizedBox.square(
-                                dimension: 42,
-                                child: OutlinedButton(
-                                  key: const ValueKey('quick-add-paste'),
-                                  onPressed: _pasteInto,
-                                  style: OutlinedButton.styleFrom(
-                                    padding: EdgeInsets.zero,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.content_paste_rounded,
-                                    size: 20,
-                                  ),
-                                ),
-                              ),
-                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      '支持以下来源的链接'.tr,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: colors.onSurface.withValues(alpha: 0.45),
+                      const SizedBox(width: 10),
+                      SizedBox.square(
+                        dimension: 46,
+                        child: OutlinedButton(
+                          key: const ValueKey('quick-add-paste'),
+                          onPressed: _pasteInto,
+                          style: OutlinedButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.content_paste_rounded,
+                            size: 20,
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  Divider(color: colors.outlineVariant.withValues(alpha: 0.7)),
+                  const SizedBox(height: 14),
+                  Text(
+                    '支持以下来源的链接'.tr,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.4,
+                      fontWeight: FontWeight.w500,
+                      color: colors.onSurfaceVariant,
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _buildSourceTag(colors, '豆瓣'),
-                        _buildSourceTag(colors, '番茄阅读'),
-                        _buildSourceTag(colors, '微信读书'),
-                        _buildSourceTag(colors, 'Steam'),
-                      ],
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _buildSourceTag(colors, '豆瓣'),
+                      _buildSourceTag(colors, '番茄阅读'),
+                      _buildSourceTag(colors, '微信读书'),
+                      _buildSourceTag(colors, 'Steam'),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),

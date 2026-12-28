@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -66,10 +65,7 @@ const List<Color> _profileBgColors = [
 /// 自定义侧边栏
 class CustomDrawer extends StatefulWidget {
   final bool embedded;
-
-  /// 抽屉是否处于打开状态（用于延迟构建重内容，避免打开时卡顿）
-  final bool isOpen;
-  const CustomDrawer({super.key, this.embedded = false, this.isOpen = false});
+  const CustomDrawer({super.key, this.embedded = false});
 
   @override
   State<CustomDrawer> createState() => _CustomDrawerState();
@@ -133,41 +129,8 @@ class _CustomDrawerState extends State<CustomDrawer> {
     super.initState();
     _loadVersionInfo();
     _validateBgPath();
-    // 抽屉可能以已打开状态被重建，此时也延迟构建重内容；
-    // embedded（平板常驻侧边栏）始终可见，同样需要调度
-    if (widget.isOpen || widget.embedded) _scheduleDefer();
   }
 
-  Timer? _deferTimer;
-
-  /// 是否已延迟构建重内容（热力图/最近/工具）
-  bool _deferReady = false;
-
-  void _scheduleDefer() {
-    _deferTimer?.cancel();
-    _deferTimer = Timer(const Duration(milliseconds: 350), () {
-      if (mounted) setState(() => _deferReady = true);
-    });
-  }
-
-  @override
-  void didUpdateWidget(CustomDrawer old) {
-    super.didUpdateWidget(old);
-    if (widget.isOpen && !old.isOpen) {
-      _deferReady = false;
-      _scheduleDefer();
-    } else if (!widget.isOpen && old.isOpen) {
-      // 关闭时重置，下次打开重新延迟构建
-      _deferTimer?.cancel();
-      _deferReady = false;
-    }
-  }
-
-  @override
-  void dispose() {
-    _deferTimer?.cancel();
-    super.dispose();
-  }
 
   Future<void> _loadVersionInfo() async {
     final packageInfo = await PackageInfo.fromPlatform();
@@ -194,29 +157,22 @@ class _CustomDrawerState extends State<CustomDrawer> {
             ],
             if (showHeatmap) ...[
               const SizedBox(height: 16),
-              if (_deferReady)
-                MediaDataLoader(
-                  scope: MediaDataScope.all,
-                  child: _buildCalendarSection(context),
-                )
-              else
-                const _HeatmapSkeleton(),
+              MediaDataLoader(
+                scope: MediaDataScope.all,
+                loadingWidget: const _HeatmapSkeleton(),
+                child: _buildCalendarSection(context),
+              ),
             ],
             if (showRecent) ...[
               const SizedBox(height: 16),
-              if (_deferReady)
-                MediaDataLoader(
-                  scope: MediaDataScope.all,
-                  child: _buildRecentSection(context),
-                )
-              else
-                const _RecentSkeleton(),
+              MediaDataLoader(
+                scope: MediaDataScope.all,
+                loadingWidget: const _RecentSkeleton(),
+                child: _buildRecentSection(context),
+              ),
             ],
             const SizedBox(height: 16),
-            if (_deferReady)
-              _buildToolsCard(context)
-            else
-              const _ToolsSkeleton(),
+            _buildToolsCard(context),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
               child: Row(
@@ -1392,63 +1348,6 @@ class _RecentSkeleton extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// 工具骨架屏：与 _buildToolsCard 同构（组标题 + 列表卡，探索/工具两组）
-class _ToolsSkeleton extends StatelessWidget {
-  const _ToolsSkeleton();
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final c = colors.outlineVariant;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _groupTitleBone(c),
-        const SizedBox(height: 6),
-        _groupCardBone(colors, c, 4),
-        const SizedBox(height: 16),
-        _groupTitleBone(c),
-        const SizedBox(height: 6),
-        _groupCardBone(colors, c, 3),
-      ],
-    );
-  }
-
-  Widget _groupTitleBone(Color c) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: ShimmerSkeleton(width: 26, height: 11, borderRadius: 3, color: c),
-    );
-  }
-
-  Widget _groupCardBone(ColorScheme colors, Color c, int rows) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(16)),
-      child: Column(
-        children: List.generate(rows * 2 - 1, (i) {
-          if (i.isOdd) return Divider(height: 1, indent: 52, endIndent: 20, color: colors.outlineVariant);
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
-            child: Row(
-              children: [
-                ShimmerSkeleton(width: 20, height: 20, borderRadius: 5, color: c),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ShimmerSkeleton(width: 64, height: 14, borderRadius: 4, color: c),
-                  ),
-                ),
-                ShimmerSkeleton(width: 16, height: 16, borderRadius: 4, color: c),
-              ],
-            ),
-          );
-        }),
       ),
     );
   }

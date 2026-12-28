@@ -10,12 +10,14 @@ class MediaDataLoader extends StatefulWidget {
   final MediaDataScope scope;
   final Widget child;
   final bool enabled;
+  final Widget? loadingWidget;
 
   const MediaDataLoader({
     super.key,
     required this.scope,
     required this.child,
     this.enabled = true,
+    this.loadingWidget,
   });
 
   @override
@@ -99,7 +101,8 @@ class _MediaDataLoaderState extends State<MediaDataLoader> {
             ),
           );
         }
-        return const Center(child: CircularProgressIndicator());
+        return widget.loadingWidget ??
+            const Center(child: CircularProgressIndicator());
       },
     );
   }

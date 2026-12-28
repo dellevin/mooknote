@@ -193,7 +193,7 @@ class _HomePageState extends State<HomePage> {
   Widget _buildPhoneLayout(BuildContext context) {
     return Scaffold(
       // 主页和「我的」页都有打开抽屉的入口（AppBar 菜单键 / 边缘手势），抽屉始终挂载
-      drawer: CustomDrawer(isOpen: _drawerOpen),
+      drawer: const CustomDrawer(),
       onDrawerChanged: (isOpen) {
         if (_drawerOpen != isOpen) setState(() => _drawerOpen = isOpen);
       },
