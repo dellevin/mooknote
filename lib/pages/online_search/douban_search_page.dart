@@ -11,11 +11,18 @@ import 'douban_settings_page.dart';
 /// 豆瓣搜索 body —— 可嵌入统一搜索页 SearchHubPage。
 /// 综合（匿名首屏）/ 书籍 / 影视（登录后分类翻页）三段。
 class DoubanSearchPageBody extends StatefulWidget {
-  const DoubanSearchPageBody(
-      {super.key, this.initialKeyword, this.focusOnOpen = false});
+  const DoubanSearchPageBody({
+    super.key,
+    this.initialKeyword,
+    this.initialSegment,
+    this.focusOnOpen = false,
+  });
 
   /// 首帧自动搜索的关键词（空=不自动搜索）
   final String? initialKeyword;
+
+  /// 从内容类型分组进入时预选的豆瓣搜索分段
+  final String? initialSegment;
 
   /// 进入时聚焦输入框（从快捷添加磁贴进入时为 true）
   final bool focusOnOpen;
@@ -50,7 +57,7 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
   @override
   void initState() {
     super.initState();
-    _segment = _userPrefs.doubanSearchSegment;
+    _segment = widget.initialSegment ?? _userPrefs.doubanSearchSegment;
     if (!const {'mix', 'book', 'movie'}.contains(_segment)) _segment = 'mix';
     _svc.configure(_userPrefs.doubanCookies, proxy: _userPrefs.doubanProxy);
     _history = _userPrefs.searchHistory;
@@ -135,9 +142,8 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
           _total = items.length;
         });
       } else {
-        final cat = _segment == 'book'
-            ? DoubanService.catBook
-            : DoubanService.catMovie;
+        final cat =
+            _segment == 'book' ? DoubanService.catBook : DoubanService.catMovie;
         final result = await _svc.searchCategory(keyword, cat, start);
         if (!mounted || callSeq != _callSeq) return;
         setState(() {
@@ -176,8 +182,7 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
                 TextButton(
                   onPressed: _doSearch,
                   child: Text('搜索'.tr,
-                      style:
-                          TextStyle(fontSize: 14, color: colors.primary)),
+                      style: TextStyle(fontSize: 14, color: colors.primary)),
                 ),
               ],
             ),
@@ -287,8 +292,7 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Icon(Icons.close,
-                    size: 15,
-                    color: colors.onSurface.withValues(alpha: 0.3)),
+                    size: 15, color: colors.onSurface.withValues(alpha: 0.3)),
               ),
             ),
           if (_query.isEmpty) const SizedBox(width: 10),
@@ -316,10 +320,8 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: GestureDetector(
-            onTap: () => Navigator.push(
-                context,
-                SlideUpPageRoute(
-                    page: DoubanDetailPage(item: _list[index]))),
+            onTap: () => Navigator.push(context,
+                SlideUpPageRoute(page: DoubanDetailPage(item: _list[index]))),
             child: _buildCard(colors, _list[index]),
           ),
         );
@@ -418,8 +420,8 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
                           Text(item.year,
                               style: TextStyle(
                                   fontSize: 11,
-                                  color: colors.onSurface
-                                      .withValues(alpha: 0.4))),
+                                  color:
+                                      colors.onSurface.withValues(alpha: 0.4))),
                         if (item.rating.isNotEmpty) ...[
                           if (item.year.isNotEmpty) const SizedBox(width: 8),
                           Icon(Icons.star_rounded,
@@ -428,8 +430,8 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
                           Text(item.rating,
                               style: TextStyle(
                                   fontSize: 11,
-                                  color: colors.onSurface
-                                      .withValues(alpha: 0.4))),
+                                  color:
+                                      colors.onSurface.withValues(alpha: 0.4))),
                         ],
                       ],
                     ),
@@ -462,9 +464,7 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
       ),
       child: Text(label,
           style: TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-              color: colors.primary)),
+              fontSize: 9, fontWeight: FontWeight.w600, color: colors.primary)),
     );
   }
 
@@ -480,8 +480,7 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
 
   Widget _buildHistoryPanel(ColorScheme colors) {
     if (_history.isEmpty) {
-      return _buildEmptyState(
-          colors, '搜索你想找的影视或书籍'.tr, Icons.explore_outlined);
+      return _buildEmptyState(colors, '搜索你想找的影视或书籍'.tr, Icons.explore_outlined);
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -607,8 +606,7 @@ class _DoubanSearchPageBodyState extends State<DoubanSearchPageBody> {
             child: Text(
               _hasMore ? '' : '已经是所有数据啦'.tr,
               style: TextStyle(
-                  fontSize: 11,
-                  color: colors.onSurface.withValues(alpha: 0.3)),
+                  fontSize: 11, color: colors.onSurface.withValues(alpha: 0.3)),
               textAlign: TextAlign.center,
             ),
           ),

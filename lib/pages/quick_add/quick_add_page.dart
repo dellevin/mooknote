@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
@@ -9,15 +8,10 @@ import '../../utils/image_path_helper.dart';
 import '../../utils/quick_add_url.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/douban_parser.dart';
-import '../../utils/search_sources.dart';
-import '../../utils/slide_up_page_route.dart';
 import '../../utils/user_prefs.dart';
 import '../../services/steam_service.dart';
 import '../../l10n/app_strings.dart';
 import '../../widgets/app_back_button.dart';
-import '../online_search/search_hub_page.dart';
-import '../online_search/steam_search_page.dart';
-import '../online_search/weread_search_page.dart';
 
 /// 快捷添加页 — 统一链接入口，解析类型与规则在 WebView 中选择。
 class QuickAddPage extends StatefulWidget {
@@ -43,7 +37,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
     final initial = widget.initialCategory;
     _category = initial != null && _categories.contains(initial)
         ? initial
-        : UserPrefs().lastQuickAddCategory;
+        : UserPrefs().lastSearchSourceCategory;
     if (!_categories.contains(_category)) _category = 'movie';
   }
 
@@ -237,7 +231,6 @@ class _QuickAddPageState extends State<QuickAddPage> {
                         _buildSourceTag(colors, 'Steam'),
                       ],
                     ),
-                    _buildSearchCard(colors),
                   ],
                 ),
               ),
@@ -264,277 +257,6 @@ class _QuickAddPageState extends State<QuickAddPage> {
         ),
       ),
     );
-  }
-
-  // ─── 搜索添加（分类型来源网格） ─────────────────────────────
-
-  Widget _buildSearchCard(ColorScheme colors) {
-    final segments = ['movie', 'book', 'game']
-        .where((c) => SearchSources.availableFor(c).isNotEmpty)
-        .toList();
-    if (segments.isEmpty) return const SizedBox.shrink();
-    // 当前分段可能因来源开关变化而不可用：本次构建回退到第一个可用分段，
-    // 不在 build 内改 _category（避免无 setState 的隐式状态修改）
-    final category = segments.contains(_category) ? _category : segments.first;
-    final sources = SearchSources.orderedFor(category);
-    final showMore = sources.length > 6;
-    final tiles = showMore ? sources.take(5).toList() : sources;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 20),
-        Text(
-          '搜索添加'.tr,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: colors.onSurface,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              for (final c in segments)
-                Expanded(child: _buildSegmentButton(colors, c, category)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        GridView(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            mainAxisExtent: 68,
-          ),
-          children: [
-            for (final source in tiles)
-              _buildSourceTile(colors, source, category),
-            if (showMore) _buildMoreSourcesTile(colors),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSegmentButton(
-      ColorScheme colors, String category, String active) {
-    final selected = active == category;
-    return Material(
-      color: selected ? colors.primary : Colors.transparent,
-      borderRadius: BorderRadius.circular(9),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(9),
-        onTap: () => _setCategory(category),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text(
-            _categoryLabel(category),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected
-                  ? colors.onPrimary
-                  : colors.onSurface.withValues(alpha: 0.6),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSourceTile(
-      ColorScheme colors, SearchSource source, String category) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => _openSourceSearch(source, category),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: colors.outlineVariant, width: 0.8),
-        ),
-        child: Row(
-          children: [
-            _buildSourceIcon(colors, source.id),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          source.label.tr,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: colors.onSurface,
-                          ),
-                        ),
-                      ),
-                      if (source.networkHint != SearchSourceNetworkHint.none) ...[
-                        const SizedBox(width: 6),
-                        _buildNetworkTag(colors, source.networkHint),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    source.description.tr,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: colors.onSurface.withValues(alpha: 0.45),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNetworkTag(ColorScheme colors, SearchSourceNetworkHint hint) {
-    final label = hint == SearchSourceNetworkHint.proxyRequired
-        ? '需代理'.tr
-        : '部分网络需代理'.tr;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        color: colors.tertiaryContainer.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 9,
-          color: colors.onTertiaryContainer.withValues(alpha: 0.8),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMoreSourcesTile(ColorScheme colors) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => ToastUtil.show(context, '更多来源暂未开放'.tr),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: colors.outlineVariant, width: 0.8),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: colors.onSurface.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(Icons.more_horiz,
-                  size: 18, color: colors.onSurface.withValues(alpha: 0.4)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '更多来源'.tr,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: colors.onSurface.withValues(alpha: 0.7),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _categoryLabel(String category) => switch (category) {
-        'book' => '阅读'.tr,
-        'game' => '游戏'.tr,
-        _ => '观影'.tr,
-      };
-
-  /// 来源图标：沿用「在线搜索 API」设置页的同款标识（SVG 品牌图 + 增强搜索系统图标）
-  Widget _buildSourceIcon(ColorScheme colors, String id) {
-    final svgAsset = switch (id) {
-      'douban' => 'assets/svg/douban_search.svg',
-      'tmdb' => 'assets/svg/tmdb_search.svg',
-      'bangumi' => 'assets/svg/bangumi_search.svg',
-      'steam' => 'assets/svg/steam_search.svg',
-      _ => null,
-    };
-    // 微信读书沿用导入页的官方图标
-    final imageAsset =
-        id == 'weread' ? 'assets/images/imp_book/wxreader.webp' : null;
-    return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: svgAsset != null
-          ? Padding(
-              padding: const EdgeInsets.all(7),
-              child: SvgPicture.asset(svgAsset),
-            )
-          : imageAsset != null
-              ? Padding(
-                  padding: const EdgeInsets.all(7),
-                  child: Image.asset(imageAsset, fit: BoxFit.contain),
-                )
-              : Icon(Icons.manage_search,
-                  size: 19, color: colors.onSurface.withValues(alpha: 0.6)),
-    );
-  }
-
-  void _setCategory(String category) {
-    if (_category == category) return;
-    setState(() => _category = category);
-    UserPrefs().setLastQuickAddCategory(category);
-  }
-
-  Future<void> _openSourceSearch(SearchSource source, String category) async {
-    UserPrefs().setLastQuickAddCategory(category);
-    await UserPrefs().markRecentSearchSource(category, source.id);
-    if (!mounted) return;
-    // Steam / 微信读书走独立搜索页，不并入首页搜索中心的来源切换
-    final Widget page = switch (source.id) {
-      'steam' => const SteamSearchPage(),
-      'weread' => const WereadSearchPage(),
-      _ => SearchHubPage(initialMode: source.hubMode),
-    };
-    await Navigator.of(context).push(SlideUpPageRoute(page: page));
-    // 返回后按最新「最近使用」重排磁贴
-    if (mounted) setState(() {});
   }
 
   /// 多行链接输入框。长链接和分享文本可换行编辑。
@@ -739,8 +461,7 @@ class _QuickAddPageState extends State<QuickAddPage> {
   }
 
   /// Steam 封面：竖图优先，DLC / 工具类回退 header 横图
-  Future<String?> _downloadSteamCover(
-      int appId, String headerUrl, String id) {
+  Future<String?> _downloadSteamCover(int appId, String headerUrl, String id) {
     SteamService.instance.configure(proxy: UserPrefs().steamProxy);
     return SteamService.instance.downloadCover(appId, headerUrl, id);
   }

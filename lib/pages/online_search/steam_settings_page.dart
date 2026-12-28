@@ -6,7 +6,7 @@ import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_back_button.dart';
 
-/// Steam 搜索设置：免登录、免 key，仅提供 HTTP 代理配置（不设开关）
+/// Steam 搜索设置：可启用/关闭来源，并配置 HTTP 代理。
 class SteamSettingsPage extends StatefulWidget {
   const SteamSettingsPage({super.key});
 
@@ -18,6 +18,7 @@ class _SteamSettingsPageState extends State<SteamSettingsPage> {
   final _userPrefs = UserPrefs();
   final _proxyController = TextEditingController();
 
+  bool _enabled = false;
   bool _busy = false;
   bool? _valid;
 
@@ -25,12 +26,19 @@ class _SteamSettingsPageState extends State<SteamSettingsPage> {
   void initState() {
     super.initState();
     _proxyController.text = _userPrefs.steamProxy;
+    _enabled = _userPrefs.steamSearchEnabled;
   }
 
   @override
   void dispose() {
     _proxyController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleEnabled(bool value) async {
+    await _userPrefs.setSteamSearchEnabled(value);
+    if (!mounted) return;
+    setState(() => _enabled = value);
   }
 
   Future<void> _save() async {
@@ -75,29 +83,11 @@ class _SteamSettingsPageState extends State<SteamSettingsPage> {
                   color: colors.onSurface.withValues(alpha: 0.5))),
           const SizedBox(height: 8),
           _buildProxyInput(colors),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: _busy ? null : _test,
-                child: Text('测试连接'.tr),
-              ),
-              const SizedBox(width: 4),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: Text('保存代理'.tr),
-              ),
-            ],
-          ),
-          if (_busy)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: LinearProgressIndicator(minHeight: 2),
-            ),
+          const SizedBox(height: 28),
+          _buildButtons(colors),
           if (_valid != null)
             Padding(
-              padding: const EdgeInsets.only(top: 4, left: 4),
+              padding: const EdgeInsets.only(top: 8, left: 4),
               child: Row(
                 children: [
                   Icon(_valid! ? Icons.check_circle : Icons.cancel,
@@ -106,20 +96,73 @@ class _SteamSettingsPageState extends State<SteamSettingsPage> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                        _valid! ? '连接正常'.tr : '连接失败，请检查配置'.tr,
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: _valid!
-                                ? const Color(0xFF16A34A)
-                                : colors.error)),
+                      _valid! ? '连接正常'.tr : '连接失败，请检查配置'.tr,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _valid! ? const Color(0xFF16A34A) : colors.error,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 32),
           _buildTips(colors),
         ],
       ),
+    );
+  }
+
+  Widget _buildButtons(ColorScheme colors) {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 44,
+            child: OutlinedButton(
+              onPressed: _busy ? null : _test,
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                side: BorderSide(color: colors.outlineVariant),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              child: _busy
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 1.5,
+                          color: colors.onSurface.withValues(alpha: 0.4)))
+                  : Text('测试连接'.tr,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: colors.onSurface)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: SizedBox(
+            height: 44,
+            child: ElevatedButton(
+              onPressed: _busy ? null : _save,
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                backgroundColor: colors.primary,
+                foregroundColor: colors.onPrimary,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text('保存'.tr,
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -162,6 +205,10 @@ class _SteamSettingsPageState extends State<SteamSettingsPage> {
                         color: colors.onSurface.withValues(alpha: 0.45))),
               ],
             ),
+          ),
+          Switch(
+            value: _enabled,
+            onChanged: _toggleEnabled,
           ),
         ],
       ),

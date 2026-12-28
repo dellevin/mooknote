@@ -31,11 +31,18 @@ class OnlineSearchPage extends StatelessWidget {
 
 /// 在线搜索 body —— 可嵌入到统一搜索页 SearchHubPage
 class OnlineSearchPageBody extends StatefulWidget {
-  const OnlineSearchPageBody(
-      {super.key, this.initialKeyword, this.focusOnOpen = false});
+  const OnlineSearchPageBody({
+    super.key,
+    this.initialKeyword,
+    this.initialCategory,
+    this.focusOnOpen = false,
+  });
 
   /// 首帧自动搜索的关键词（空=不自动搜索）
   final String? initialKeyword;
+
+  /// 从在线来源分组进入时的内容类型
+  final String? initialCategory;
 
   /// 进入时聚焦输入框（从快捷添加磁贴进入时为 true）
   final bool focusOnOpen;
@@ -72,7 +79,11 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
     super.initState();
     _movieScrollController.addListener(_onMovieScroll);
     _history = _userPrefs.searchHistory;
-    _currentTab = _userPrefs.lastSearchTab;
+    _currentTab = switch (widget.initialCategory) {
+      'movie' => 0,
+      'book' => 1,
+      _ => _userPrefs.lastSearchTab,
+    };
     final keyword = widget.initialKeyword?.trim() ?? '';
     if (keyword.isNotEmpty) {
       _searchController.text = keyword;

@@ -43,7 +43,12 @@ const Map<String, String> enSearchSync = {
 
   // ── 搜索 hub ──
   '本地': 'Local',
+  '在线': 'Online',
+  '本地搜索': 'Local search',
   '增强': 'Enhanced',
+  '返回搜索来源': 'Back to search sources',
+  '筛选搜索来源': 'Filter search sources',
+  '没有匹配的搜索来源': 'No matching search sources',
 
   // ── 在线搜索 online_search_page ──
   '在线搜索': 'Online Search',
@@ -117,6 +122,18 @@ const Map<String, String> enSearchSync = {
   '验证中...': 'Verifying...',
   '保存并验证': 'Save and verify',
   '获取Token': 'Get Token',
+  '影视在线搜索 Token': 'Movie online search Token',
+  '书籍在线搜索 Token': 'Book online search Token',
+  '正在校验影视在线搜索 Token...': 'Checking movie online search Token...',
+  '影视在线搜索 Token 有效，可开启或关闭详情页入口':
+      'The movie online search Token is valid; the detail-page entry can be toggled',
+  '影视在线搜索 Token 无效或未配置，无法开启；详情页入口已自动隐藏':
+      'The movie online search Token is invalid or missing; the detail-page entry is hidden',
+  '在线搜索已开启': 'Online search is enabled',
+  '填写 Token 后开启在线搜索': 'Enter a Token to enable online search',
+  '在线搜索可检索影视和书籍的详细信息':
+      'Online search finds detailed information for movies and books',
+  '在线搜索 Token 可在 QQ 群获取': 'Get the online search Token from the QQ group',
   '点击获取 Token': 'Tap to get a Token',
   '说明': 'Notes',
   '增强搜索可在线检索影视和书籍的详细信息':
@@ -360,6 +377,16 @@ const Map<String, String> enSearchSync = {
       'Steam does not officially expose a search API; parsing may break if the '
       'page structure changes',
   '连接正常': 'Connection OK',
+  '游戏预览': 'Game Preview',
+  '评测': 'Reviews',
+  '发售日期': 'Release date',
+  '游戏类型': 'Genres',
+  '游戏平台': 'Platforms',
+  '选择入库状态': 'Choose library status',
+  '添加到游戏库': 'Add to game library',
+  '正在添加...': 'Adding...',
+  '游戏已在本地库中': 'This game is already in your library',
+  '封面下载失败，请检查网络': 'Failed to download the cover; check your connection',
 
   // ── 微信读书搜索 ──
   '电子书/网文': 'E-books / Web novels',

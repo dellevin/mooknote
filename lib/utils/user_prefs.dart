@@ -1045,17 +1045,17 @@ class UserPrefs extends ChangeNotifier {
     await _setString('bangumiPersonPhotos', jsonEncode(m));
   }
 
-  /// 搜索页模式: 0=本地, 1=增强, 2=TMDB, 3=Bangumi, 4=豆瓣（从旧版 lastSearchOnline 迁移）
+  /// 搜索页模式: 0=本地, 1=增强, 2=TMDB, 3=Bangumi, 4=豆瓣, 5=Steam, 6=微信读书
   int get lastSearchMode =>
       prefs.getInt('lastSearchMode') ?? (lastSearchOnline ? 1 : 0);
   Future<bool> setLastSearchMode(int value) => _setInt('lastSearchMode', value);
 
-  // ========== 快捷添加搜索入口（仅本地 UI 偏好，不进备份/同步） ==========
+  // ========== 在线搜索来源偏好（仅本地 UI 偏好，不进备份/同步） ==========
 
-  /// 上次使用的快捷添加分段：movie / book / game
-  String get lastQuickAddCategory =>
+  /// 上次选择的在线搜索类型：movie / book / game；存储键沿用旧名称以兼容已有偏好。
+  String get lastSearchSourceCategory =>
       prefs.getString('lastQuickAddCategory') ?? 'movie';
-  Future<bool> setLastQuickAddCategory(String value) =>
+  Future<bool> setLastSearchSourceCategory(String value) =>
       _setString('lastQuickAddCategory', value);
 
   /// 各分段来源最近使用顺序（新→旧），如 {"book": ["douban","bangumi"]}
@@ -1108,6 +1108,11 @@ class UserPrefs extends ChangeNotifier {
       _setString('doubanSearchSegment', value);
 
   // ========== Steam 搜索 ==========
+
+  /// Steam 搜索来源开关，默认开启以保持旧版行为。
+  bool get steamSearchEnabled => prefs.getBool('steamSearchEnabled') ?? true;
+  Future<bool> setSteamSearchEnabled(bool value) =>
+      _setBool('steamSearchEnabled', value);
 
   /// Steam 专用 HTTP 代理（host:port，空=不走代理）
   String get steamProxy => prefs.getString('steamProxy') ?? '';

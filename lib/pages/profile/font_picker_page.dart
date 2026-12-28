@@ -475,7 +475,7 @@ class _FontPickerPageState extends State<FontPickerPage> {
                   minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.all(8),
                 ),
-                icon: Ink(
+                icon: Container(
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(

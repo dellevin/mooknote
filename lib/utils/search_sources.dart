@@ -3,7 +3,7 @@ import 'user_prefs.dart';
 /// 来源网络要求（磁贴标注；请求失败引导在搜索页按此判断）
 enum SearchSourceNetworkHint { none, proxyRecommended, proxyRequired }
 
-/// 快捷添加「搜索添加」的来源注册表项
+/// 统一搜索页的在线来源注册表项
 class SearchSource {
   const SearchSource({
     required this.id,
@@ -35,11 +35,9 @@ class SearchSource {
   final SearchSourceNetworkHint networkHint;
 }
 
-/// 快捷添加搜索来源注册表。
-/// 固定推荐顺序（最近使用置顶后按此补齐）：
-/// Steam → 豆瓣 → 微信读书 → TMDB → Bangumi → 增强搜索；
-/// 各类型过滤后即为：观影 豆瓣→TMDB→Bangumi→增强搜索，阅读 豆瓣→Bangumi→增强搜索，
-/// 游戏 Steam→豆瓣→Bangumi。
+/// 统一搜索页在线搜索来源注册表。
+/// 固定推荐顺序：影视 在线搜索→豆瓣→TMDB→Bangumi；
+/// 阅读 在线搜索→豆瓣→微信读书→Bangumi；游戏保持 Steam→豆瓣→Bangumi。
 class SearchSources {
   SearchSources._();
 
@@ -49,14 +47,15 @@ class SearchSources {
       label: 'Steam',
       categories: const {'game'},
       description: 'Steam 商店',
-      availability: () => true,
+      availability: () => UserPrefs().steamSearchEnabled,
     ),
     SearchSource(
-      id: 'weread',
-      label: '微信读书',
-      categories: const {'book'},
-      description: '电子书/网文',
-      availability: () => true,
+      id: 'selfhost',
+      label: '在线搜索',
+      categories: const {'movie', 'book'},
+      description: '影视/书籍',
+      availability: () => UserPrefs().enhancedSearchEnabled,
+      hubMode: 1,
     ),
     SearchSource(
       id: 'douban',
@@ -76,20 +75,19 @@ class SearchSources {
       hubMode: 2,
     ),
     SearchSource(
+      id: 'weread',
+      label: '微信读书',
+      categories: const {'book'},
+      description: '电子书/网文',
+      availability: () => true,
+    ),
+    SearchSource(
       id: 'bangumi',
       label: 'Bangumi',
       categories: const {'movie', 'book', 'game'},
       description: '动画/书籍/游戏',
       availability: () => UserPrefs().bangumiSearchEnabled,
       hubMode: 3,
-    ),
-    SearchSource(
-      id: 'selfhost',
-      label: '增强搜索',
-      categories: const {'movie', 'book'},
-      description: '影视/书籍',
-      availability: () => UserPrefs().enhancedSearchEnabled,
-      hubMode: 1,
     ),
   ];
 
@@ -98,16 +96,6 @@ class SearchSources {
       .where((s) => s.categories.contains(category) && s.availability())
       .toList();
 
-  /// 最近使用置顶，其余按固定顺序补齐；调用方按需截断为 6 格
-  static List<SearchSource> orderedFor(String category) {
-    final available = availableFor(category);
-    final byId = {for (final s in available) s.id: s};
-    final ordered = <SearchSource>[];
-    for (final id in UserPrefs().recentSearchSourcesFor(category)) {
-      final source = byId.remove(id);
-      if (source != null) ordered.add(source);
-    }
-    ordered.addAll(available.where((s) => byId.containsKey(s.id)));
-    return ordered;
-  }
+  /// 按注册表固定顺序返回某类型可用来源。
+  static List<SearchSource> orderedFor(String category) => availableFor(category);
 }

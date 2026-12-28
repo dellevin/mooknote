@@ -629,6 +629,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     final items = await _cfg.load(context.read<AppProvider>(), widget.parentId);
     if (!mounted) return;
     setState(() {

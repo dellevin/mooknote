@@ -32,6 +32,8 @@ void main() {
     expect(field.onSubmitted, isNull);
     expect(field.decoration?.prefixIcon, isNull);
     expect(field.decoration?.suffixIcon, isNull);
+    expect(find.text('搜索添加'), findsNothing);
+    expect(find.text('支持以下来源的链接'), findsOneWidget);
 
     final pasteButton = find.byKey(const ValueKey('quick-add-paste'));
     expect(pasteButton, findsOneWidget);

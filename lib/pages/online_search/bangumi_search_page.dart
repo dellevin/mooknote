@@ -24,11 +24,18 @@ String bangumiTypeLabel(int type) {
 
 /// Bangumi 搜索 body —— 可嵌入到统一搜索页 SearchHubPage
 class BangumiSearchPageBody extends StatefulWidget {
-  const BangumiSearchPageBody(
-      {super.key, this.initialKeyword, this.focusOnOpen = false});
+  const BangumiSearchPageBody({
+    super.key,
+    this.initialKeyword,
+    this.initialTypeFilter,
+    this.focusOnOpen = false,
+  });
 
   /// 首帧自动搜索的关键词（空=不自动搜索）
   final String? initialKeyword;
+
+  /// 从内容类型分组进入时预选的 Bangumi 条目类型
+  final int? initialTypeFilter;
 
   /// 进入时聚焦输入框（从快捷添加磁贴进入时为 true）
   final bool focusOnOpen;
@@ -63,6 +70,7 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
   @override
   void initState() {
     super.initState();
+    _typeFilter = widget.initialTypeFilter;
     _bgm.configure(_userPrefs.bangumiAccessToken,
         proxy: _userPrefs.bangumiProxy);
     _history = _userPrefs.searchHistory;
@@ -139,7 +147,8 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
     } on BangumiAuthException {
       if (mounted && callSeq == _callSeq) setState(() => _tokenInvalid = true);
     } on BangumiNetworkException {
-      if (mounted && callSeq == _callSeq) ToastUtil.show(context, '搜索失败，请检查网络'.tr);
+      if (mounted && callSeq == _callSeq)
+        ToastUtil.show(context, '搜索失败，请检查网络'.tr);
     }
 
     if (mounted && callSeq == _callSeq) {
@@ -173,7 +182,9 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
           ),
           _buildSegmentBar(colors),
           Expanded(
-            child: _hasSearched ? _buildResults(colors) : _buildHistoryPanel(colors),
+            child: _hasSearched
+                ? _buildResults(colors)
+                : _buildHistoryPanel(colors),
           ),
         ],
       ),
@@ -270,7 +281,8 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
               decoration: InputDecoration(
                 hintText: '搜索动画、书籍、游戏...'.tr,
                 hintStyle: TextStyle(
-                    fontSize: 13, color: colors.onSurface.withValues(alpha: 0.3)),
+                    fontSize: 13,
+                    color: colors.onSurface.withValues(alpha: 0.3)),
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
                 border: InputBorder.none,
@@ -326,8 +338,8 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: GestureDetector(
-            onTap: () => Navigator.push(
-                context, SlideUpPageRoute(page: BangumiDetailPage(item: _list[index]))),
+            onTap: () => Navigator.push(context,
+                SlideUpPageRoute(page: BangumiDetailPage(item: _list[index]))),
             child: _buildCard(colors, _list[index]),
           ),
         );
@@ -481,7 +493,8 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
               },
               child: Text('清空'.tr,
                   style: TextStyle(
-                      fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
+                      fontSize: 12,
+                      color: colors.onSurface.withValues(alpha: 0.4))),
             ),
           ],
         ),
@@ -525,7 +538,8 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
           const SizedBox(height: 12),
           Text(text,
               style: TextStyle(
-                  fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4))),
         ],
       ),
     );
@@ -539,13 +553,14 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
           SizedBox(
             width: 28,
             height: 28,
-            child:
-                CircularProgressIndicator(strokeWidth: 2.5, color: colors.primary),
+            child: CircularProgressIndicator(
+                strokeWidth: 2.5, color: colors.primary),
           ),
           const SizedBox(height: 16),
           Text('正在搜索...'.tr,
               style: TextStyle(
-                  fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4))),
         ],
       ),
     );
@@ -566,7 +581,8 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
             const SizedBox(width: 8),
             Text('加载中...'.tr,
                 style: TextStyle(
-                    fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
+                    fontSize: 12,
+                    color: colors.onSurface.withValues(alpha: 0.4))),
           ],
         ),
       );

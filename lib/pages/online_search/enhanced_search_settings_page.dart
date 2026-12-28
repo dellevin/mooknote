@@ -7,8 +7,9 @@ import '../../utils/user_prefs.dart';
 import '../../utils/server_config.dart';
 import '../../utils/toast_util.dart';
 import '../../l10n/app_strings.dart';
+import '../movies/movie_web_search_page.dart';
 
-/// 增强搜索设置页面
+/// 在线搜索设置页面
 class EnhancedSearchSettingsPage extends StatefulWidget {
   const EnhancedSearchSettingsPage({super.key});
 
@@ -30,6 +31,9 @@ class _EnhancedSearchSettingsPageState
   bool? _bookTokenValid;
   String? _movieTokenMessage;
   String? _bookTokenMessage;
+  bool _movieDetailTokenValid = false;
+  bool _checkingMovieDetailToken = true;
+  bool _movieDetailSearchEnabled = UserPrefs().movieWebSearchEnabled;
 
   @override
   void initState() {
@@ -37,6 +41,22 @@ class _EnhancedSearchSettingsPageState
     _enabled = _userPrefs.enhancedSearchEnabled;
     _movieTokenController.text = _userPrefs.movieSearchToken;
     _bookTokenController.text = _userPrefs.bookSearchToken;
+    _verifyMovieDetailToken();
+  }
+
+  Future<void> _verifyMovieDetailToken() async {
+    final valid = await checkMovieWebSearchToken();
+    if (!mounted) return;
+    setState(() {
+      _movieDetailTokenValid = valid;
+      _checkingMovieDetailToken = false;
+    });
+  }
+
+  Future<void> _toggleMovieDetailSearch(bool value) async {
+    await _userPrefs.setMovieWebSearchEnabled(value);
+    if (!mounted) return;
+    setState(() => _movieDetailSearchEnabled = value);
   }
 
   @override
@@ -156,16 +176,18 @@ class _EnhancedSearchSettingsPageState
       backgroundColor: colors.surface,
       appBar: AppBar(
         leading: const AppBackButton(),
-        title: Text('增强搜索'.tr),
+        title: Text('在线搜索'.tr),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           _buildSwitchRow(colors),
+          const SizedBox(height: 12),
+          _buildMovieDetailEntry(colors),
           const SizedBox(height: 16),
           _buildStatusBanner(colors),
           const SizedBox(height: 20),
-          _buildSectionLabel(colors, '影视增强搜索 Token'.tr),
+          _buildSectionLabel(colors, '影视在线搜索 Token'.tr),
           const SizedBox(height: 8),
           _buildTokenInput(
             colors: colors,
@@ -175,7 +197,7 @@ class _EnhancedSearchSettingsPageState
             message: _movieTokenMessage,
           ),
           const SizedBox(height: 16),
-          _buildSectionLabel(colors, '书籍增强搜索 Token'.tr),
+          _buildSectionLabel(colors, '书籍在线搜索 Token'.tr),
           const SizedBox(height: 8),
           _buildTokenInput(
             colors: colors,
@@ -188,6 +210,67 @@ class _EnhancedSearchSettingsPageState
           _buildSaveButton(colors),
           const SizedBox(height: 32),
           _buildTips(colors),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMovieDetailEntry(ColorScheme colors) {
+    final enabled = _movieDetailTokenValid && _movieDetailSearchEnabled;
+    final status = _checkingMovieDetailToken
+        ? '正在校验影视在线搜索 Token...'.tr
+        : _movieDetailTokenValid
+            ? '影视在线搜索 Token 有效，可开启或关闭详情页入口'.tr
+            : '影视在线搜索 Token 无效或未配置，无法开启；详情页入口已自动隐藏'.tr;
+    final statusColor = _checkingMovieDetailToken
+        ? colors.onSurface.withValues(alpha: 0.45)
+        : _movieDetailTokenValid
+            ? const Color(0xFF16A34A)
+            : colors.error;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: colors.outlineVariant, width: 0.5),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(Icons.travel_explore, color: colors.onSurfaceVariant),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('影视详情页入口'.tr,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: colors.onSurface)),
+                    const SizedBox(height: 2),
+                    Text('在影视详情页更多菜单中显示搜索入口'.tr,
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: colors.onSurface.withValues(alpha: 0.5))),
+                  ],
+                ),
+              ),
+              Switch(
+                value: enabled,
+                onChanged: _movieDetailTokenValid && !_checkingMovieDetailToken
+                    ? _toggleMovieDetailSearch
+                    : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(status,
+                style: TextStyle(fontSize: 11, color: statusColor)),
+          ),
         ],
       ),
     );
@@ -486,9 +569,9 @@ class _EnhancedSearchSettingsPageState
                   color: colors.onSurface.withValues(alpha: 0.4),
                   letterSpacing: 0.5)),
           const SizedBox(height: 10),
-          _tip(colors, '增强搜索可在线检索影视和书籍的详细信息'.tr),
+          _tip(colors, '在线搜索可检索影视和书籍的详细信息'.tr),
           _tip(colors, 'Token 过期或失效后需重新获取并填写'.tr),
-          _tip(colors, '作者会在 QQ 群不定期发放增强搜索的token'.tr),
+          _tip(colors, '在线搜索 Token 可在 QQ 群获取'.tr),
         ],
       ),
     );

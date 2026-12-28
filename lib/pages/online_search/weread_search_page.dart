@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../l10n/app_strings.dart';
+import '../../models/data_models.dart';
+import '../../providers/app_provider.dart';
 import '../../services/weread_service.dart';
 import '../../utils/text_utils.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/weread_parser.dart';
+import '../../utils/status_labels.dart';
 import '../../widgets/app_back_button.dart';
+import 'weread_preview_page.dart';
 
 /// 微信读书搜索独立页（带 Scaffold + AppBar）：
 /// 只从快捷添加的微信读书磁贴进入，不并入首页搜索中心的来源切换
@@ -118,8 +124,7 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
     try {
       final items = await _service.searchPage(keyword, page);
       if (!mounted || callSeq != _callSeq) return;
-      final fresh =
-          items.where((e) => _seenBookIds.add(e.bookId)).toList();
+      final fresh = items.where((e) => _seenBookIds.add(e.bookId)).toList();
       setState(() {
         _list.addAll(fresh);
         _page = page;
@@ -145,51 +150,74 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
     }
   }
 
-  // ── 入库 ────────────────────────────────────────────────
-
-  Future<void> _openAdd(WereadSearchItem item) async {
+  Future<void> _openPreview(WereadSearchItem item) async {
     if (_adding) return;
     setState(() => _adding = true);
     try {
-      // 详情页失败不阻塞：回退为搜索结果字段（缺失留空）
-      final detail = await WereadBookParser.fetch(item.deepLink);
-      final coverUrl = firstNonEmpty(
-          [detail?['coverUrl']?.toString(), item.coverUrl]);
-      final coverPath = await _service.downloadCover(coverUrl, item.bookId);
+      final detail = await WereadBookParser.fetch(item.deepLink) ?? {};
+      final resolved = {
+        ...detail,
+        'title': firstNonEmpty([detail['title']?.toString(), item.title]),
+        'author': firstNonEmpty([detail['author']?.toString(), item.author]),
+        'summary':
+            firstNonEmpty([detail['summary']?.toString().trim(), item.intro]),
+        'publisher':
+            firstNonEmpty([detail['publisher']?.toString(), item.publisher]),
+        'recommendText': item.recommendText,
+      };
       if (!mounted) return;
-      await Navigator.of(context).pushNamed(
-        '/book-form',
-        arguments: {'prefill': _buildPrefill(item, detail, coverPath)},
-      );
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => WereadPreviewPage(
+          detail: resolved,
+          coverUrl:
+              firstNonEmpty([detail['coverUrl']?.toString(), item.coverUrl]),
+          onAdd: (status) => _addBook(item, resolved, status),
+        ),
+      ));
     } finally {
       if (mounted) setState(() => _adding = false);
     }
   }
 
-  Map<String, dynamic> _buildPrefill(WereadSearchItem item,
-      Map<String, dynamic>? detail, String? coverPath) {
-    final title = firstNonEmpty(
-        [detail?['title']?.toString(), item.title]);
-    final author = firstNonEmpty(
-        [detail?['author']?.toString(), item.author]);
-    final summary = firstNonEmpty(
-        [detail?['summary']?.toString().trim(), item.intro]);
-    final publisher = firstNonEmpty(
-        [detail?['publisher']?.toString(), item.publisher]);
-    return {
-      'title': title,
-      'authors': splitListValue(author),
-      'translators': splitListValue(detail?['translator']?.toString()),
-      'publisher': publisher,
-      'isbn': detail?['isbn']?.toString() ?? '',
-      'publishDate':
-          DateTime.tryParse(detail?['releaseDate']?.toString() ?? ''),
-      'wordCount': detail?['wordCount'],
-      'summary': summary,
-      'genres': splitListValue(detail?['genres']?.toString()),
-      'chapters': detail?['chapters'] ?? const [],
-      'coverPath': coverPath,
-    };
+  Future<bool> _addBook(
+      WereadSearchItem item, Map<String, dynamic> detail, String status) async {
+    final provider = context.read<AppProvider>();
+    final title = detail['title']?.toString() ?? item.title;
+
+    final coverUrl =
+        firstNonEmpty([detail['coverUrl']?.toString(), item.coverUrl]);
+    final coverPath = coverUrl.isEmpty
+        ? null
+        : await _service.downloadCover(coverUrl, item.bookId);
+    if (!mounted) return false;
+
+    final now = DateTime.now();
+    final wordCountValue = detail['wordCount'];
+    final book = Book(
+      id: const Uuid().v4(),
+      title: title,
+      coverPath: coverPath,
+      authors: splitListValue(detail['author']?.toString() ?? ''),
+      translators: splitListValue(detail['translator']?.toString() ?? ''),
+      publisher: detail['publisher']?.toString(),
+      isbn: detail['isbn']?.toString(),
+      publishDate: DateTime.tryParse(detail['releaseDate']?.toString() ?? ''),
+      wordCount: wordCountValue is num
+          ? wordCountValue.toInt()
+          : int.tryParse(wordCountValue?.toString() ?? '') ?? 0,
+      summary: detail['summary']?.toString(),
+      genres: splitListValue(detail['genres']?.toString() ?? ''),
+      status: status,
+      category: 'book',
+      createdAt: now,
+      updatedAt: now,
+    );
+    await provider.addBook(book);
+    if (mounted) {
+      ToastUtil.show(context,
+          '已添加到{status}'.trf({'status': StatusLabels.label('book', status)}));
+    }
+    return true;
   }
 
   // ── 界面 ────────────────────────────────────────────────
@@ -303,7 +331,7 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: GestureDetector(
-            onTap: _adding ? null : () => _openAdd(item),
+            onTap: _adding ? null : () => _openPreview(item),
             child: _buildCard(colors, item),
           ),
         );
@@ -381,8 +409,8 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
                             child: Text(recommend,
                                 style: TextStyle(
                                     fontSize: 11,
-                                    color: colors.primary
-                                        .withValues(alpha: 0.75)),
+                                    color:
+                                        colors.primary.withValues(alpha: 0.75)),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis),
                           ),
@@ -408,8 +436,7 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
       ),
       child: Text('已下架'.tr,
           style: TextStyle(
-              fontSize: 9,
-              color: colors.onSurface.withValues(alpha: 0.45))),
+              fontSize: 9, color: colors.onSurface.withValues(alpha: 0.45))),
     );
   }
 
@@ -518,7 +545,8 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
           const SizedBox(height: 12),
           Text(text,
               style: TextStyle(
-                  fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4))),
         ],
       ),
     );
@@ -532,13 +560,14 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
           SizedBox(
             width: 28,
             height: 28,
-            child:
-                CircularProgressIndicator(strokeWidth: 2.5, color: colors.primary),
+            child: CircularProgressIndicator(
+                strokeWidth: 2.5, color: colors.primary),
           ),
           const SizedBox(height: 16),
           Text('正在搜索...'.tr,
               style: TextStyle(
-                  fontSize: 13, color: colors.onSurface.withValues(alpha: 0.4))),
+                  fontSize: 13,
+                  color: colors.onSurface.withValues(alpha: 0.4))),
         ],
       ),
     );
@@ -559,14 +588,14 @@ class _WereadSearchPageBodyState extends State<WereadSearchPageBody> {
             const SizedBox(width: 8),
             Text('加载中...'.tr,
                 style: TextStyle(
-                    fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
+                    fontSize: 12,
+                    color: colors.onSurface.withValues(alpha: 0.4))),
           ],
         ),
       );
     }
-    final text = _limitReached
-        ? '微信读书最多展示前 3 页结果'.tr
-        : (_hasMore ? '' : '已经是所有数据啦'.tr);
+    final text =
+        _limitReached ? '微信读书最多展示前 3 页结果'.tr : (_hasMore ? '' : '已经是所有数据啦'.tr);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
       child: Row(

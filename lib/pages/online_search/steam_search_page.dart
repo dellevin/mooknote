@@ -1,15 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../l10n/app_strings.dart';
+import '../../models/data_models.dart';
+import '../../providers/app_provider.dart';
 import '../../services/steam_service.dart';
 import '../../utils/steam_parser.dart';
+import '../../utils/status_labels.dart';
 import '../../utils/toast_util.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_back_button.dart';
 import 'steam_settings_page.dart';
+import 'steam_preview_page.dart';
 
 /// Steam 搜索独立页（带 Scaffold + AppBar）：
 /// 只从快捷添加的 Steam 磁贴进入，不并入首页搜索中心的来源切换
@@ -205,21 +210,82 @@ class _SteamSearchPageBodyState extends State<SteamSearchPageBody> {
         if (mounted) ToastUtil.show(context, '详情加载失败，请稍后重试'.tr);
         return;
       }
-      final id = const Uuid().v4();
-      final coverPath = await _steam.downloadCover(
-          item.appid, detail?['header_image']?.toString() ?? '', id);
       if (!mounted) return;
-      await Navigator.of(context).pushNamed(
-        '/game-form',
-        arguments: {'prefill': _buildPrefill(item, detail, coverPath)},
+      final prefill = _buildPrefill(item, detail, null);
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SteamPreviewPage(
+            item: item,
+            prefill: prefill,
+            onAdd: (status) => _addPreviewedGame(item, detail, prefill, status),
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _adding = false);
     }
   }
 
-  Map<String, dynamic> _buildPrefill(SteamSearchItem item,
-      Map<String, dynamic>? detail, String? coverPath) {
+  Future<bool> _addPreviewedGame(
+    SteamSearchItem item,
+    Map<String, dynamic>? detail,
+    Map<String, dynamic> prefill,
+    String status,
+  ) async {
+    if (!mounted) return false;
+    final provider = context.read<AppProvider>();
+    await provider.ensureGamesLoaded();
+    if (!mounted) return false;
+
+    final title = prefill['title']?.toString() ?? item.title;
+    final existing = provider.games.where(
+      (game) => game.title.trim().toLowerCase() == title.trim().toLowerCase(),
+    );
+    if (existing.isNotEmpty) {
+      ToastUtil.show(context, '游戏已在本地库中'.tr);
+      return false;
+    }
+
+    final id = const Uuid().v4();
+    try {
+      final coverPath = await _steam.downloadCover(
+        item.appid,
+        detail?['header_image']?.toString() ?? '',
+        id,
+      );
+      if (!mounted) return false;
+      final now = DateTime.now();
+      final game = Game(
+        id: id,
+        title: title,
+        coverPath: coverPath,
+        status: status,
+        platforms: List<String>.from(prefill['platforms'] ?? const []),
+        genres: List<String>.from(prefill['genres'] ?? const []),
+        developer: List<String>.from(prefill['developer'] ?? const []),
+        releaseDate: prefill['releaseDate'] as DateTime?,
+        summary: prefill['summary']?.toString(),
+        createdAt: now,
+        updatedAt: now,
+      );
+      await provider.addGame(game);
+      if (!mounted) return false;
+      ToastUtil.show(
+        context,
+        '已添加到{status}'.trf({'status': StatusLabels.label('game', status)}),
+      );
+      return true;
+    } on SteamNetworkException {
+      if (mounted) ToastUtil.show(context, '封面下载失败，请检查网络'.tr);
+      return false;
+    } catch (_) {
+      if (mounted) ToastUtil.show(context, '添加失败，请稍后重试'.tr);
+      return false;
+    }
+  }
+
+  Map<String, dynamic> _buildPrefill(
+      SteamSearchItem item, Map<String, dynamic>? detail, String? coverPath) {
     final name = detail?['name']?.toString().trim() ?? '';
     final shortDesc = detail?['short_description']?.toString() ?? '';
     final detailed = detail?['detailed_description']?.toString() ?? '';
