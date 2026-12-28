@@ -87,7 +87,7 @@ class _CoverProvider extends _PlaylistProvider {
       coverPath: '/covers/game.png', status: 'played', createdAt: now, updatedAt: now)];
 
   @override
-  Future<List<Movie>> cloudAllMovies({String? status}) async => [movies.single.copyWith(posterPath: '/cloud/movie.png')];
+  Future<List<Movie>> cloudAllMovies({String? status, String? category, String? keyword}) async => [movies.single.copyWith(posterPath: '/cloud/movie.png')];
   @override
   Future<List<Book>> cloudAllBooks({String? status}) async => [books.single.copyWith(coverPath: '/cloud/book.png')];
   @override
