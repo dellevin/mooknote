@@ -89,6 +89,10 @@ const Map<String, String> enBook = {
   '读完': 'Finish',
   '阅读次数': 'Read Count',
   '阅读时长': 'Reading Duration',
+  '字数': 'Word Count',
+  '请输入字数': 'Please enter word count',
+  '请输入页数': 'Please enter page count',
+  '{n} 万字': '{n} w chars',
   '{d}天': '{d}d',
   '{n} 天': '{n} d',
   '{n} 次': '{n} times',
@@ -192,6 +196,7 @@ const Map<String, String> enBook = {
 
   // 提示
   '添加成功': 'Added successfully',
+  '添加成功，已导入{n}章目录': 'Added with {n} chapters imported',
   '更新成功': 'Updated successfully',
   '添加于 {date}': 'Added on {date}',
   '保存失败: {e}': 'Failed to save: {e}',

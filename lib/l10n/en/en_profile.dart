@@ -264,8 +264,8 @@ const Map<String, String> enProfile = {
   '扫描完整': 'Scan complete',
   '扫描不完整': 'Scan incomplete',
   '可放心清理': 'Safe to clean',
-  '临时项目、明确的缓存目录和空文件夹':
-      'Temporary items, specific cache folders, and empty folders',
+  '临时项目、缓存目录、空文件夹和可重建的译名缓存':
+      'Temporary items, cache folders, empty folders, and rebuildable name cache',
   '建议检查': 'Review recommended',
   '删除前请确认图片不再需要': 'Confirm these images are no longer needed before deletion',
   '孤立记录与未引用图片，清理后不可恢复':
@@ -306,6 +306,15 @@ const Map<String, String> enProfile = {
       'Permanently deletes database child records that can no longer be reached from a parent; independently synced records also receive deletion tombstones so they do not return on the next sync.',
   '刷新失败，仍显示上次扫描结果': 'Refresh failed. The previous scan is still shown.',
   '上次清理结果': 'Last cleanup result',
+  'Bangumi 译名缓存': 'Bangumi Name Cache',
+  '已缓存的 Bangumi 条目 / 角色 / 人物中文名；清除后下次打开会重新请求':
+      'Cached Chinese names for Bangumi subjects, characters, and people; they are requested again on the next open after cleaning',
+  'Bangumi 条目、角色、人物的中文名缓存；仅在成功获取到中文名时才写入。':
+      'Chinese-name cache for Bangumi subjects, characters, and people; written only when a Chinese name is successfully fetched.',
+  '打开 Bangumi 详情页或人物 / 角色弹层时自动缓存中文名，重复打开不再请求接口。':
+      'Chinese names are cached automatically when opening Bangumi detail pages or person/character sheets, so repeated opens no longer call the API.',
+  '可随时重新获取；清除后首次打开相关页面会重新请求，不影响已入库数据。':
+      'Safe to regenerate at any time; the first open after cleaning requests again, and saved library data is unaffected.',
 
   // ─── 功能设置页 ───────────────────────────────────────
   '至少保留一个标签页': 'At least one tab must remain',

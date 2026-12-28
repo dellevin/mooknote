@@ -19,6 +19,7 @@ import '../../l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/slide_up_page_route.dart';
 import '../../widgets/work_people_section.dart';
 import '../../widgets/person_name_link.dart';
 import '../../widgets/character_preview_section.dart';
@@ -32,6 +33,8 @@ import 'game_screenshots_page.dart';
 import 'game_share_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
+import '../online_complete/online_complete_page.dart';
+import '../online_complete/online_complete_sheet.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/frosted_detail_theme.dart';
 
@@ -1986,8 +1989,25 @@ class _GameDetailPageState extends State<GameDetailPage> {
       onEdit: () => _navigateToEdit(context),
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(game),
+      onOnlineComplete: () => _openOnlineComplete(game),
       onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: game.id, mediaType: 'game', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
     );
+  }
+
+  Future<void> _openOnlineComplete(Game game) async {
+    final request = await showOnlineCompleteSheet(
+      context,
+      mediaType: 'game',
+      initialText: game.title,
+    );
+    if (request == null || !mounted) return;
+    await Navigator.of(context).push(SlideUpPageRoute(
+      page: OnlineCompletePage(
+        mediaType: 'game',
+        entity: game,
+        request: request,
+      ),
+    ));
   }
 
   Widget _buildCoverSection(Game game) {

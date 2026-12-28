@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../l10n/app_strings.dart';
 import '../models/data_models.dart';
+import 'duration_format.dart';
 import 'status_labels.dart';
 
 /// 数据导出为 Excel 文件
@@ -31,6 +32,7 @@ class ExcelExporter {
       '简介'.tr,
       '创建时间'.tr,
       '更新时间'.tr,
+      '时长(秒)'.tr,
     ]));
 
     final statusMap = {
@@ -65,6 +67,7 @@ class ExcelExporter {
         m.summary ?? '',
         _fmtDateTime(m.createdAt),
         _fmtDateTime(m.updatedAt),
+        m.durationSeconds > 0 ? m.durationSeconds.toString() : '',
       ]));
     }
 
@@ -109,8 +112,10 @@ class ExcelExporter {
               e.rating?.toString() ?? '',
               e.review,
               '${e.images.length}',
+              formatDurationClock(e.duration, e.durationSeconds),
             ],
         ],
+        withDuration: true,
       );
     }
 
@@ -140,6 +145,8 @@ class ExcelExporter {
       '简介'.tr,
       '创建时间'.tr,
       '更新时间'.tr,
+      '字数'.tr,
+      '页数'.tr,
     ]));
 
     final statusMap = {
@@ -165,6 +172,8 @@ class ExcelExporter {
         b.summary ?? '',
         _fmtDateTime(b.createdAt),
         _fmtDateTime(b.updatedAt),
+        b.wordCount > 0 ? b.wordCount.toString() : '',
+        b.pageCount > 0 ? b.pageCount.toString() : '',
       ]));
     }
 
@@ -370,7 +379,7 @@ class ExcelExporter {
     return values.map((v) => TextCellValue(v)).toList();
   }
 
-  /// 追加分集/章节/关卡进度 sheet
+  /// 追加分集/章节/关卡进度 sheet；[withDuration] 为 true 时在末尾追加「时长」列
   static void _appendProgressSheet(
       Excel excel,
       String sheetName,
@@ -378,7 +387,8 @@ class ExcelExporter {
       String seqHeader,
       String doneHeader,
       String dateHeader,
-      List<List<String>> rows) {
+      List<List<String>> rows,
+      {bool withDuration = false}) {
     final sheet = excel[sheetName];
     sheet.appendRow(_row([
       entityHeader,
@@ -389,6 +399,7 @@ class ExcelExporter {
       '评分'.tr,
       '评价'.tr,
       '截图数'.tr,
+      if (withDuration) '时长'.tr,
     ]));
     for (final r in rows) {
       sheet.appendRow(_row(r));

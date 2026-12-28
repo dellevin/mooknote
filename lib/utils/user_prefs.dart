@@ -1050,6 +1050,39 @@ class UserPrefs extends ChangeNotifier {
       prefs.getInt('lastSearchMode') ?? (lastSearchOnline ? 1 : 0);
   Future<bool> setLastSearchMode(int value) => _setInt('lastSearchMode', value);
 
+  // ========== 快捷添加搜索入口（仅本地 UI 偏好，不进备份/同步） ==========
+
+  /// 上次使用的快捷添加分段：movie / book / game
+  String get lastQuickAddCategory =>
+      prefs.getString('lastQuickAddCategory') ?? 'movie';
+  Future<bool> setLastQuickAddCategory(String value) =>
+      _setString('lastQuickAddCategory', value);
+
+  /// 各分段来源最近使用顺序（新→旧），如 {"book": ["douban","bangumi"]}
+  Map<String, List<String>> get recentSearchSources {
+    final raw = prefs.getString('recentSearchSources');
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      return (jsonDecode(raw) as Map).map((k, v) => MapEntry(
+          k.toString(),
+          v is List ? v.map((e) => e.toString()).toList() : const <String>[]));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  List<String> recentSearchSourcesFor(String category) =>
+      recentSearchSources[category] ?? const [];
+
+  Future<void> markRecentSearchSource(String category, String sourceId) async {
+    final all = recentSearchSources;
+    final list = List<String>.from(all[category] ?? const <String>[])
+      ..remove(sourceId)
+      ..insert(0, sourceId);
+    all[category] = list;
+    await _setString('recentSearchSources', jsonEncode(all));
+  }
+
   // ========== 豆瓣搜索 ==========
 
   /// 豆瓣搜索是否在搜索页显示（默认开，综合搜索匿名可用）
@@ -1073,6 +1106,12 @@ class UserPrefs extends ChangeNotifier {
       prefs.getString('doubanSearchSegment') ?? 'mix';
   Future<bool> setDoubanSearchSegment(String value) =>
       _setString('doubanSearchSegment', value);
+
+  // ========== Steam 搜索 ==========
+
+  /// Steam 专用 HTTP 代理（host:port，空=不走代理）
+  String get steamProxy => prefs.getString('steamProxy') ?? '';
+  Future<bool> setSteamProxy(String value) => _setString('steamProxy', value);
 
   // ========== 版本更新 ==========
 

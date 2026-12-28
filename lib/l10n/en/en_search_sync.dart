@@ -179,9 +179,9 @@ const Map<String, String> enSearchSync = {
       'Network unreachable, cannot connect to Bangumi server, not saved',
   '已清除 Bangumi Token': 'Bangumi Token cleared',
   'Bangumi 搜索已开启': 'Bangumi search is enabled',
-  '填写 Access Token 并测试成功后开启':
-      'Enter an Access Token and pass the test to enable',
-  'Bangumi Access Token': 'Bangumi Access Token',
+  '未填写 Token，可匿名搜索（不含观看记录）':
+      'No token set: anonymous search available (no watch records)',
+  'Bangumi Access Token（选填）': 'Bangumi Access Token (optional)',
   '输入 Access Token': 'Enter Access Token',
   '在 bgm.tv 登录后，于 设置 → 开发者 → Access Token 页面创建令牌':
       'Log in at bgm.tv, then create a token under Settings → Developer → Access Token',
@@ -190,10 +190,15 @@ const Map<String, String> enSearchSync = {
   '需要设备能正常访问 Bangumi 服务器': 'Requires network access to Bangumi servers',
   'Token 仅保存在本地，用于搜索条目信息':
       'Token is stored locally only, used to search entry information',
-  '请先在设置中配置 Bangumi Token': 'Configure the Bangumi Token in Settings first',
+  '不填 Token 也可搜索与入库（含每集时长），仅无法导入你在 Bangumi 的分集观看记录':
+      'Works without a token for search and import (including episode duration); only your Bangumi episode watch records cannot be imported',
+  'Token 无效：请在设置中修正，或清空 Token 匿名使用':
+      'Invalid token: fix it in Settings, or clear it to use anonymously',
   '搜索动画、书籍、游戏...': 'Search anime, books, games...',
   '搜索你想找的动画、书籍或游戏': 'Search for anime, books or games',
   '动画': 'Anime',
+  '音乐': 'Music',
+  '音乐条目暂不支持入库': 'Music entries cannot be added to the library yet',
   '三次元': 'Live-action',
   '条目详情': 'Entry Details',
   '话': 'ep',
@@ -298,13 +303,27 @@ const Map<String, String> enSearchSync = {
 
   // ── 快捷添加 ──
   '快捷添加': 'Quick Add',
+  '搜索添加': 'Search to Add',
+  '更多来源': 'More Sources',
+  '更多来源暂未开放': 'More sources are not available yet',
+  '影视 / 书籍 / 游戏': 'Movies / Books / Games',
+  '影视/书籍/游戏': 'Movies / Books / Games',
+  '影视条目': 'Movie & TV entries',
+  '动画/书籍/游戏': 'Anime / Books / Games',
+  '影视/书籍': 'Movies / Books',
+  '需代理': 'Proxy required',
+  '部分网络需代理': 'Proxy may be required',
   '粘贴链接，快速添加': 'Paste a link to quick add',
   '打开网页后，可选择添加类型和解析规则':
       'Open the page, then choose an entry type and parsing rule',
   '粘贴网页链接': 'Paste a web page link',
   '打开网页': 'Open Page',
-  '支持豆瓣影视 / 书籍 / 游戏、番茄阅读和 Steam 商店链接':
-      'Supports Douban movies / books / games, Fanqie Reader, and Steam store links',
+  '支持以下来源的链接': 'Supports links from the following sources',
+  '链接可能已失效，请在微信读书中打开该书 → 分享 → 复制链接':
+      'The link may be invalid. Open the book in WeChat Read, tap Share, then Copy Link',
+  '目录': 'Contents',
+  '共 {n} 章': '{n} chapters',
+  '推荐值': 'Recommendation',
   '正在打开...': 'Opening...',
   '豆瓣': 'Douban',
   '输入豆瓣链接，自动解析并填充信息': 'Enter a Douban link to auto-parse and fill in info',
@@ -321,6 +340,33 @@ const Map<String, String> enSearchSync = {
       'Paste a Steam store app link to auto-parse and fill in info',
   '请输入豆瓣链接': 'Please enter a Douban link',
   '请输入番茄小说链接': 'Please enter a Fanqie Novel link',
+
+  // ── Steam 搜索 ──
+  'Steam 商店': 'Steam store',
+  'Steam 搜索': 'Steam Search',
+  '搜索 Steam 商店游戏，免登录': 'Search Steam store games without signing in',
+  '免登录，无需 API Key': 'No sign-in or API key required',
+  '搜索 Steam 游戏...': 'Search Steam games...',
+  '输入游戏名称搜索 Steam 商店': 'Search the Steam store by game name',
+  '去设置代理': 'Configure proxy',
+  '部分网络无法直连 Steam 商店，可配置代理后重试':
+      'Some networks cannot reach the Steam store directly. Configure a proxy and retry',
+  'Steam 商店无需登录即可搜索，无需 API Key':
+      'Steam store search needs no sign-in and no API key',
+  '代理仅对搜索接口生效，封面图片仍走直连（不支持 SOCKS5）':
+      'The proxy only applies to search APIs; cover images still load directly '
+      '(SOCKS5 is not supported)',
+  'Steam 未公开开放搜索接口，页面结构变化时可能解析失败':
+      'Steam does not officially expose a search API; parsing may break if the '
+      'page structure changes',
+  '连接正常': 'Connection OK',
+
+  // ── 微信读书搜索 ──
+  '电子书/网文': 'E-books / Web novels',
+  '搜索微信读书书籍...': 'Search WeRead books...',
+  '按书名或作者搜索微信读书': 'Search WeRead by title or author',
+  '微信读书最多展示前 3 页结果': 'WeRead shows at most the first 3 pages',
+  '已下架': 'Unavailable',
 
   // ── WebDAV 同步 ──
   '请输入服务器地址': 'Please enter the server URL',
@@ -694,4 +740,65 @@ const Map<String, String> enSearchSync = {
   '搜索页面地址无效': 'Invalid search page address',
   '搜索页面加载失败，请稍后重试':
       'Could not load the search page. Please try again later.',
+
+  // ── 在线补全 ──
+  '在线补全': 'Online Complete',
+  '补全': 'Complete',
+  '只更新当前条目，不会新增条目':
+      'Only updates this entry; nothing new is created',
+  '可搜索或粘贴分享链接，只更新当前条目':
+      'Search or paste a share link; only updates this entry',
+  '输入影视名称': 'Enter a movie / TV title',
+  '粘贴链接，或输入书名': 'Paste a link or enter a book title',
+  '粘贴链接，或输入游戏名': 'Paste a link or enter a game title',
+  '影视链接暂不支持，请直接搜索':
+      'Movie / TV links are not supported; please search instead',
+  '支持豆瓣书籍、微信读书链接': 'Supports Douban book and WeRead links',
+  '支持 Steam、豆瓣游戏链接': 'Supports Steam and Douban game links',
+  '搜索来源': 'Search sources',
+  '暂无可用搜索来源，可在设置中启用':
+      'No search source available; enable one in Settings',
+  '继续': 'Continue',
+  '粘贴剪切板': 'Paste from clipboard',
+  '剪切板为空': 'Clipboard is empty',
+  '粘贴失败，请重试': 'Paste failed, please try again',
+  '请选择至少一个来源': 'Select at least one source',
+  '已解析链接': 'Link parsed',
+  '{source}还有 {n} 条结果，点击展开':
+      'Show {n} more from {source}',
+  '解析失败，请稍后重试': 'Failed to parse, please try again later',
+  '该链接仅适用于书籍': 'This link only works for books',
+  '该链接仅适用于游戏': 'This link only works for games',
+  '影视链接暂不支持，请改用搜索':
+      'Movie / TV links are not supported yet; please search instead',
+  '链接不受支持，请粘贴豆瓣书籍 / 游戏、微信读书或 Steam 链接':
+      'Unsupported link. Paste a Douban book / game, WeRead, or Steam link',
+  '链接可能已失效，请检查后重试':
+      'The link may be invalid; please check and retry',
+  '暂不支持该来源': 'This source is not supported',
+  '当前为空': 'Currently empty',
+  '原名': 'Original Title',
+  '页': 'pages',
+  '应用': 'Apply',
+  '已补全 {n} 项': '{n} items filled',
+  '应用失败，请稍后重试': 'Failed to apply, please try again later',
+  '封面下载失败，请稍后重试':
+      'Cover download failed, please try again later',
+  '当前 {n} 章': 'Current: {n} chapters',
+  '当前 {n} 集': 'Current: {n} episodes',
+  '共 {n} 集': '{n} episodes',
+  '已看 {n} 集': '{n} watched',
+  '剧集列表': 'Episodes',
+  '该来源未提供可补全的信息':
+      'This source has no information available to fill',
+  '搜索失败，请检查网络或代理（{sources}）':
+      'Search failed. Check your network or proxy ({sources})',
+  '已补全 {n} 项，剧集/目录合并失败':
+      '{n} items filled, but episode / chapter merging failed',
+  '封面下载失败': 'Cover download failed',
+  '是否跳过封面，继续应用其它已选字段？':
+      'Skip the cover and apply the other selected fields?',
+  '跳过封面': 'Skip cover',
+  '在线数据来自豆瓣、TMDB、Bangumi、Steam、微信读书等第三方网站，仅供个人整理收藏使用；请遵守各平台用户协议，勿用于商业用途。':
+      'Online data comes from third-party sites such as Douban, TMDB, Bangumi, Steam, and WeRead, and is intended for personal organization only. Please follow the terms of service of each platform and do not use the data commercially.',
 };

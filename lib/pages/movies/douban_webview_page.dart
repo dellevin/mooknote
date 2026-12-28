@@ -6,6 +6,7 @@ import '../../widgets/app_overlay.dart';
 import '../../widgets/app_back_button.dart';
 import '../../utils/douban_parser.dart';
 import '../../utils/steam_parser.dart';
+import '../../utils/weread_parser.dart';
 import '../../services/quick_add_rule_service.dart';
 import '../../l10n/app_strings.dart';
 
@@ -86,11 +87,19 @@ const _builtInParseRules = [
     source: 'steam',
     openMode: 'desktop',
   ),
+  _BuiltInParseRule(
+    id: 'weread_book',
+    name: '电脑端微信读书解析规则',
+    category: 'book',
+    source: 'weread',
+    openMode: 'desktop',
+  ),
 ];
 
 String _initialRuleId(String source, String category) {
   if (source == 'fanqie') return 'fanqie';
   if (source == 'steam') return 'steam';
+  if (source == 'weread') return 'weread_book';
   return switch (category) {
     'book' => 'douban_book',
     'game' => 'douban_game',
@@ -146,6 +155,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
     if (_source == 'cloud') return '云端解析'.tr;
     if (_source == 'fanqie') return '番茄阅读'.tr;
     if (_source == 'steam') return 'Steam'.tr;
+    if (_source == 'weread') return '微信读书'.tr;
     return switch (_ruleCategory) {
       'book' => '豆瓣书籍'.tr,
       'game' => '豆瓣游戏'.tr,
@@ -173,6 +183,10 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
 
   /// 根据当前类型和显示模式生成对应的豆瓣页面地址。
   String get _effectiveUrl {
+    if (_source == 'weread') {
+      // App 分享链接（book-detail?v=hash）规范成可解析的服务端渲染详情页
+      return WereadBookParser.normalizeUrl(widget.url);
+    }
     if (_source != 'douban') return widget.url;
 
     final subjectId = _doubanSubjectId;
@@ -938,6 +952,10 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
           final colors = Theme.of(ctx).colorScheme;
           String valueOf(Object? v) =>
               v is List ? v.join(' / ') : v?.toString() ?? '';
+          // 目录只展示条数；推荐值为百分制，仅预览不写入 rating
+          final chapters =
+              info['chapters'] is List ? (info['chapters'] as List).length : 0;
+          final recommend = (info['recommend']?.toString() ?? '').trim();
           // 按最终添加类型列出全部可提取字段，空值行跳过。
           final List<(String, Object?)> fields = switch (_category) {
             'book' => [
@@ -949,6 +967,11 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
                 ('出版日期'.tr, info['releaseDate']),
                 ('ISBN'.tr, info['isbn']),
                 ('类型'.tr, info['genres']),
+                ('字数'.tr, info['wordCount']),
+                ('页数'.tr, info['pageCount']),
+                ('目录'.tr,
+                    chapters > 0 ? '共 {n} 章'.trf({'n': chapters}) : ''),
+                ('推荐值'.tr, recommend.isEmpty ? '' : '$recommend%'),
                 ('简介'.tr, info['summary']),
               ],
             'game' => [
@@ -1090,7 +1113,10 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
       if (mounted) Navigator.pop(context);
       if (mounted && info == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('当前解析规则未提取到信息'.tr)),
+          SnackBar(
+              content: Text(_source == 'weread'
+                  ? '链接可能已失效，请在微信读书中打开该书 → 分享 → 复制链接'.tr
+                  : '当前解析规则未提取到信息'.tr)),
         );
       }
       return info;
@@ -1120,6 +1146,10 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
       info = _ruleCategory == 'game'
           ? await DoubanGameParser.fetch(currentUrl)
           : await DoubanBookParser.fetch(currentUrl);
+    } else if (_source == 'weread') {
+      final currentUrl =
+          (await _controller!.getUrl())?.toString() ?? widget.url;
+      info = await WereadBookParser.fetch(currentUrl);
     }
     if (_isValidInfo(info)) return info;
 
@@ -1156,6 +1186,7 @@ class _DoubanWebViewPageState extends State<DoubanWebViewPage> {
 String _scriptFor(String source, String category) {
   if (source == 'fanqie') return _fanqieScript;
   if (source == 'steam') return _steamScript;
+  if (source == 'weread') return _wereadScript;
   return switch (category) {
     'book' => _bookScript,
     'game' => _gameScript,
@@ -1235,7 +1266,7 @@ const String _movieScript = r'''
 
 /// 书籍抓取脚本（豆瓣网页版 subject 页为主，保留移动版回退）
 /// 元信息解析与参考 Python 版一致：#info 按 <br> 分段，span.pl 为标签，
-/// 段内 <a> 链接文本或标签后的纯文本为值（作者/译者/出版社/出版年/ISBN/原作名）
+/// 段内 <a> 链接文本或标签后的纯文本为值（作者/译者/出版社/出版时间/ISBN/原作名）
 const String _bookScript = r'''
         (function() {
           const info = {};
@@ -1293,8 +1324,10 @@ const String _bookScript = r'''
           info.isbn = pick('ISBN');
           info.director = info.author; // 供提取预览弹窗"作者"行展示
 
-          // 出版年（如 "2026-7" / "2026-7-1"）规整为 yyyy-MM-dd，供 Dart DateTime.parse
-          const dm = pick('出版年').match(/(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/);
+          // 出版时间（新版页标签为「出版时间」，旧版为「出版年」；
+          // 如 "2026-7" / "2026-7-1"）规整为 yyyy-MM-dd，供 Dart DateTime.parse
+          const pubDate = pick('出版年') || pick('出版时间');
+          const dm = pubDate.match(/(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/);
           info.releaseDate = dm
             ? dm[1] + '-' + (dm[2] || '01').padStart(2, '0') + '-' + (dm[3] || '01').padStart(2, '0')
             : '';
@@ -1309,6 +1342,78 @@ const String _bookScript = r'''
             if (v) tags.push(v);
           });
           info.genres = tags.join(',');
+
+          return JSON.stringify(info);
+        })()
+      ''';
+
+/// 微信读书抓取脚本（直抓失败时兜底）：ld+json + og:* + introDialog_content_*
+/// + window.__INITIAL_STATE__.reader.chapterInfos（目录，同页读取不发额外请求）
+const String _wereadScript = r'''
+        (function() {
+          const info = {};
+          const t = (el) => el ? el.textContent.trim() : '';
+
+          // 书名 / 作者 / ISBN：ld+json 优先，og:title 兜底
+          let data = null;
+          document.querySelectorAll('script[type="application/ld+json"]').forEach(s => {
+            try {
+              const d = JSON.parse(s.textContent);
+              if (d && d.name) data = d;
+            } catch (e) {}
+          });
+          info.title = data ? (data.name || '') : '';
+          if (!info.title) {
+            const og = document.querySelector('meta[property="og:title"]');
+            info.title = og ? (og.getAttribute('content') || '') : '';
+          }
+          if (data) {
+            const a = data.author;
+            info.author = Array.isArray(a)
+              ? a.map(x => (x && x.name) || x || '').filter(Boolean).join('、')
+              : ((a && a.name) || a || '');
+            info.isbn = data.isbn || '';
+          } else {
+            info.author = '';
+            info.isbn = '';
+          }
+
+          const ogImg = document.querySelector('meta[property="og:image"]');
+          info.coverUrl = ogImg ? (ogImg.getAttribute('content') || '') : '';
+          info.summary = t(document.querySelector('.introDialog_content_intro_para'));
+
+          // 版权块：出版社 / 出版时间 / 字数 / 分类
+          const pub = {};
+          document.querySelectorAll('.introDialog_content_pub_line').forEach(line => {
+            const label = t(line.querySelector('.introDialog_content_pub_title'));
+            const value = t(line).replace(label, '').trim();
+            if (label && value) pub[label] = value;
+          });
+          info.publisher = pub['出版社'] || '';
+          const dm = (pub['出版时间'] || '').match(/(\d{4})(?:[年\-\.\/](\d{1,2}))?(?:[月\-\.\/](\d{1,2}))?/);
+          info.releaseDate = dm
+            ? dm[1] + '-' + (dm[2] || '01').padStart(2, '0') + '-' + (dm[3] || '01').padStart(2, '0')
+            : '';
+          info.wordCount = (pub['字数'] || '').replace(/[^0-9]/g, '');
+          const parts = (pub['分类'] || '').split(/[-·\/]/).map(s => s.trim()).filter(Boolean);
+          info.genres = parts.length >= 2 ? parts.slice(1).join(',') : parts.join(',');
+
+          const rec = document.querySelector('.book_ratings_header span');
+          info.recommend = rec ? rec.textContent.trim().replace('%', '') : '';
+
+          // 目录：从 SSR state 读取；过滤版权信息，纯数字标题置空
+          let chapters = [];
+          try {
+            const st = window.__INITIAL_STATE__;
+            const chs = st && st.reader && st.reader.chapterInfos;
+            if (Array.isArray(chs)) {
+              chapters = chs
+                .map(c => ((c && c.title) || '').toString().trim())
+                .filter(v => v && v !== '版权信息')
+                .map(v => /^\d+$/.test(v) ? '' : v);
+            }
+          } catch (e) {}
+          info.chapters = chapters;
 
           return JSON.stringify(info);
         })()

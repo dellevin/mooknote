@@ -16,6 +16,7 @@ import '../../data/detail_page/detail_page_design_dao.dart';
 import '../../data/detail_page/detail_page_design_refresh.dart';
 import '../detail_page/detail_page_design_list_page.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/slide_up_page_route.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/work_people_section.dart';
 import '../../widgets/person_name_link.dart';
@@ -30,10 +31,13 @@ import 'book_excerpts_page.dart';
 import 'book_share_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
+import '../online_complete/online_complete_page.dart';
+import '../online_complete/online_complete_sheet.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/frosted_detail_theme.dart';
 import 'package:mooknote/l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
+import '../../utils/book_format.dart';
 
 /// 书籍详情页 - 极简主义设计
 class BookDetailPage extends StatefulWidget {
@@ -192,6 +196,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
       if (!visible || (onlyModuleId != null && id != onlyModuleId)) continue;
       final module = configuredModules?[index];
       if (design != null && id == DetailPageModuleId.credits) {
+        final extent = bookExtentInfo(
+            pageCount: book.pageCount, wordCount: book.wordCount);
         final rows = <({String label, String value})>[
           if (book.authors.isNotEmpty)
             (label: '作者', value: book.authors.join('、')),
@@ -203,6 +209,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
             (label: 'ISBN', value: book.isbn!),
           if (book.publishDate != null)
             (label: '出版时间', value: _formatDate(book.publishDate!)),
+          if (extent != null) (label: extent.label, value: extent.value),
           if (book.readDuration > 0)
             (label: '阅读时长', value: _formatReadDuration(book.readDuration)),
         ];
@@ -275,6 +282,12 @@ class _BookDetailPageState extends State<BookDetailPage> {
                   }),
                   colors));
             }
+            final extent = bookExtentInfo(
+                pageCount: book.pageCount, wordCount: book.wordCount);
+            if (extent != null) {
+              result.add(
+                  _buildLayeredInfoRow(extent.label.tr, extent.value, colors));
+            }
             if (book.startDate != null ||
                 book.finishDate != null ||
                 book.readCount > 0) {
@@ -297,6 +310,11 @@ class _BookDetailPageState extends State<BookDetailPage> {
             }
             if (book.publishDate != null) {
               result.add(_buildPublishDateSection(book));
+            }
+            final extent = bookExtentInfo(
+                pageCount: book.pageCount, wordCount: book.wordCount);
+            if (extent != null) {
+              result.add(_buildInfoTextSection(extent.label, extent.value));
             }
             if (book.startDate != null ||
                 book.finishDate != null ||
@@ -1648,8 +1666,25 @@ class _BookDetailPageState extends State<BookDetailPage> {
       onEdit: () => _navigateToEdit(context),
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(book),
+      onOnlineComplete: () => _openOnlineComplete(book),
       onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: book.id, mediaType: 'book', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
     );
+  }
+
+  Future<void> _openOnlineComplete(Book book) async {
+    final request = await showOnlineCompleteSheet(
+      context,
+      mediaType: 'book',
+      initialText: book.title,
+    );
+    if (request == null || !mounted) return;
+    await Navigator.of(context).push(SlideUpPageRoute(
+      page: OnlineCompletePage(
+        mediaType: 'book',
+        entity: book,
+        request: request,
+      ),
+    ));
   }
 
   /// 固定在顶部的导航栏（纯色，与主体一致）
@@ -2408,6 +2443,42 @@ class _BookDetailPageState extends State<BookDetailPage> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildInfoTextSection(String label, String value) {
+    final isOverlay = _designController.design == null && _detailStyle == 1;
+    final colors = _colors;
+    return Padding(
+      padding:
+          EdgeInsets.symmetric(horizontal: 24, vertical: isOverlay ? 5 : 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 64,
+            child: Text(
+              label.tr,
+              style: TextStyle(
+                fontSize: 13,
+                color: isOverlay
+                    ? const Color(0x66FFFFFF)
+                    : colors.onSurface.withValues(alpha: 0.4),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 15,
+                color: isOverlay ? Colors.white : colors.onSurface,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

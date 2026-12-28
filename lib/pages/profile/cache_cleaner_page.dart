@@ -135,6 +135,7 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheCategory.systemCache => '可再生成缓存'.tr,
         CacheCategory.emptyDirs => '空文件夹'.tr,
         CacheCategory.orphanData => '孤立关联数据'.tr,
+        CacheCategory.bangumiNames => 'Bangumi 译名缓存'.tr,
       };
 
   IconData _categoryIcon(CacheCategory category) => switch (category) {
@@ -143,6 +144,7 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheCategory.systemCache => Icons.web_asset_off_outlined,
         CacheCategory.emptyDirs => Icons.folder_off_outlined,
         CacheCategory.orphanData => Icons.link_off_outlined,
+        CacheCategory.bangumiNames => Icons.translate,
       };
 
   String _categoryDescription(CacheCategory category) => switch (category) {
@@ -152,6 +154,8 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
           '仅包含 cache、code cache 和 WebView 缓存，可自动重新生成'.tr,
         CacheCategory.emptyDirs => '不包含文件；清理不会影响已保存内容'.tr,
         CacheCategory.orphanData => '父记录已不存在的残留关联；默认不选，清理后不可恢复'.tr,
+        CacheCategory.bangumiNames =>
+          '已缓存的 Bangumi 条目 / 角色 / 人物中文名；清除后下次打开会重新请求'.tr,
       };
 
   String _categorySource(CacheCategory category) => switch (category) {
@@ -162,6 +166,8 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheCategory.emptyDirs => '图片目录和缓存目录中的空文件夹，以及相关文件清理后可变空的文件夹。'.tr,
         CacheCategory.orphanData =>
           '数据库中父记录已物理删除，但仍残留的评价、章节、关卡、人物关联、角色、片单条目和自定义模块子记录。'.tr,
+        CacheCategory.bangumiNames =>
+          'Bangumi 条目、角色、人物的中文名缓存；仅在成功获取到中文名时才写入。'.tr,
       };
 
   String _categoryReason(CacheCategory category) => switch (category) {
@@ -173,6 +179,8 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         CacheCategory.emptyDirs => '目录本身没有文件，或只有清理所选类别后才会变空的目录才会归入此类。'.tr,
         CacheCategory.orphanData =>
           '仅当对应父记录在数据库中完全不存在时才会归入；仍处于回收站的软删除记录及其关联不会被清理。'.tr,
+        CacheCategory.bangumiNames =>
+          '打开 Bangumi 详情页或人物 / 角色弹层时自动缓存中文名，重复打开不再请求接口。'.tr,
       };
 
   String _categoryRisk(CacheCategory category) => switch (category) {
@@ -184,6 +192,8 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
           '只删除空文件夹，不会单独删除文件；与其他类别一起选择时，仍会按所选类别清理对应内容。'.tr,
         CacheCategory.orphanData =>
           '会永久删除无法再从父记录访问的数据库子记录；独立同步记录会同时写入删除墓碑，避免再次同步回来。'.tr,
+        CacheCategory.bangumiNames =>
+          '可随时重新获取；清除后首次打开相关页面会重新请求，不影响已入库数据。'.tr,
       };
 
   String _categorySummary(CacheScanResult scan, CacheCategory category) {
@@ -567,12 +577,13 @@ class _CacheCleanerPageState extends State<CacheCleanerPage> {
         _buildGroup(
           id: 'safe',
           title: '可放心清理'.tr,
-          subtitle: '临时项目、明确的缓存目录和空文件夹'.tr,
+          subtitle: '临时项目、缓存目录、空文件夹和可重建的译名缓存'.tr,
           icon: Icons.verified_user_outlined,
           categories: const [
             CacheCategory.temp,
             CacheCategory.systemCache,
             CacheCategory.emptyDirs,
+            CacheCategory.bangumiNames,
           ],
           scan: scan,
           colors: colors,

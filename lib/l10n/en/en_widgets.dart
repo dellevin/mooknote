@@ -17,6 +17,7 @@ const Map<String, String> enWidgets = {
   // ── duration_picker ──
   '时': 'h',
   '分': 'm',
+  '秒': 's',
   '{n} 小时': '{n} h',
   '{n} 分': '{n} m',
 

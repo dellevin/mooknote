@@ -10,12 +10,14 @@ class BangumiCharactersPage extends StatefulWidget {
   final List<dynamic> characters;
   final String target; // movie / book / game
   final Future<String?> Function() ensureSubject;
+  final Future<String?> Function() resolveLocalId;
 
   const BangumiCharactersPage({
     super.key,
     required this.characters,
     required this.target,
     required this.ensureSubject,
+    required this.resolveLocalId,
   });
 
   @override
@@ -255,6 +257,7 @@ class _BangumiCharactersPageState extends State<BangumiCharactersPage> {
                             sortOrder: index,
                             target: widget.target,
                             ensureSubject: widget.ensureSubject,
+                            resolveLocalId: widget.resolveLocalId,
                           );
                           // 弹层内按需拉取的简体中文名已合并进数据，返回后刷新卡片
                           if (mounted) setState(() {});
@@ -301,12 +304,14 @@ class BangumiStaffPage extends StatefulWidget {
   final List<Map<String, dynamic>> staff; // 已按 person id 去重合并职务
   final String target;
   final Future<String?> Function() ensureSubject;
+  final Future<String?> Function() resolveLocalId;
 
   const BangumiStaffPage({
     super.key,
     required this.staff,
     required this.target,
     required this.ensureSubject,
+    required this.resolveLocalId,
   });
 
   @override
@@ -350,6 +355,7 @@ class _BangumiStaffPageState extends State<BangumiStaffPage> {
                 personRef: s,
                 target: widget.target,
                 ensureSubject: widget.ensureSubject,
+                resolveLocalId: widget.resolveLocalId,
               );
               // 弹层内按需拉取的简体中文名已合并进数据，返回后刷新卡片
               if (mounted) setState(() {});

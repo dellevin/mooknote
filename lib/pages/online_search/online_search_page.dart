@@ -31,7 +31,14 @@ class OnlineSearchPage extends StatelessWidget {
 
 /// 在线搜索 body —— 可嵌入到统一搜索页 SearchHubPage
 class OnlineSearchPageBody extends StatefulWidget {
-  const OnlineSearchPageBody({super.key});
+  const OnlineSearchPageBody(
+      {super.key, this.initialKeyword, this.focusOnOpen = false});
+
+  /// 首帧自动搜索的关键词（空=不自动搜索）
+  final String? initialKeyword;
+
+  /// 进入时聚焦输入框（从快捷添加磁贴进入时为 true）
+  final bool focusOnOpen;
 
   @override
   State<OnlineSearchPageBody> createState() => _OnlineSearchPageBodyState();
@@ -66,6 +73,13 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
     _movieScrollController.addListener(_onMovieScroll);
     _history = _userPrefs.searchHistory;
     _currentTab = _userPrefs.lastSearchTab;
+    final keyword = widget.initialKeyword?.trim() ?? '';
+    if (keyword.isNotEmpty) {
+      _searchController.text = keyword;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _doSearch();
+      });
+    }
   }
 
   @override
@@ -358,6 +372,7 @@ class _OnlineSearchPageBodyState extends State<OnlineSearchPageBody> {
             child: TextField(
               controller: _searchController,
               focusNode: _focusNode,
+              autofocus: widget.focusOnOpen,
               style: TextStyle(fontSize: 13, color: colors.onSurface),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(

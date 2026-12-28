@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'text_utils.dart' as text;
+
 /// Steam 商店页抓取：GET 中文商店页 HTML 后正则解析。
 /// Steam 商店页为服务端渲染，普通 GET 即可拿到完整元信息；
 /// 通过 Cookie 预置出生日期/成人内容标记绕过年龄验证跳转。
@@ -10,8 +12,7 @@ class SteamGameParser {
   static final _appRe = RegExp(r'store\.steampowered\.com/app/(\d+)');
 
   static const _headers = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-        'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'User-Agent': text.webUserAgent,
     'Accept-Language': 'zh-CN,zh;q=0.9',
     'Referer': 'https://store.steampowered.com/',
     // 绕过年龄验证门
@@ -38,20 +39,36 @@ class SteamGameParser {
     }
     // 年龄验证页未绕过 / 页面结构异常
     if (!html.contains('appHubAppName')) return null;
-    return _parse(html);
+    return _parse(html, int.tryParse(id) ?? 0);
   }
 
-  static Map<String, dynamic> _parse(String html) {
+  /// 竖版封面（图书馆胶囊图）：retina=true 为 600×900，否则 300×450
+  static String libraryCoverUrl(int appId, {bool retina = true}) =>
+      'https://cdn.akamai.steamstatic.com/steam/apps/$appId/'
+      'library_600x900${retina ? '_2x' : ''}.jpg';
+
+  /// 封面回退链：竖图 600×900 → 竖图 300×450 → header 横图
+  /// （DLC / 工具类 appid 没有竖图，需回退宽图）
+  static List<String> coverCandidates(int appId, String headerUrl) => [
+        if (appId > 0) libraryCoverUrl(appId),
+        if (appId > 0) libraryCoverUrl(appId, retina: false),
+        if (headerUrl.isNotEmpty) headerUrl,
+      ];
+
+  static Map<String, dynamic> _parse(String html, int appId) {
     final info = <String, dynamic>{};
 
     // 标题
     info['title'] =
         _clean(_first(html, RegExp(r'id="appHubAppName"[^>]*>([\s\S]*?)</div>')));
 
-    // 封面（header 横图）
-    info['coverUrl'] = _first(html,
-            RegExp(r'class="game_header_image_full"[^>]*src="([^"]+)"')) ??
+    // 封面：优先竖图（按 appid 构造），header 横图保留作回退
+    final header = _first(
+            html, RegExp(r'class="game_header_image_full"[^>]*src="([^"]+)"')) ??
         '';
+    info['appid'] = appId;
+    info['headerImage'] = header;
+    info['coverUrl'] = appId > 0 ? libraryCoverUrl(appId) : header;
 
     // 简介
     info['summary'] = _clean(_first(html,
@@ -104,26 +121,24 @@ class SteamGameParser {
         .toList();
   }
 
-  static String? _first(String html, RegExp re) => re.firstMatch(html)?[1];
+  static String? _first(String html, RegExp re) =>
+      text.firstMatchGroup(html, re);
 
-  static String _clean(String? s) => _unescape(
-          (s ?? '').replaceAll(RegExp(r'<[^>]+>'), ''))
-      .trim();
+  /// 剥离 HTML 标签并反转义（供搜索服务复用）
+  static String cleanText(String? s) => _clean(s);
 
-  static String _unescape(String s) => s
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&#39;', "'");
+  /// 反转义 HTML 实体（供搜索服务解析 data-tooltip-html 等属性）
+  static String unescapeHtml(String s) => text.unescapeHtml(s);
+
+  /// 「2023 年 5 月 26 日」/「2023 年 5 月」→ DateTime；无法识别返回 null
+  static DateTime? parseDate(String? s) {
+    final normalized = _normalizeDate(s ?? '');
+    return normalized.isEmpty ? null : DateTime.tryParse(normalized);
+  }
+
+  static String _clean(String? s) =>
+      text.unescapeHtml(text.stripHtmlTags(s ?? '')).trim();
 
   /// 「2023 年 5 月 26 日」/「2023 年 5 月」→ yyyy-MM-dd；无法识别返回 ''
-  static String _normalizeDate(String s) {
-    final m = RegExp(r'(\d{4})\s*年\s*(\d{1,2})\s*月\s*(?:(\d{1,2})\s*日)?')
-        .firstMatch(s);
-    return m == null
-        ? ''
-        : '${m[1]}-${m[2]!.padLeft(2, '0')}-${(m[3] ?? '01').padLeft(2, '0')}';
-  }
+  static String _normalizeDate(String s) => text.normalizeDateToIso(s);
 }

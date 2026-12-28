@@ -11,7 +11,13 @@ import 'douban_search_page.dart';
 
 /// 统一搜索页 —— 本地 / 增强 / TMDB / Bangumi 切换
 class SearchHubPage extends StatefulWidget {
-  const SearchHubPage({super.key});
+  /// 从快捷添加磁贴进入时的默认来源（null=沿用上次模式）
+  final int? initialMode;
+
+  /// 首帧自动搜索的关键词（空=不自动搜索，焦点留给输入框）
+  final String? initialKeyword;
+
+  const SearchHubPage({super.key, this.initialMode, this.initialKeyword});
 
   @override
   State<SearchHubPage> createState() => _SearchHubPageState();
@@ -23,9 +29,7 @@ class _SearchHubPageState extends State<SearchHubPage> {
   bool get _enhancedOn => UserPrefs().enhancedSearchEnabled;
   bool get _tmdbOn =>
       UserPrefs().tmdbSearchEnabled && UserPrefs().tmdbApiToken.isNotEmpty;
-  bool get _bgmOn =>
-      UserPrefs().bangumiSearchEnabled &&
-      UserPrefs().bangumiAccessToken.isNotEmpty;
+  bool get _bgmOn => UserPrefs().bangumiSearchEnabled;
   bool get _doubanOn => UserPrefs().doubanSearchEnabled;
 
   /// 可用模式: 0=本地, 1=增强, 2=TMDB, 3=Bangumi, 4=豆瓣
@@ -40,7 +44,7 @@ class _SearchHubPageState extends State<SearchHubPage> {
   @override
   void initState() {
     super.initState();
-    _mode = UserPrefs().lastSearchMode;
+    _mode = widget.initialMode ?? UserPrefs().lastSearchMode;
     if (!_modes.contains(_mode)) _mode = 0;
   }
 
@@ -55,16 +59,33 @@ class _SearchHubPageState extends State<SearchHubPage> {
     final colors = Theme.of(context).colorScheme;
     final modes = _modes;
     if (!modes.contains(_mode)) _mode = 0;
+    // 只把关键词交给当前模式，避免 IndexedStack 内所有来源同时搜索
+    final keyword = (widget.initialKeyword ?? '').trim();
+    final initialKeyword = keyword.isEmpty ? null : keyword;
+    // 从快捷添加磁贴进入且无关键词时，聚焦目标来源的输入框
+    final focusOnOpen = widget.initialMode != null && initialKeyword == null;
     final children = <Widget>[
       MediaDataLoader(
         scope: MediaDataScope.all,
         enabled: _mode == 0,
         child: const SearchPageBody(),
       ),
-      if (_enhancedOn) const OnlineSearchPageBody(),
-      if (_tmdbOn) const TmdbSearchPageBody(),
-      if (_bgmOn) const BangumiSearchPageBody(),
-      if (_doubanOn) const DoubanSearchPageBody(),
+      if (_enhancedOn)
+        OnlineSearchPageBody(
+            initialKeyword: _mode == 1 ? initialKeyword : null,
+            focusOnOpen: focusOnOpen && _mode == 1),
+      if (_tmdbOn)
+        TmdbSearchPageBody(
+            initialKeyword: _mode == 2 ? initialKeyword : null,
+            focusOnOpen: focusOnOpen && _mode == 2),
+      if (_bgmOn)
+        BangumiSearchPageBody(
+            initialKeyword: _mode == 3 ? initialKeyword : null,
+            focusOnOpen: focusOnOpen && _mode == 3),
+      if (_doubanOn)
+        DoubanSearchPageBody(
+            initialKeyword: _mode == 4 ? initialKeyword : null,
+            focusOnOpen: focusOnOpen && _mode == 4),
     ];
     return Scaffold(
       appBar: AppBar(

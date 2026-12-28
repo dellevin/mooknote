@@ -191,9 +191,16 @@ class DoubanBookParser {
     info['translator'] = _pick(meta, '译者');
     info['publisher'] = _pick(meta, '出版社');
     info['isbn'] = _pick(meta, 'ISBN');
+    // 页数（可选；部分书无该行）
+    info['pageCount'] = int.tryParse(
+            RegExp(r'\d+').firstMatch(_pick(meta, '页数'))?.group(0) ?? '') ??
+        0;
 
-    // 出版年
-    info['releaseDate'] = _normalizeDate(_pick(meta, '出版年'));
+    // 出版时间：新版书籍页标签为「出版时间」，旧版/部分页面为「出版年」
+    final pubDateText = _pick(meta, '出版年');
+    info['releaseDate'] = _normalizeDate(pubDateText.isNotEmpty
+        ? pubDateText
+        : _pick(meta, '出版时间'));
 
     // 类型标签（匿名访问常不返回 #db-tags-section，尽力而为）
     final tagSection =

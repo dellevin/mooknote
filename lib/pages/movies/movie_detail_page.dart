@@ -18,9 +18,11 @@ import '../../data/detail_page/detail_page_design_refresh.dart';
 import '../detail_page/detail_page_design_list_page.dart';
 import '../detail_page/detail_page_labels.dart';
 import '../../utils/user_prefs.dart';
+import '../../utils/duration_format.dart';
 import '../../utils/markdown_utils.dart';
 import '../../utils/person_name_matcher.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/slide_up_page_route.dart';
 import '../../widgets/work_people_section.dart';
 import '../../widgets/person_name_link.dart';
 import '../../widgets/character_preview_section.dart';
@@ -32,6 +34,8 @@ import 'movie_share_page.dart';
 import 'movie_web_search_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
+import '../online_complete/online_complete_page.dart';
+import '../online_complete/online_complete_sheet.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/frosted_detail_theme.dart';
 import '../../l10n/app_strings.dart';
@@ -959,7 +963,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     final meta = <String>[
       if (movie.releaseDate != null) '${movie.releaseDate!.year}',
       ...movie.genres.take(2),
-      if (movie.duration > 0) _formatDuration(movie.duration),
+      if (movie.duration > 0) _formatDuration(movie.duration, movie.durationSeconds),
     ].join(' · ');
 
     return SizedBox(
@@ -1293,7 +1297,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     final meta = <String>[
       if (movie.releaseDate != null) '${movie.releaseDate!.year}',
       ...movie.genres,
-      if (movie.duration > 0) _formatDuration(movie.duration),
+      if (movie.duration > 0) _formatDuration(movie.duration, movie.durationSeconds),
     ].join(' · ');
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1502,7 +1506,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         ],
         if (movie.duration > 0) ...[
           const SizedBox(height: 4),
-          Text(_formatDuration(movie.duration),
+          Text(_formatDuration(movie.duration, movie.durationSeconds),
               style: TextStyle(
                   fontSize: 14,
                   color: colors.onSurface.withValues(alpha: 0.4))),
@@ -1984,12 +1988,29 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
       onEdit: () => _navigateToEdit(context),
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(movie),
+      onOnlineComplete: () => _openOnlineComplete(movie),
       onGlobalSearch: _hasValidMovieSearchToken &&
               UserPrefs().movieWebSearchEnabled
           ? () => _openGlobalSearch(movie)
           : null,
       onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: movie.id, mediaType: 'movie', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
     );
+  }
+
+  Future<void> _openOnlineComplete(Movie movie) async {
+    final request = await showOnlineCompleteSheet(
+      context,
+      mediaType: 'movie',
+      initialText: movie.title,
+    );
+    if (request == null || !mounted) return;
+    await Navigator.of(context).push(SlideUpPageRoute(
+      page: OnlineCompletePage(
+        mediaType: 'movie',
+        entity: movie,
+        request: request,
+      ),
+    ));
   }
 
   Future<void> _verifyMovieSearchToken() async {
@@ -2268,7 +2289,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             ),
           if (movie.duration > 0)
             Text(
-              _formatDuration(movie.duration),
+              _formatDuration(movie.duration, movie.durationSeconds),
               style: TextStyle(
                 fontSize: 14,
                 color: colors.onSurface.withValues(alpha: 0.4),
@@ -3519,14 +3540,10 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
-  /// 格式化时长：120 -> "2小时0分"，0 -> ""
-  String _formatDuration(int minutes) {
-    if (minutes <= 0) return '';
-    final h = minutes ~/ 60;
-    final m = minutes % 60;
-    if (h > 0 && m > 0) return '时长 {h}小时{m}分'.trf({'h': h, 'm': m});
-    if (h > 0) return '时长 {h}小时'.trf({'h': h});
-    return '时长 {m}分'.trf({'m': m});
+  /// 格式化时长：120 -> "2小时"；有秒值时按秒精确展示
+  String _formatDuration(int minutes, [int seconds = 0]) {
+    final text = formatDurationText(minutes, seconds);
+    return text.isEmpty ? '' : '${'时长'.tr} $text';
   }
 
   void _navigateToEdit(BuildContext context) {

@@ -72,6 +72,9 @@ class _BookFormPageState extends State<BookFormPage> {
   DateTime? _finishDate;
   int _readCount = 0;
   int _readDuration = 0;
+  int _wordCount = 0;
+  int _pageCount = 0;
+  List<String> _prefillChapters = const []; // 快捷添加带来的目录（保存后写入章节）
   bool _isDownloading = false;
   bool _coverSearchEnabled = false;
 
@@ -116,6 +119,8 @@ class _BookFormPageState extends State<BookFormPage> {
       _finishDate = book.finishDate;
       _readCount = book.readCount;
       _readDuration = book.readDuration;
+      _wordCount = book.wordCount;
+      _pageCount = book.pageCount;
     } else if (widget.initialStatus != null) {
       _status = widget.initialStatus!;
     }
@@ -140,6 +145,14 @@ class _BookFormPageState extends State<BookFormPage> {
     _genres = List<String>.from(prefill['genres'] ?? const []);
     _coverPath = prefill['coverPath'] as String?;
     _publishDate = prefill['publishDate'] as DateTime?;
+    _wordCount = _asCount(prefill['wordCount']);
+    _pageCount = _asCount(prefill['pageCount']);
+    _prefillChapters = List<String>.from(prefill['chapters'] ?? const []);
+  }
+
+  int _asCount(Object? value) {
+    final v = value is int ? value : (int.tryParse(value?.toString() ?? '') ?? 0);
+    return v > 0 ? v : 0;
   }
 
   @override
@@ -405,6 +418,38 @@ class _BookFormPageState extends State<BookFormPage> {
                           )
                         : null,
                     onTap: () => _editReadDuration(),
+                  ),
+
+                  // 第七行：字数 + 页数（0=未填，互不换算）
+                  _halfCard(
+                    '字数'.tr,
+                    _wordCount > 0 ? '$_wordCount' : '',
+                    Icons.text_fields,
+                    trailing: _wordCount > 0
+                        ? GestureDetector(
+                            onTap: () => setState(() => _wordCount = 0),
+                            child: Icon(Icons.close,
+                                size: 16,
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.35)),
+                          )
+                        : null,
+                    onTap: () => _editCount(isWordCount: true),
+                  ),
+                  _halfCard(
+                    '页数'.tr,
+                    _pageCount > 0 ? '$_pageCount' : '',
+                    Icons.sticky_note_2_outlined,
+                    trailing: _pageCount > 0
+                        ? GestureDetector(
+                            onTap: () => setState(() => _pageCount = 0),
+                            child: Icon(Icons.close,
+                                size: 16,
+                                color:
+                                    colors.onSurface.withValues(alpha: 0.35)),
+                          )
+                        : null,
+                    onTap: () => _editCount(isWordCount: false),
                   ),
 
                   // ISBN（独占一行）
@@ -1233,6 +1278,28 @@ class _BookFormPageState extends State<BookFormPage> {
     if (result != null) setState(() => _readDuration = result);
   }
 
+  /// 手动填写字数 / 页数（0=未填）
+  Future<void> _editCount({required bool isWordCount}) async {
+    final current = isWordCount ? _wordCount : _pageCount;
+    final result = await TextEditSheet.show(
+      context: context,
+      title: isWordCount ? '字数'.tr : '页数'.tr,
+      initialText: current > 0 ? '$current' : '',
+      hintText: isWordCount ? '请输入字数'.tr : '请输入页数'.tr,
+      compact: true,
+      keyboardType: TextInputType.number,
+    );
+    if (!mounted || result == null) return;
+    final value = _asCount(result.trim());
+    setState(() {
+      if (isWordCount) {
+        _wordCount = value;
+      } else {
+        _pageCount = value;
+      }
+    });
+  }
+
   /// 阅读时长格式化：X天X小时X分
   String _formatReadDuration(int minutes) {
     if (minutes <= 0) return '';
@@ -1419,6 +1486,8 @@ class _BookFormPageState extends State<BookFormPage> {
           finishDate: _finishDate,
           readCount: _readCount,
           readDuration: _readDuration,
+          wordCount: _wordCount,
+          pageCount: _pageCount,
           createdAt: now,
           updatedAt: now,
         );
@@ -1426,6 +1495,21 @@ class _BookFormPageState extends State<BookFormPage> {
         await context.read<AppProvider>().addBook(newBook);
         if (!mounted) return;
         await context.read<AppProvider>().loadBooks();
+        if (_prefillChapters.isNotEmpty) {
+          final chapters = <BookChapter>[
+            for (var i = 0; i < _prefillChapters.length; i++)
+              BookChapter(
+                id: const Uuid().v4(),
+                bookId: newBookId,
+                chapterNo: i + 1,
+                title: _prefillChapters[i],
+                createdAt: now,
+                updatedAt: now,
+              ),
+          ];
+          if (!mounted) return;
+          await context.read<AppProvider>().addBookChaptersBatch(chapters);
+        }
       } else {
         final updatedBook = widget.book!.copyWith(
           title: _titleController.text.trim(),
@@ -1447,6 +1531,8 @@ class _BookFormPageState extends State<BookFormPage> {
           finishDate: _finishDate,
           readCount: _readCount,
           readDuration: _readDuration,
+          wordCount: _wordCount,
+          pageCount: _pageCount,
           updatedAt: now,
         );
         await context.read<AppProvider>().updateBook(updatedBook);
@@ -1456,7 +1542,14 @@ class _BookFormPageState extends State<BookFormPage> {
       }
 
       if (!mounted) return;
-      ToastUtil.show(context, widget.book == null ? '添加成功'.tr : '更新成功'.tr);
+      ToastUtil.show(
+          context,
+          widget.book == null
+              ? (_prefillChapters.isNotEmpty
+                  ? '添加成功，已导入{n}章目录'
+                      .trf({'n': _prefillChapters.length})
+                  : '添加成功'.tr)
+              : '更新成功'.tr);
       Navigator.pop(context);
     } catch (e) {
       _isSaving = false;

@@ -32,6 +32,13 @@ int _safeParseInt(dynamic value) {
   return 0;
 }
 
+/// 秒级时长：优先取秒字段；缺失/为 0 时用分钟字段换算，兼容旧数据与云端旧记录
+int _safeParseSeconds(dynamic value, int minutes) {
+  final seconds = _safeParseInt(value);
+  if (seconds > 0) return seconds;
+  return minutes > 0 ? minutes * 60 : 0;
+}
+
 /// 解析字符串列表（通用工具函数，不限于 Movie）
 List<String> parseStringListGeneric(dynamic data) {
   if (data == null) return [];
@@ -78,6 +85,7 @@ class Movie {
   final DateTime? watchDate; // 观看日期
   final int watchCount; // 观看次数
   final int duration; // 影视总时长（分钟）
+  final int durationSeconds; // 影视总时长（秒），0=未知；有值时优先用于展示
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool isDeleted;
@@ -100,6 +108,7 @@ class Movie {
     this.watchDate,
     this.watchCount = 0,
     this.duration = 0,
+    this.durationSeconds = 0,
     required this.createdAt,
     required this.updatedAt,
     this.isDeleted = false,
@@ -124,6 +133,8 @@ class Movie {
       watchDate: _safeParseDate(json['watch_date']),
       watchCount: _safeParseInt(json['watch_count']),
       duration: _safeParseInt(json['duration']),
+      durationSeconds:
+          _safeParseSeconds(json['duration_seconds'], _safeParseInt(json['duration'])),
       createdAt: _safeParseDate(json['created_at'], fallback: DateTime.now())!,
       updatedAt: _safeParseDate(json['updated_at'], fallback: DateTime.now())!,
       isDeleted: json['is_deleted'] == 1 || json['is_deleted'] == true,
@@ -149,6 +160,7 @@ class Movie {
       'watch_date': watchDate?.toUtc().toIso8601String(),
       'watch_count': watchCount,
       'duration': duration,
+      'duration_seconds': durationSeconds,
       'created_at': createdAt.toUtc().toIso8601String(),
       'updated_at': updatedAt.toUtc().toIso8601String(),
       'is_deleted': isDeleted ? 1 : 0,
@@ -188,6 +200,7 @@ class Movie {
     Object? watchDate = _copyWithNull,
     int? watchCount,
     int? duration,
+    int? durationSeconds,
     DateTime? createdAt,
     DateTime? updatedAt,
     bool? isDeleted,
@@ -219,6 +232,7 @@ class Movie {
           : (watchDate as DateTime?),
       watchCount: watchCount ?? this.watchCount,
       duration: duration ?? this.duration,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isDeleted: isDeleted ?? this.isDeleted,
@@ -247,6 +261,8 @@ class Book {
   final DateTime? finishDate; // 读完日期
   final int readCount; // 阅读次数
   final int readDuration; // 阅读总时长（分钟）
+  final int wordCount; // 字数（0=未知）
+  final int pageCount; // 页数（0=未知）
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool isDeleted;
@@ -271,6 +287,8 @@ class Book {
     this.finishDate,
     this.readCount = 0,
     this.readDuration = 0,
+    this.wordCount = 0,
+    this.pageCount = 0,
     required this.createdAt,
     required this.updatedAt,
     this.isDeleted = false,
@@ -297,6 +315,8 @@ class Book {
       finishDate: _safeParseDate(json['finish_date']),
       readCount: json['read_count'] ?? 0,
       readDuration: _safeParseInt(json['read_duration']),
+      wordCount: _safeParseInt(json['word_count']),
+      pageCount: _safeParseInt(json['page_count']),
       createdAt: _safeParseDate(json['created_at'], fallback: DateTime.now())!,
       updatedAt: _safeParseDate(json['updated_at'], fallback: DateTime.now())!,
       isDeleted: json['is_deleted'] == 1 || json['is_deleted'] == true,
@@ -324,6 +344,8 @@ class Book {
       'finish_date': finishDate?.toUtc().toIso8601String(),
       'read_count': readCount,
       'read_duration': readDuration,
+      'word_count': wordCount,
+      'page_count': pageCount,
       'created_at': createdAt.toUtc().toIso8601String(),
       'updated_at': updatedAt.toUtc().toIso8601String(),
       'is_deleted': isDeleted ? 1 : 0,
@@ -357,6 +379,8 @@ class Book {
     Object? finishDate = _copyWithNull,
     int? readCount,
     int? readDuration,
+    int? wordCount,
+    int? pageCount,
     DateTime? createdAt,
     DateTime? updatedAt,
     bool? isDeleted,
@@ -392,6 +416,8 @@ class Book {
           : (finishDate as DateTime?),
       readCount: readCount ?? this.readCount,
       readDuration: readDuration ?? this.readDuration,
+      wordCount: wordCount ?? this.wordCount,
+      pageCount: pageCount ?? this.pageCount,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isDeleted: isDeleted ?? this.isDeleted,
@@ -1120,6 +1146,7 @@ class MovieEpisode {
   final int episodeNo; // 集号
   final String title; // 本集标题（可空）
   final int duration; // 本集时长（分钟）
+  final int durationSeconds; // 本集时长（秒），0=未知；有值时优先用于展示
   final bool watched; // 是否观看
   final DateTime? watchDate; // 观看日期
   final double? rating; // 本集评分 1-10
@@ -1135,6 +1162,7 @@ class MovieEpisode {
     required this.episodeNo,
     this.title = '',
     this.duration = 0,
+    this.durationSeconds = 0,
     this.watched = false,
     this.watchDate,
     this.rating,
@@ -1152,6 +1180,8 @@ class MovieEpisode {
       episodeNo: _safeParseInt(json['episode_no']),
       title: json['title']?.toString() ?? '',
       duration: _safeParseInt(json['duration']),
+      durationSeconds:
+          _safeParseSeconds(json['duration_seconds'], _safeParseInt(json['duration'])),
       watched: json['watched'] == 1 || json['watched'] == true,
       watchDate: _safeParseDate(json['watch_date']?.toString()),
       rating: _safeParseDouble(json['rating']),
@@ -1170,6 +1200,7 @@ class MovieEpisode {
       'episode_no': episodeNo,
       'title': title,
       'duration': duration,
+      'duration_seconds': durationSeconds,
       'watched': watched ? 1 : 0,
       'watch_date': watchDate?.toUtc().toIso8601String(),
       'rating': rating,
@@ -1187,6 +1218,7 @@ class MovieEpisode {
     int? episodeNo,
     String? title,
     int? duration,
+    int? durationSeconds,
     bool? watched,
     Object? watchDate = _copyWithNull,
     Object? rating = _copyWithNull,
@@ -1202,6 +1234,7 @@ class MovieEpisode {
       episodeNo: episodeNo ?? this.episodeNo,
       title: title ?? this.title,
       duration: duration ?? this.duration,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
       watched: watched ?? this.watched,
       watchDate: watchDate is _CopyWithNullSentinel
           ? this.watchDate

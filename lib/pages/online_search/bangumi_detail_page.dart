@@ -84,7 +84,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'Token 已失效，请前往设置重新验证'.tr;
+          _error = 'Token 无效：请在设置中修正，或清空 Token 匿名使用'.tr;
         });
       }
     } on BangumiNetworkException {
@@ -137,6 +137,17 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
         Movie m => m.id,
         _ => '',
       };
+
+  /// 只读解析本地同名条目 id（不触发入库），供弹层回显已关联 / 已保存状态
+  Future<String?> _resolveLocalId() async {
+    await _ensureTargetLoaded();
+    if (!mounted) return _localId;
+    if (_localId == null) {
+      final existing = _findExisting();
+      if (existing != null) _localId = _entityId(existing);
+    }
+    return _localId;
+  }
 
   Future<_DuplicateAction?> _confirmDuplicate(Object existing) {
     final colors = Theme.of(context).colorScheme;
@@ -248,6 +259,8 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
       {Object? existing,
       bool overwrite = false,
       AddOperationController? operation}) async {
+    // 音乐（type=3）没有对应的本地媒体类型，仅支持浏览
+    if (_type == 3) return null;
     final m = _data!;
     final id = overwrite ? _entityId(existing!) : const Uuid().v4();
     final title = _title;
@@ -453,31 +466,61 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
           await provider.addMovie(movie);
         }
         await provider.loadMovies();
-        // 分集记录：拉取本篇分集，写入集号与中文标题（name_cn 优先）。
+        // 分集记录：拉取本篇分集，写入集号、中文标题与单集时长（name_cn 优先）。
         // 放送中的条目后续话可能尚无名称——仍创建，标题留空。
-        // "已看"入库时全部勾选已观看，观看日期为今天。
+        // 配置了 Token 时额外拉取 Bangumi 上的分集观看状态：
+        // 「看过」的集以 Bangumi 为准勾选，并用其更新时间作观看日期；
+        // 其余分集按入库状态处理（选「已看」则全部勾选、日期为今天）。
         if (!overwrite && subjectId is int) {
           try {
             final eps = await _bgm.subjectEpisodes(subjectId);
+            final watchedOnBgm = <int, DateTime?>{};
+            if (_bgm.isConfigured) {
+              try {
+                final cols = await _bgm.subjectEpisodeCollections(subjectId);
+                for (final c in cols) {
+                  final cm = c as Map<String, dynamic>;
+                  final ep = cm['episode'];
+                  if (ep is! Map<String, dynamic>) continue;
+                  // 只取本篇（0），SP/OP/ED 不进分集记录
+                  if (((ep['type'] as num?)?.toInt() ?? 0) != 0) continue;
+                  // 只取「看过」
+                  if (((cm['type'] as num?)?.toInt() ?? 0) != 2) continue;
+                  final no = _episodeNoOf(ep);
+                  if (no == null) continue;
+                  final ts = (cm['updated_at'] as num?)?.toInt() ?? 0;
+                  watchedOnBgm[no] = ts > 0
+                      ? DateTime.fromMillisecondsSinceEpoch(ts * 1000)
+                      : null; // updated_at=0 表示无记录，留空不伪造日期
+                }
+              } catch (_) {
+                // Token 失效/网络异常：退回按入库状态处理，不阻塞入库
+                watchedOnBgm.clear();
+              }
+            }
             final seen = <int>{};
             final list = <MovieEpisode>[];
             final epNow = DateTime.now();
             final watchedAll = status == 'watched';
             for (final e in eps) {
               final em = e as Map<String, dynamic>;
-              final no = em['ep'] is int
-                  ? em['ep'] as int
-                  : int.tryParse((em['ep'] ?? '').toString());
+              final no = _episodeNoOf(em);
               if (no == null || !seen.add(no)) continue;
               final cn = (em['name_cn'] ?? '').toString().trim();
               final jp = (em['name'] ?? '').toString().trim();
+              final bgmWatched = watchedOnBgm.containsKey(no);
+              final secs =
+                  BangumiService.parseDurationToSeconds(em['duration']?.toString());
               list.add(MovieEpisode(
                 id: const Uuid().v4(),
                 movieId: id,
                 episodeNo: no,
                 title: cn.isNotEmpty ? cn : jp,
-                watched: watchedAll,
-                watchDate: watchedAll ? epNow : null,
+                duration: secs > 0 ? (secs / 60).round() : 0,
+                durationSeconds: secs,
+                watched: bgmWatched || watchedAll,
+                watchDate:
+                    bgmWatched ? watchedOnBgm[no] : (watchedAll ? epNow : null),
                 createdAt: epNow,
                 updatedAt: epNow,
               ));
@@ -525,6 +568,13 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
       if (n.isEmpty || !existing.add(n)) continue;
       await provider.addTag(n, type);
     }
+  }
+
+  /// 从 Bangumi 分集对象取集号（ep 优先，回退 sort）
+  int? _episodeNoOf(Map<String, dynamic> ep) {
+    final raw = ep['ep'] ?? ep['sort'];
+    if (raw is num) return raw.toInt();
+    return int.tryParse((raw ?? '').toString());
   }
 
   Future<void> _ensureTargetLoaded() {
@@ -655,12 +705,65 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
       final chars = await _bgm.subjectCharacters(subjectId);
       final staff = await _bgm.subjectPersons(subjectId);
       if (!mounted) return;
+      await _fillCachedNames(chars, staff);
+      if (!mounted) return;
       setState(() {
         _chars = chars;
         _staff = staff;
       });
     } catch (_) {
       // 拉取失败时静默隐藏两个区块
+    }
+  }
+
+  /// 用本地译名缓存补显角色 / 声优 / 制作人员中文名（不发网络请求）。
+  /// 未缓存的保持原名；共享 map 的改动会带到全量角色页与制作人员页
+  Future<void> _fillCachedNames(List<dynamic> chars, List<dynamic> staff) async {
+    final characterIds = <int>[];
+    final personIds = <int>[];
+    for (final raw in chars) {
+      if (raw is! Map) continue;
+      final cid = (raw['id'] as num?)?.toInt();
+      if (cid != null && (raw['name_cn'] ?? '').toString().trim().isEmpty) {
+        characterIds.add(cid);
+      }
+      for (final actor in (raw['actors'] as List? ?? [])) {
+        if (actor is! Map) continue;
+        final aid = (actor['id'] as num?)?.toInt();
+        if (aid != null && (actor['name_cn'] ?? '').toString().trim().isEmpty) {
+          personIds.add(aid);
+        }
+      }
+    }
+    for (final raw in staff) {
+      if (raw is! Map) continue;
+      final pid = (raw['id'] as num?)?.toInt();
+      if (pid != null && (raw['name_cn'] ?? '').toString().trim().isEmpty) {
+        personIds.add(pid);
+      }
+    }
+    if (characterIds.isEmpty && personIds.isEmpty) return;
+    final characterNames = characterIds.isEmpty
+        ? const <int, String>{}
+        : await _bgm.nameCnBatch(BangumiNameKind.character, characterIds);
+    final personNames = personIds.isEmpty
+        ? const <int, String>{}
+        : await _bgm.nameCnBatch(BangumiNameKind.person, personIds);
+    if (characterNames.isEmpty && personNames.isEmpty) return;
+    for (final raw in chars) {
+      if (raw is! Map) continue;
+      final cn = characterNames[(raw['id'] as num?)?.toInt()];
+      if (cn != null) raw['name_cn'] = cn;
+      for (final actor in (raw['actors'] as List? ?? [])) {
+        if (actor is! Map) continue;
+        final acn = personNames[(actor['id'] as num?)?.toInt()];
+        if (acn != null) actor['name_cn'] = acn;
+      }
+    }
+    for (final raw in staff) {
+      if (raw is! Map) continue;
+      final cn = personNames[(raw['id'] as num?)?.toInt()];
+      if (cn != null) raw['name_cn'] = cn;
     }
   }
 
@@ -679,6 +782,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
             characters: sorted,
             target: _target,
             ensureSubject: _ensureSubjectForLink,
+            resolveLocalId: _resolveLocalId,
           )),
         );
       }),
@@ -701,6 +805,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
                   sortOrder: i,
                   target: _target,
                   ensureSubject: _ensureSubjectForLink,
+                  resolveLocalId: _resolveLocalId,
                 );
                 // 弹层内按需拉取的简体中文名已合并进数据，返回后刷新卡片
                 if (mounted) setState(() {});
@@ -753,6 +858,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
             staff: merged,
             target: _target,
             ensureSubject: _ensureSubjectForLink,
+            resolveLocalId: _resolveLocalId,
           )),
         );
       }),
@@ -780,6 +886,7 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
                   personRef: s,
                   target: _target,
                   ensureSubject: _ensureSubjectForLink,
+                  resolveLocalId: _resolveLocalId,
                 );
                 // 弹层内按需拉取的简体中文名已合并进数据，返回后刷新卡片
                 if (mounted) setState(() {});
@@ -893,6 +1000,11 @@ class _BangumiDetailPageState extends State<BangumiDetailPage> {
   }
 
   void _showAddSheet() {
+    // 音乐（type=3）没有对应的本地媒体类型，仅支持浏览
+    if (_type == 3) {
+      ToastUtil.show(context, '音乐条目暂不支持入库'.tr);
+      return;
+    }
     final colors = Theme.of(context).colorScheme;
     appModalBottomSheet(
       context: context,

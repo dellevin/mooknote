@@ -24,7 +24,14 @@ String bangumiTypeLabel(int type) {
 
 /// Bangumi 搜索 body —— 可嵌入到统一搜索页 SearchHubPage
 class BangumiSearchPageBody extends StatefulWidget {
-  const BangumiSearchPageBody({super.key});
+  const BangumiSearchPageBody(
+      {super.key, this.initialKeyword, this.focusOnOpen = false});
+
+  /// 首帧自动搜索的关键词（空=不自动搜索）
+  final String? initialKeyword;
+
+  /// 进入时聚焦输入框（从快捷添加磁贴进入时为 true）
+  final bool focusOnOpen;
 
   @override
   State<BangumiSearchPageBody> createState() => _BangumiSearchPageBodyState();
@@ -39,6 +46,9 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
   String _query = '';
   bool _hasSearched = false;
   List<String> _history = [];
+
+  /// 分区筛选：null=全部，1=书籍 2=动画 3=音乐 4=游戏 6=三次元
+  int? _typeFilter;
 
   List<Map<String, dynamic>> _list = [];
   int _offset = 0;
@@ -65,6 +75,13 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
         _search(_query, _offset);
       }
     });
+    final keyword = widget.initialKeyword?.trim() ?? '';
+    if (keyword.isNotEmpty) {
+      _searchController.text = keyword;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _doSearch();
+      });
+    }
   }
 
   @override
@@ -93,10 +110,6 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
 
   Future<void> _search(String keyword, int offset) async {
     final callSeq = ++_callSeq;
-    if (_userPrefs.bangumiAccessToken.isEmpty) {
-      if (callSeq == _callSeq) ToastUtil.show(context, '请先在设置中配置 Bangumi Token'.tr);
-      return;
-    }
 
     setState(() {
       if (offset == 0) {
@@ -107,7 +120,8 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
     });
 
     try {
-      final data = await _bgm.searchSubjects(keyword, offset);
+      final data = await _bgm.searchSubjects(keyword, offset,
+          types: _typeFilter == null ? null : [_typeFilter!]);
       if (!mounted || callSeq != _callSeq) return;
       final list = (data['data'] as List? ?? [])
           .map((e) => e as Map<String, dynamic>)
@@ -157,12 +171,80 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
               ],
             ),
           ),
+          _buildSegmentBar(colors),
           Expanded(
             child: _hasSearched ? _buildResults(colors) : _buildHistoryPanel(colors),
           ),
         ],
       ),
     );
+  }
+
+  /// 分区筛选栏（全部/动画/书籍/游戏/三次元/音乐），样式对齐豆瓣搜索页
+  Widget _buildSegmentBar(ColorScheme colors) {
+    const tabs = <(int?, String)>[
+      (null, '全部'),
+      (2, '动画'),
+      (1, '书籍'),
+      (4, '游戏'),
+      (6, '三次元'),
+      (3, '音乐'),
+    ];
+    return SizedBox(
+      height: 34,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: [
+          for (final (value, label) in tabs)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: GestureDetector(
+                onTap: () => _switchType(value),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _typeFilter == value
+                        ? colors.primary.withValues(alpha: 0.12)
+                        : colors.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: _typeFilter == value
+                          ? colors.primary.withValues(alpha: 0.4)
+                          : colors.outlineVariant,
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Text(label.tr,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: _typeFilter == value
+                            ? colors.primary
+                            : colors.onSurface.withValues(alpha: 0.5),
+                      )),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 切换分区：清空当前结果并用相同关键词重搜
+  void _switchType(int? type) {
+    if (_typeFilter == type) return;
+    final reSearch = _hasSearched && _query.isNotEmpty;
+    setState(() {
+      _typeFilter = type;
+      _list = [];
+      _offset = 0;
+      _total = 0;
+      _loadingMore = false;
+      _tokenInvalid = false;
+    });
+    if (reSearch) _search(_query, 0);
   }
 
   Widget _buildSearchBar(ColorScheme colors) {
@@ -182,6 +264,7 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
           Expanded(
             child: TextField(
               controller: _searchController,
+              autofocus: widget.focusOnOpen,
               style: TextStyle(fontSize: 13, color: colors.onSurface),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
@@ -225,7 +308,7 @@ class _BangumiSearchPageBodyState extends State<BangumiSearchPageBody> {
   Widget _buildResults(ColorScheme colors) {
     if (_tokenInvalid) {
       return _buildEmptyState(
-          colors, 'Token 已失效，请前往设置重新验证'.tr, Icons.vpn_key_outlined);
+          colors, 'Token 无效：请在设置中修正，或清空 Token 匿名使用'.tr, Icons.vpn_key_outlined);
     }
     if (_loading) return _buildLoadingState(colors);
     if (_list.isEmpty) {

@@ -16,6 +16,7 @@ import '../../widgets/fade_in_local_image.dart';
 import 'package:uuid/uuid.dart';
 import '../../models/data_models.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/duration_format.dart';
 import '../../utils/image_path_helper.dart';
 import '../../widgets/genre_selector_page.dart';
 import '../../widgets/duration_picker.dart';
@@ -73,6 +74,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
   DateTime? _watchDate;
   int _watchCount = 0;
   int _duration = 0;
+  int _durationSeconds = 0;
   bool _isDownloading = false;
   bool _coverSearchEnabled = false;
 
@@ -118,6 +120,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
       _watchDate = movie.watchDate;
       _watchCount = movie.watchCount;
       _duration = movie.duration;
+      _durationSeconds = movie.durationSeconds;
     } else if (widget.initialStatus != null) {
       // 添加模式：使用传入的默认状态
       _status = widget.initialStatus!;
@@ -491,7 +494,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
                     height: 90,
                     child: _buildInfoCard(
                       label: '影视总时长',
-                      value: _formatDuration(_duration),
+                      value: _formatDuration(_duration, _durationSeconds),
                       icon: Icons.schedule_outlined,
                       onTap: () => _editDuration(),
                     ),
@@ -757,24 +760,21 @@ class _MovieFormPageState extends State<MovieFormPage> {
 
   /// 编辑影视总时长
   Future<void> _editDuration() async {
-    final result = await DurationPicker.showManual(
+    final result = await DurationPicker.showManualSeconds(
       context: context,
-      initialMinutes: _duration,
+      initialSeconds: _durationSeconds > 0 ? _durationSeconds : _duration * 60,
     );
     if (result != null) {
-      setState(() => _duration = result);
+      setState(() {
+        _durationSeconds = result;
+        _duration = (result / 60).round();
+      });
     }
   }
 
-  /// 格式化时长：120 -> "2小时0分"，0 -> ""
-  String _formatDuration(int minutes) {
-    if (minutes <= 0) return '';
-    final h = minutes ~/ 60;
-    final m = minutes % 60;
-    if (h > 0 && m > 0) return '{h}小时{m}分'.trf({'h': h, 'm': m});
-    if (h > 0) return '{h}小时'.trf({'h': h});
-    return '{m}分'.trf({'m': m});
-  }
+  /// 格式化时长：120 -> "2小时"；有秒值时按秒精确展示
+  String _formatDuration(int minutes, [int seconds = 0]) =>
+      formatDurationText(minutes, seconds);
 
   /// 编辑剧情简介（底部弹层）
   Future<void> _editSummary() async {
@@ -1540,6 +1540,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
           watchDate: _watchDate,
           watchCount: _watchCount,
           duration: _duration,
+          durationSeconds: _durationSeconds,
           createdAt: now,
           updatedAt: now,
         );
@@ -1565,6 +1566,7 @@ class _MovieFormPageState extends State<MovieFormPage> {
           watchDate: _watchDate,
           watchCount: _watchCount,
           duration: _duration,
+          durationSeconds: _durationSeconds,
           updatedAt: now,
         );
 

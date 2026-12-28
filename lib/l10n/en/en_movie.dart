@@ -64,12 +64,10 @@ const Map<String, String> enMovie = {
   '观看于 {date}': 'Watched on {date}',
   '已观看 {n} 次': 'Watched {n} times',
   '{n} 次': '{n} times',
-  '时长 {h}小时{m}分': 'Duration {h}h {m}m',
-  '时长 {h}小时': 'Duration {h}h',
-  '时长 {m}分': 'Duration {m}m',
   '{h}小时{m}分': '{h}h {m}m',
   '{h}小时': '{h}h',
   '{m}分': '{m}m',
+  '{s}秒': '{s}s',
 
   // 表单 / 操作
   '添加影视': 'Add Movie',
@@ -305,6 +303,7 @@ const Map<String, String> enMovie = {
   '电脑端豆瓣书籍解析规则': 'Desktop Douban book rule',
   '电脑端豆瓣游戏解析规则': 'Desktop Douban game rule',
   '手机端番茄阅读解析规则': 'Mobile Fanqie Reader rule',
+  '电脑端微信读书解析规则': 'Desktop WeChat Read rule',
   '电脑端Steam游戏界面解析规则': 'Desktop Steam store page rule',
   '网页显示': 'Web View',
   '手机端': 'Mobile',

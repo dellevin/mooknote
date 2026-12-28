@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../models/data_models.dart';
 import '../../providers/app_provider.dart';
 import '../../services/cloud/cloud_image_upload.dart';
+import '../../utils/duration_format.dart';
 import '../../utils/image_path_helper.dart';
 import '../../utils/image_picker_helper.dart';
 import '../../utils/user_prefs.dart';
@@ -46,6 +47,7 @@ class ProgressConfig<T> {
   final Future<void> Function(AppProvider p, T item) add;
   final Future<void> Function(AppProvider p, List<T> items) addBatch;
   final Future<void> Function(AppProvider p, T item) update;
+  final Future<void> Function(AppProvider p, List<T> items) updateBatch;
   final Future<void> Function(AppProvider p, String id) remove;
 
   final String Function(T) idOf;
@@ -60,6 +62,9 @@ class ProgressConfig<T> {
 
   /// 单条时长（分钟）。为 null 表示该类型不支持时长（仅分集支持）
   final int? Function(T)? durationOf;
+
+  /// 单条时长（秒，可选）。有值时展示优先，用于秒级精度
+  final int? Function(T)? durationSecondsOf;
 
   /// 时长字段名称，如「本集时长」
   final String durationLabel;
@@ -77,6 +82,7 @@ class ProgressConfig<T> {
     required DateTime createdAt,
     required DateTime updatedAt,
     int duration,
+    int durationSeconds,
   }) create;
 
   final T Function(
@@ -90,6 +96,7 @@ class ProgressConfig<T> {
     List<String>? images,
     DateTime? updatedAt,
     int? duration,
+    int? durationSeconds,
   }) edit;
 
   final Future<String> Function(String parentId, String itemId) imagesDir;
@@ -105,6 +112,7 @@ class ProgressConfig<T> {
     required this.add,
     required this.addBatch,
     required this.update,
+    required this.updateBatch,
     required this.remove,
     required this.idOf,
     required this.parentOf,
@@ -116,6 +124,7 @@ class ProgressConfig<T> {
     required this.reviewOf,
     required this.imagesOf,
     this.durationOf,
+    this.durationSecondsOf,
     this.durationLabel = '时长',
     required this.create,
     required this.edit,
@@ -140,6 +149,7 @@ class ProgressConfig<T> {
     add: (p, e) => p.addMovieEpisode(e),
     addBatch: (p, list) => p.addMovieEpisodesBatch(list),
     update: (p, e) => p.updateMovieEpisode(e),
+    updateBatch: (p, list) => p.updateMovieEpisodesBatch(list),
     remove: (p, id) => p.removeMovieEpisode(id),
     idOf: (e) => e.id,
     parentOf: (e) => e.movieId,
@@ -151,6 +161,7 @@ class ProgressConfig<T> {
     reviewOf: (e) => e.review,
     imagesOf: (e) => e.images,
     durationOf: (e) => e.duration,
+    durationSecondsOf: (e) => e.durationSeconds,
     create: ({
       required id,
       required parentId,
@@ -164,6 +175,7 @@ class ProgressConfig<T> {
       required createdAt,
       required updatedAt,
       duration = 0,
+      durationSeconds = 0,
     }) =>
         MovieEpisode(
       id: id,
@@ -171,6 +183,7 @@ class ProgressConfig<T> {
       episodeNo: seq,
       title: title,
       duration: duration,
+      durationSeconds: durationSeconds,
       watched: done,
       watchDate: date,
       rating: rating,
@@ -188,11 +201,13 @@ class ProgressConfig<T> {
             review,
             images,
             updatedAt,
-            duration}) =>
+            duration,
+            durationSeconds}) =>
         e.copyWith(
       episodeNo: seq,
       title: title,
       duration: duration,
+      durationSeconds: durationSeconds,
       watched: done,
       watchDate: date,
       rating: rating,
@@ -214,6 +229,7 @@ class ProgressConfig<T> {
     add: (p, c) => p.addBookChapter(c),
     addBatch: (p, list) => p.addBookChaptersBatch(list),
     update: (p, c) => p.updateBookChapter(c),
+    updateBatch: (p, list) => p.updateBookChaptersBatch(list),
     remove: (p, id) => p.removeBookChapter(id),
     idOf: (c) => c.id,
     parentOf: (c) => c.bookId,
@@ -237,6 +253,7 @@ class ProgressConfig<T> {
       required createdAt,
       required updatedAt,
       duration = 0,
+      durationSeconds = 0,
     }) =>
         BookChapter(
       id: id,
@@ -260,7 +277,8 @@ class ProgressConfig<T> {
             review,
             images,
             updatedAt,
-            duration}) =>
+            duration,
+            durationSeconds}) =>
         c.copyWith(
       chapterNo: seq,
       title: title,
@@ -285,6 +303,7 @@ class ProgressConfig<T> {
     add: (p, l) => p.addGameLevel(l),
     addBatch: (p, list) => p.addGameLevelsBatch(list),
     update: (p, l) => p.updateGameLevel(l),
+    updateBatch: (p, list) => p.updateGameLevelsBatch(list),
     remove: (p, id) => p.removeGameLevel(id),
     idOf: (l) => l.id,
     parentOf: (l) => l.gameId,
@@ -308,6 +327,7 @@ class ProgressConfig<T> {
       required createdAt,
       required updatedAt,
       duration = 0,
+      durationSeconds = 0,
     }) =>
         GameLevel(
       id: id,
@@ -331,7 +351,8 @@ class ProgressConfig<T> {
             review,
             images,
             updatedAt,
-            duration}) =>
+            duration,
+            durationSeconds}) =>
         l.copyWith(
       levelNo: seq,
       title: title,
@@ -349,16 +370,6 @@ class ProgressConfig<T> {
 
 String _fmtDate(DateTime d) =>
     '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
-
-/// 分钟 → X小时X分（列表/表单共用）
-String _fmtDuration(int minutes) {
-  if (minutes <= 0) return '';
-  final h = minutes ~/ 60;
-  final m = minutes % 60;
-  if (h > 0 && m > 0) return '{h}小时{m}分'.trf({'h': h, 'm': m});
-  if (h > 0) return '{h}小时'.trf({'h': h});
-  return '{m}分'.trf({'m': m});
-}
 
 /// 详情页入口卡片：显示 完成数/总数 + 进度条 + 均分，点击进入列表页
 class ProgressEntryCard<T> extends StatefulWidget {
@@ -724,28 +735,142 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     });
   }
 
-  Future<void> _markSelectedWatched() async {
+  /// 批量标记：标记完成（可选记录日期）、批量设置日期、清除日期
+  Future<void> _showBatchMarkSheet() async {
     if (_selectedIds.isEmpty) return;
+    final colors = Theme.of(context).colorScheme;
+    appModalBottomSheet(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: colors.onSurface.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text('批量标记'.tr,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface)),
+              const SizedBox(height: 14),
+              _batchSheetItem(
+                ctx,
+                colors,
+                Icons.check_circle_outline,
+                '标记为{label}（不记录时间）'.trf({'label': _cfg.doneLabel.tr}),
+                () => _applyBatchMark(),
+              ),
+              _batchSheetItem(
+                ctx,
+                colors,
+                Icons.event_available_outlined,
+                '标记为{label}并设置日期'.trf({'label': _cfg.doneLabel.tr}),
+                () => _applyBatchMark(pickDate: true),
+              ),
+              _batchSheetItem(
+                ctx,
+                colors,
+                Icons.event_busy_outlined,
+                '清除{label}'.trf({'label': _cfg.dateLabel.tr}),
+                _clearSelectedDates,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _batchSheetItem(
+    BuildContext ctx,
+    ColorScheme colors,
+    IconData icon,
+    String label,
+    Future<void> Function() action,
+  ) {
+    return InkWell(
+      onTap: () {
+        Navigator.pop(ctx);
+        action();
+      },
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        margin: const EdgeInsets.only(bottom: 4),
+        child: Row(children: [
+          Icon(icon, size: 22, color: colors.onSurface.withValues(alpha: 0.6)),
+          const SizedBox(width: 12),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: colors.onSurface)),
+        ]),
+      ),
+    );
+  }
+
+  /// 批量标记完成；[pickDate] 时先选日期，否则保留各条目已有日期
+  /// （即支持「已看/已读但不记录具体时间」）
+  Future<void> _applyBatchMark({bool pickDate = false}) async {
     final selectedIds = Set<String>.of(_selectedIds);
+    if (selectedIds.isEmpty) return;
+    DateTime? picked;
+    if (pickDate) {
+      picked = await showDatePickerSheet(
+        context: context,
+        title: _cfg.dateLabel.tr,
+        initial: DateTime.now(),
+      );
+      if (picked == null || !mounted) return;
+    }
+    final now = DateTime.now();
+    final provider = context.read<AppProvider>();
+    final items = _items
+        .where((item) => selectedIds.contains(_cfg.idOf(item)))
+        .toList();
+    _exitSelect();
+    // 单事务批量写入：不再逐条 update（避免 N 次进度汇总查询与重建）
+    await _cfg.updateBatch(provider, [
+      for (final item in items)
+        _cfg.edit(
+          item,
+          done: true,
+          date: pickDate ? picked : _cfg.dateOf(item),
+          updatedAt: now,
+        ),
+    ]);
+    await _load();
+  }
+
+  /// 批量清除完成日期，保留已看/已读/已通关状态
+  Future<void> _clearSelectedDates() async {
+    final selectedIds = Set<String>.of(_selectedIds);
+    if (selectedIds.isEmpty) return;
     final now = DateTime.now();
     final provider = context.read<AppProvider>();
     final items = _items
         .where((item) =>
-            selectedIds.contains(_cfg.idOf(item)) && !_cfg.doneOf(item))
+            selectedIds.contains(_cfg.idOf(item)) && _cfg.dateOf(item) != null)
         .toList();
-
     _exitSelect();
-    for (final item in items) {
-      await _cfg.update(
-        provider,
-        _cfg.edit(
-          item,
-          done: true,
-          date: _cfg.dateOf(item) ?? (_cfg.dateOptional ? null : now),
-          updatedAt: now,
-        ),
-      );
-    }
+    await _cfg.updateBatch(provider, [
+      for (final item in items) _cfg.edit(item, date: null, updatedAt: now),
+    ]);
     await _load();
   }
 
@@ -846,14 +971,12 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
                       }
                     }),
                   ),
-                  if (_isMovie)
-                    IconButton(
-                      tooltip: '标记已看'.tr,
-                      icon: const Icon(Icons.done_all),
-                      onPressed:
-                          _selectedIds.isEmpty ? null : _markSelectedWatched,
-                    ),
                   IconButton(
+                    tooltip: '批量标记'.tr,
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed:
+                        _selectedIds.isEmpty ? null : _showBatchMarkSheet,
+                  ),                  IconButton(
                     tooltip: '删除'.tr,
                     icon: const Icon(Icons.delete_outline),
                     color: colors.error,
@@ -1135,6 +1258,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     final images = _cfg.imagesOf(item);
     final done = _cfg.doneOf(item);
     final duration = _cfg.durationOf?.call(item) ?? 0;
+    final durationSeconds = _cfg.durationSecondsOf?.call(item) ?? 0;
     final selected = _selectedIds.contains(_cfg.idOf(item));
 
     return Container(
@@ -1206,6 +1330,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
                       _buildMetadataRow(
                         date: date,
                         duration: duration,
+                        durationSeconds: durationSeconds,
                         rating: rating,
                         done: done,
                         colors: colors,
@@ -1342,6 +1467,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
   Widget _buildMetadataRow({
     required DateTime? date,
     required int duration,
+    required int durationSeconds,
     required double? rating,
     required bool done,
     required ColorScheme colors,
@@ -1354,10 +1480,10 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
         colors,
       ));
     }
-    if (duration > 0) {
+    if (duration > 0 || durationSeconds > 0) {
       items.add(_buildMetadataItem(
         Icons.schedule_outlined,
-        _fmtDuration(duration),
+        formatDurationText(duration, durationSeconds),
         colors,
       ));
     }
@@ -1439,6 +1565,7 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
   DateTime? _date;
   double? _rating;
   late int _duration;
+  late int _durationSeconds;
   late List<String> _images;
   String? _tempId;
 
@@ -1458,6 +1585,10 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
     _date = e == null ? null : _cfg.dateOf(e);
     _rating = e == null ? null : _cfg.ratingOf(e);
     _duration = e == null ? 0 : (_cfg.durationOf?.call(e) ?? 0);
+    _durationSeconds = e == null
+        ? 0
+        : (_cfg.durationSecondsOf?.call(e) ??
+            (_cfg.durationOf?.call(e) ?? 0) * 60);
     _images = e == null ? [] : List<String>.from(_cfg.imagesOf(e));
   }
 
@@ -1584,6 +1715,7 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
             createdAt: now,
             updatedAt: now,
             duration: _duration,
+            durationSeconds: _durationSeconds,
           ),
         );
       } else {
@@ -1602,6 +1734,7 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
             images: _images,
             updatedAt: now,
             duration: _duration,
+            durationSeconds: _durationSeconds,
           ),
         );
       }
@@ -1613,14 +1746,19 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
     }
   }
 
-  /// 填写单集时长（小时、分钟，值存总分钟数）
+  /// 填写单集时长（时/分/秒滚轮，值存总秒数）
   Future<void> _editDuration() async {
-    final result = await DurationPicker.showManual(
+    final result = await DurationPicker.showSeconds(
       context: context,
-      initialMinutes: _duration,
+      initialSeconds: _durationSeconds > 0 ? _durationSeconds : _duration * 60,
       title: _cfg.durationLabel,
     );
-    if (result != null && mounted) setState(() => _duration = result);
+    if (result != null && mounted) {
+      setState(() {
+        _durationSeconds = result;
+        _duration = (result / 60).round();
+      });
+    }
   }
 
   @override
@@ -1650,11 +1788,13 @@ class _ProgressEditPageState<T> extends State<ProgressEditPage<T>> {
                       _buildRow(
                         icon: Icons.schedule_outlined,
                         label: _cfg.durationLabel.tr,
-                        value:
-                            _duration > 0 ? _fmtDuration(_duration) : '选填'.tr,
+                        value: _durationSeconds > 0
+                            ? formatDurationText(
+                                _duration, _durationSeconds)
+                            : '选填'.tr,
                         onTap: _editDuration,
                         colors: colors,
-                        muted: _duration == 0,
+                        muted: _durationSeconds == 0,
                       ),
                     ],
                   ],

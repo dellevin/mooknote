@@ -8,7 +8,7 @@ import '../models/data_models.dart';
 
 /// 数据库帮助类 - 管理数据库的创建和版本控制
 class DatabaseHelper {
-  static const int databaseVersion = 66;
+  static const int databaseVersion = 69;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
   static Completer<void>? _reopenCompleter;
@@ -666,6 +666,61 @@ class DatabaseHelper {
             "ALTER TABLE detail_page_designs ADD COLUMN theme TEXT NOT NULL DEFAULT 'minimal'");
       }
     }
+    if (oldVersion < 67) {
+      // 秒级时长（v67）：旧数据的 duration 单位是分钟，回填秒列；
+      // 模型 fromJson 对缺失/为 0 的秒值也会用分钟换算，兼容云端旧记录与旧备份
+      final movieCols = await db.rawQuery('PRAGMA table_info(movies)');
+      if (movieCols.isNotEmpty) {
+        if (!movieCols.any((c) => c['name'] == 'duration_seconds')) {
+          await db.execute(
+              'ALTER TABLE movies ADD COLUMN duration_seconds INTEGER DEFAULT 0');
+        }
+        await db.execute('UPDATE movies SET duration_seconds = duration * 60 '
+            'WHERE duration_seconds = 0 AND duration > 0');
+      }
+      final episodeCols = await db.rawQuery('PRAGMA table_info(movie_episodes)');
+      if (episodeCols.isNotEmpty) {
+        if (!episodeCols.any((c) => c['name'] == 'duration_seconds')) {
+          await db.execute(
+              'ALTER TABLE movie_episodes ADD COLUMN duration_seconds INTEGER DEFAULT 0');
+        }
+        await db.execute(
+            'UPDATE movie_episodes SET duration_seconds = duration * 60 '
+            'WHERE duration_seconds = 0 AND duration > 0');
+      }
+    }
+    if (oldVersion < 68) {
+      // Bangumi 译名缓存（仅本地，不进备份与同步）
+      await _createBangumiNameCacheTable(db);
+    }
+    if (oldVersion < 69) {
+      // 书籍字数 / 页数（0=未知，两列互不换算）
+      final cols = await db.rawQuery('PRAGMA table_info(books)');
+      if (cols.isNotEmpty) {
+        if (!cols.any((c) => c['name'] == 'word_count')) {
+          await db.execute(
+              'ALTER TABLE books ADD COLUMN word_count INTEGER DEFAULT 0');
+        }
+        if (!cols.any((c) => c['name'] == 'page_count')) {
+          await db.execute(
+              'ALTER TABLE books ADD COLUMN page_count INTEGER DEFAULT 0');
+        }
+      }
+    }
+  }
+
+  /// Bangumi 译名缓存表（v68，onCreate 与迁移共用）
+  Future<void> _createBangumiNameCacheTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bangumi_name_cache (
+        bgm_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        name TEXT,
+        name_cn TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (bgm_id, kind)
+      )
+    ''');
   }
 
   /// 自定义详情页方案表（v63 建立，v64 增加内容区布局，v66 增加主题）
@@ -719,6 +774,7 @@ class DatabaseHelper {
         episode_no INTEGER NOT NULL DEFAULT 0,
         title TEXT DEFAULT '',
         duration INTEGER DEFAULT 0,
+        duration_seconds INTEGER DEFAULT 0,
         watched INTEGER DEFAULT 0,
         watch_date TEXT,
         rating REAL,
@@ -1241,6 +1297,7 @@ class DatabaseHelper {
         watch_date TEXT,
         watch_count INTEGER DEFAULT 0,
         duration INTEGER DEFAULT 0,
+        duration_seconds INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         is_deleted INTEGER DEFAULT 0,
@@ -1269,6 +1326,8 @@ class DatabaseHelper {
         finish_date TEXT,
         read_count INTEGER DEFAULT 0,
         read_duration INTEGER DEFAULT 0,
+        word_count INTEGER DEFAULT 0,
+        page_count INTEGER DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         is_deleted INTEGER DEFAULT 0,
@@ -1539,6 +1598,9 @@ class DatabaseHelper {
         PRIMARY KEY (entity_id, entity_type)
       )
     ''');
+
+    // Bangumi 译名缓存
+    await _createBangumiNameCacheTable(db);
   }
 
   /// 创建人物表和关联表
