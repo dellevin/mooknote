@@ -9,10 +9,18 @@ import '../../services/sync/incremental/inc_sync_service.dart';
 import '../../providers/app_provider.dart';
 import '../../widgets/app_overlay.dart';
 import '../../l10n/app_strings.dart';
+import 'backup_action_tile.dart';
+import 'backup_sheet_body.dart';
+import 'backup_sheet_back_button.dart';
 
 /// WebDAV 备份页面
 class WebDAVSyncPage extends StatefulWidget {
-  const WebDAVSyncPage({super.key});
+  const WebDAVSyncPage({
+    super.key,
+    this.inSheet = false,
+  });
+
+  final bool inSheet;
 
   @override
   State<WebDAVSyncPage> createState() => _WebDAVSyncPageState();
@@ -81,6 +89,8 @@ class _WebDAVSyncPageState extends State<WebDAVSyncPage> {
       });
       _loadRemoteInfo();
       _loadIncInfo();
+    } else if (mounted) {
+      setState(() => _isConfigured = false);
     }
   }
 
@@ -97,10 +107,16 @@ class _WebDAVSyncPageState extends State<WebDAVSyncPage> {
   }
 
   Future<void> _switchMode(String mode) async {
-    if (_backupMode == mode) return;
+    if (_backupMode == mode || _isLoading) return;
     setState(() => _backupMode = mode);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('webdav_backup_mode', mode);
+    if (!mounted || !_isConfigured) return;
+    if (mode == 'full') {
+      await _loadRemoteInfo();
+    } else {
+      await _loadIncInfo();
+    }
   }
 
   Future<void> _loadRemoteInfo() async {
@@ -182,6 +198,19 @@ class _WebDAVSyncPageState extends State<WebDAVSyncPage> {
         final result = await IncSyncService.instance.upload();
         if (!mounted) return;
         _loadIncInfo();
+        if (result.needReload) {
+          ToastUtil.show(context, '数据已更新，正在重新加载...'.tr);
+          final provider = context.read<AppProvider>();
+          await provider.loadMovies();
+          await provider.loadBooks();
+          await provider.loadNotes();
+          await provider.loadGames();
+          await provider.loadPlaylists();
+          await provider.loadPeople();
+          await provider.loadCustomModules();
+          provider.bumpCustomModuleItemsVersion();
+        }
+        if (!mounted) return;
         if (result.success) {
           final details =
               '上传: {rec} 记录, {img} 图片（去重 {dedup}）\n下载: {drec} 记录, {dimg} 图片'
@@ -192,18 +221,6 @@ class _WebDAVSyncPageState extends State<WebDAVSyncPage> {
             'drec': result.downloadedRecords,
             'dimg': result.downloadedImages,
           });
-          if (result.needReload) {
-            ToastUtil.show(context, '数据已更新，正在重新加载...'.tr);
-            final provider = context.read<AppProvider>();
-            await provider.loadMovies();
-            await provider.loadBooks();
-            await provider.loadNotes();
-            await provider.loadGames();
-            await provider.loadPlaylists();
-            await provider.loadPeople();
-            await provider.loadCustomModules();
-            provider.bumpCustomModuleItemsVersion();
-          }
           if (mounted) {
             _showResultDialog('同步成功'.tr, details);
           }
@@ -535,18 +552,19 @@ class _WebDAVSyncPageState extends State<WebDAVSyncPage> {
         final result = await IncSyncService.instance.reDownload();
         if (!mounted) return;
         _loadIncInfo();
+        if (result.needReload) {
+          final provider = context.read<AppProvider>();
+          await provider.loadMovies();
+          await provider.loadBooks();
+          await provider.loadNotes();
+          await provider.loadGames();
+          await provider.loadPlaylists();
+          await provider.loadPeople();
+          await provider.loadCustomModules();
+          provider.bumpCustomModuleItemsVersion();
+        }
+        if (!mounted) return;
         if (result.success) {
-          if (result.needReload) {
-            final provider = context.read<AppProvider>();
-            await provider.loadMovies();
-            await provider.loadBooks();
-            await provider.loadNotes();
-            await provider.loadGames();
-            await provider.loadPlaylists();
-            await provider.loadPeople();
-            await provider.loadCustomModules();
-            provider.bumpCustomModuleItemsVersion();
-          }
           if (mounted) {
             _showResultDialog('同步成功'.tr,
                 '下载: {drec} 记录, {dimg} 图片'.trf({
@@ -707,6 +725,110 @@ class _WebDAVSyncPageState extends State<WebDAVSyncPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    if (widget.inSheet) {
+      return PopScope(
+        canPop: !_isLoading,
+        child: Scaffold(
+          backgroundColor: colors.surface,
+          appBar: AppBar(
+            primary: false,
+            leadingWidth: 64,
+            titleSpacing: 0,
+            leading: BackupSheetBackButton(enabled: !_isLoading),
+            title: Text('WebDAV 备份'.tr,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+            actions: [
+              IconButton(
+                tooltip: '关闭'.tr,
+                onPressed: _isLoading
+                    ? null
+                    : () => Navigator.of(context, rootNavigator: true).pop(),
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+            ],
+          ),
+          body: BackupSheetBody(
+            panel: 'webdav',
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            children: [
+              if (_isConfigured) _buildConnectedBanner(colors),
+              _buildModeSwitch(colors),
+              const SizedBox(height: 16),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: Column(
+                    key: ValueKey(_backupMode),
+                    children: [
+                      if (_backupMode == 'full') ...[
+                        BackupActionTile(
+                          icon: Icons.arrow_upward_rounded,
+                          title: '上传数据'.tr,
+                          description: _isConfigured
+                              ? '将本地数据打包上传到云端'.tr
+                              : '请先配置 WebDAV 服务器'.tr,
+                          onTap: _isConfigured && !_isLoading
+                              ? _showUploadConfirm : null,
+                        ),
+                        const SizedBox(height: 8),
+                        BackupActionTile(
+                          icon: Icons.arrow_downward_rounded,
+                          title: '下载数据'.tr,
+                          description: _isConfigured
+                              ? '从云端恢复数据到本地'.tr
+                              : '请先配置 WebDAV 服务器'.tr,
+                          onTap: _isConfigured && !_isLoading
+                              ? _showDownloadConfirm : null,
+                        ),
+                      ] else
+                        BackupActionTile(
+                          icon: Icons.sync_rounded,
+                          title: '立即同步'.tr,
+                          description: _isConfigured
+                              ? '推送本地变更到云端，并拉取云端变更与本地合并（同一条记录以最后修改为准）'.tr
+                              : '请先配置 WebDAV 服务器'.tr,
+                          onTap: _isConfigured && !_isLoading
+                              ? _showIncSyncConfirm : null,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              BackupActionTile(
+                icon: Icons.tune_rounded,
+                title: 'WebDAV 设置'.tr,
+                description: '配置服务器地址与认证信息'.tr,
+                onTap: _isLoading ? null : () async {
+                  await Navigator.of(context, rootNavigator: true).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) =>
+                            const WebDAVSyncPage()),
+                  );
+                  if (mounted) await _loadConfig();
+                },
+              ),
+              if (_isLoading) ...[
+                const SizedBox(height: 16),
+                LinearProgressIndicator(
+                  minHeight: 3,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+                const SizedBox(height: 10),
+                Text(_syncStep,
+                    style: TextStyle(
+                        fontSize: 12, color: colors.onSurfaceVariant)),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return PopScope(
       canPop: !_isLoading,
       child: Scaffold(
@@ -722,7 +844,7 @@ class _WebDAVSyncPageState extends State<WebDAVSyncPage> {
             children: [
               const SizedBox(height: 4),
 
-              // 已连接提示
+              // 已配置提示
               if (_isConfigured) _buildConnectedBanner(colors),
 
               if (_isConfigured) ...[
@@ -1122,7 +1244,7 @@ class _WebDAVSyncPageState extends State<WebDAVSyncPage> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          Text('已连接'.tr,
+          Text('已配置'.tr,
               style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.4))),
         ],
       ),

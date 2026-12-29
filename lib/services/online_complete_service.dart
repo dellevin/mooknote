@@ -58,6 +58,11 @@ class OnlineCompleteService {
           if (prefs.bangumiSearchEnabled)
             const OnlineCompleteSource(id: 'bangumi', label: 'Bangumi'),
         ];
+      case 'person':
+        return [
+          if (prefs.tmdbSearchEnabled && prefs.tmdbApiToken.isNotEmpty)
+            const OnlineCompleteSource(id: 'tmdb', label: 'TMDB'),
+        ];
       case 'book':
         return [
           if (prefs.doubanSearchEnabled)
@@ -117,6 +122,27 @@ class OnlineCompleteService {
         TmdbService.instance.configure(
             prefs.tmdbApiToken, prefs.tmdbAuthType,
             proxy: prefs.tmdbProxy);
+        if (mediaType == 'person') {
+          final data = await TmdbService.instance.searchPerson(keyword, 1);
+          return [
+            for (final e in (data['results'] as List? ?? const []).whereType<Map>())
+              OnlineCompleteCandidate(
+                sourceId: source.id,
+                sourceLabel: source.label,
+                title: _text(e['name']),
+                subtitle: [
+                  _tmdbOccupation(e['known_for_department']),
+                  for (final work in
+                      (e['known_for'] as List? ?? const []).whereType<Map>())
+                    _text(work['title'] ?? work['name']),
+                ].where((s) => s.isNotEmpty).join(' · '),
+                coverUrl: _text(e['profile_path']).isEmpty
+                    ? ''
+                    : '${TmdbService.profileBase}${_text(e['profile_path'])}',
+                extra: {'id': e['id']},
+              ),
+          ];
+        }
         final data = await TmdbService.instance.searchMulti(keyword, 1);
         final list = (data['results'] as List? ?? const []).whereType<Map>();
         return [
@@ -361,8 +387,40 @@ class OnlineCompleteService {
     TmdbService.instance
         .configure(prefs.tmdbApiToken, prefs.tmdbAuthType,
             proxy: prefs.tmdbProxy);
-    final isTv = _text(candidate.extra['mediaType']) == 'tv';
     final id = _asInt(candidate.extra['id']);
+    if (mediaType == 'person') {
+      final data = await TmdbService.instance.personDetail(id);
+      final name = _text(data['name']);
+      final profile = _text(data['profile_path']);
+      final cover = profile.isEmpty ? '' : '${TmdbService.imageBase}$profile';
+      final occupation = _tmdbOccupation(data['known_for_department']);
+      return OnlineCompleteResult(
+        mediaType: 'person',
+        sourceId: candidate.sourceId,
+        sourceLabel: candidate.sourceLabel,
+        title: name.isNotEmpty ? name : candidate.title,
+        coverUrl: cover,
+        fields: _compact({
+          'name': name,
+          'alternateNames': _stringList(data['also_known_as'])
+              .where((alias) => alias != name)
+              .toSet()
+              .toList(),
+          'gender': switch (data['gender']) {
+            1 => 'female',
+            2 => 'male',
+            3 => 'other',
+            _ => null,
+          },
+          'birthDate': _asDate(data['birthday']),
+          'birthPlace': _text(data['place_of_birth']),
+          'occupation': [if (occupation.isNotEmpty) occupation],
+          'summary': _text(data['biography']),
+          'cover': cover,
+        }),
+      );
+    }
+    final isTv = _text(candidate.extra['mediaType']) == 'tv';
     final data = isTv
         ? await TmdbService.instance.tvDetail(id)
         : await TmdbService.instance.movieDetail(id);
@@ -802,6 +860,15 @@ class OnlineCompleteService {
   }
 
   // ── 解析辅助 ──────────────────────────────────────────────
+
+  static String _tmdbOccupation(Object? department) => switch (department) {
+        'Acting' => '演员',
+        'Directing' => '导演',
+        'Writing' => '编剧',
+        'Production' => '制片人',
+        'Camera' => '摄影师',
+        _ => _text(department),
+      };
 
   static String _text(Object? raw) => (raw ?? '').toString().trim();
 

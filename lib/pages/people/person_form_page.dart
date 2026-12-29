@@ -16,10 +16,13 @@ import '../../utils/image_normalizer.dart';
 import '../../utils/person_name_matcher.dart';
 import '../../utils/user_prefs.dart';
 import '../../utils/toast_util.dart';
+import '../../utils/slide_up_page_route.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/genre_selector_page.dart';
 import '../../widgets/alternate_titles_dialog.dart';
 import '../../widgets/app_overlay.dart';
+import '../online_complete/online_complete_sheet.dart';
+import '../online_complete/online_complete_page.dart';
 import '../profile/avatar_crop_page.dart';
 
 /// 人物编辑/添加页面
@@ -112,12 +115,19 @@ class _PersonFormPageState extends State<PersonFormPage> {
         appBar: AppBar(
           leading: const AppBackButton(),
           title: Text(isEdit ? '编辑人物'.tr : '添加人物'.tr),
+          actions: [
+            IconButton(
+              tooltip: '人物补全'.tr,
+              icon: const Icon(Icons.auto_fix_high_rounded),
+              onPressed: _isDownloading ? null : _completeFromTmdb,
+            ),
+          ],
         ),
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
             child: FilledButton(
-              onPressed: _save,
+              onPressed: _isDownloading ? null : _save,
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
                 shape: RoundedRectangleBorder(
@@ -227,6 +237,62 @@ class _PersonFormPageState extends State<PersonFormPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _completeFromTmdb() async {
+    final request = await showOnlineCompleteSheet(
+      context,
+      mediaType: 'person',
+      initialText: _nameCtrl.text.trim(),
+    );
+    if (request == null || !mounted) return;
+    final now = DateTime.now();
+    final fields = await Navigator.of(context).push(
+      SlideUpPageRoute(
+        page: OnlineCompletePage(
+          mediaType: 'person',
+          request: request,
+          entity: Person(
+            id: _personId,
+            name: _nameCtrl.text.trim(),
+            gender: _gender,
+            birthDate: _birthDate,
+            birthPlace: _birthPlaceCtrl.text.trim(),
+            alternateNames: List.from(_alternateNames),
+            occupation: List.from(_occupation),
+            summary: _summaryCtrl.text.trim(),
+            photoPath: _photoPath,
+            createdAt: widget.person?.createdAt ?? now,
+            updatedAt: now,
+          ),
+        ),
+      ),
+    );
+    if (fields is! Map<String, Object?> || !mounted) return;
+    setState(() {
+      if (fields.containsKey('name')) _nameCtrl.text = fields['name'] as String;
+      if (fields.containsKey('alternateNames')) {
+        _alternateNames = List<String>.from(fields['alternateNames'] as List);
+      }
+      if (fields.containsKey('gender')) _gender = fields['gender'] as String;
+      if (fields.containsKey('birthDate')) {
+        _birthDate = fields['birthDate'] as DateTime;
+      }
+      if (fields.containsKey('birthPlace')) {
+        _birthPlace = fields['birthPlace'] as String;
+        _birthPlaceCtrl.text = _birthPlace!;
+      }
+      if (fields.containsKey('occupation')) {
+        _occupation = List<String>.from(fields['occupation'] as List);
+      }
+      if (fields.containsKey('summary')) {
+        _summaryCtrl.text = fields['summary'] as String;
+      }
+    });
+    if (fields['cover'] case final String url) {
+      if (!await _downloadPhotoFromUrl(url)) return;
+    }
+    if (mounted) ToastUtil.show(context, '资料已填入，请确认后保存'.tr);
   }
 
   Widget _buildPhotoPicker(ColorScheme colors) {
@@ -619,7 +685,7 @@ class _PersonFormPageState extends State<PersonFormPage> {
     await _downloadPhotoFromUrl(url!, asPoster: asPoster);
   }
 
-  Future<void> _downloadPhotoFromUrl(String url,
+  Future<bool> _downloadPhotoFromUrl(String url,
       {bool asPoster = false}) async {
     setState(() => _isDownloading = true);
     try {
@@ -652,28 +718,30 @@ class _PersonFormPageState extends State<PersonFormPage> {
         final url = await CloudImageUpload.persist(
             logicalPath: 'people/$_personId/$fileName',
             localAbsPath: tempFile.path);
-        if (!mounted) return;
+        if (!mounted) return false;
         if (asPoster) {
           _addPoster(url);
         } else {
           setState(() => _photoPath = url);
         }
-        return;
+        return true;
       }
       final targetPath = await ImagePathHelper.instance
           .getPersonPhotoPath(_personId, fileName);
       await ImagePathHelper.instance.ensureDirExists(p.dirname(targetPath));
       await File(targetPath).writeAsBytes(response.bodyBytes);
 
-      if (!mounted) return;
+      if (!mounted) return false;
       if (asPoster) {
         _addPoster(targetPath);
       } else {
         setState(() => _photoPath = targetPath);
       }
+      return true;
     } catch (e) {
       debugPrint('头像下载失败: $e');
       if (mounted) ToastUtil.show(context, '下载失败: {e}'.trf({'e': e}));
+      return false;
     } finally {
       if (mounted) setState(() => _isDownloading = false);
     }

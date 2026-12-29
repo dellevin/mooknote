@@ -7,6 +7,7 @@ import '../../widgets/app_back_button.dart';
 import 'cloud_account_page.dart';
 import 'lan_sync_page.dart';
 import 'webdav_sync_page.dart';
+import 's3_backup_page.dart';
 
 /// 云备份主页面 - 选择备份方式
 class CloudSyncPage extends StatelessWidget {
@@ -99,6 +100,17 @@ class CloudSyncPage extends StatelessWidget {
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const WebDAVSyncPage())),
           ),
           const SizedBox(height: 12),
+          if (Platform.isAndroid) ...[
+            _buildOption(
+              colors: colors,
+              icon: Icons.cloud_upload_outlined,
+              title: 'S3 备份'.tr,
+              subtitle: '备份到自己的 S3 兼容存储'.tr,
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const S3BackupPage())),
+            ),
+            const SizedBox(height: 12),
+          ],
           _buildOption(
             colors: colors,
             icon: Icons.cloud_sync_outlined,

@@ -152,6 +152,14 @@ class TmdbService {
     return data;
   }
 
+  /// 人物搜索，返回原始分页结构（由用户选择候选后再获取详情）
+  Future<Map<String, dynamic>> searchPerson(String query, int page) =>
+      _get('/search/person', {
+        'query': query,
+        'page': '$page',
+        'include_adult': 'false',
+      });
+
   /// 电影详情（含演职员）
   Future<Map<String, dynamic>> movieDetail(int id) =>
       _get('/movie/$id', {'append_to_response': 'credits'});

@@ -320,7 +320,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     if (await WebDAVService.instance.getConfig() == null) return;
 
     try {
-      final lastSync = await SyncMetaStore.get(SyncMetaStore.lastSync);
+      final lastSync =
+          await const SyncMetaStore.legacy().get(SyncMetaStore.lastSync);
       if (lastSync != null) {
         final last = DateTime.tryParse(lastSync)?.toLocal();
         if (last != null &&

@@ -8,7 +8,7 @@ import '../models/data_models.dart';
 
 /// 数据库帮助类 - 管理数据库的创建和版本控制
 class DatabaseHelper {
-  static const int databaseVersion = 69;
+  static const int databaseVersion = 70;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
   static Completer<void>? _reopenCompleter;
@@ -678,7 +678,8 @@ class DatabaseHelper {
         await db.execute('UPDATE movies SET duration_seconds = duration * 60 '
             'WHERE duration_seconds = 0 AND duration > 0');
       }
-      final episodeCols = await db.rawQuery('PRAGMA table_info(movie_episodes)');
+      final episodeCols =
+          await db.rawQuery('PRAGMA table_info(movie_episodes)');
       if (episodeCols.isNotEmpty) {
         if (!episodeCols.any((c) => c['name'] == 'duration_seconds')) {
           await db.execute(
@@ -707,9 +708,35 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 70) {
+      await _createSyncTombstoneStateTable(db);
+      final tombstoneCols =
+          await db.rawQuery('PRAGMA table_info(sync_tombstones)');
+      if (tombstoneCols.any((column) => column['name'] == 'pushed')) {
+        // 保留 WebDAV 已推送状态；历史记录只要仍在主表中，就尚未完成嵌入清理。
+        await db.execute('''
+          INSERT OR IGNORE INTO sync_tombstone_state
+            (channel, entity_id, entity_type, pushed, cleared)
+          SELECT 'webdav', entity_id, entity_type, pushed, 0
+          FROM sync_tombstones
+        ''');
+      }
+    }
   }
 
-  /// Bangumi 译名缓存表（v68，onCreate 与迁移共用）
+  Future<void> _createSyncTombstoneStateTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_tombstone_state (
+        channel TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        pushed INTEGER NOT NULL DEFAULT 0,
+        cleared INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (channel, entity_id, entity_type)
+      )
+    ''');
+  }
+
   Future<void> _createBangumiNameCacheTable(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS bangumi_name_cache (
@@ -1598,6 +1625,7 @@ class DatabaseHelper {
         PRIMARY KEY (entity_id, entity_type)
       )
     ''');
+    await _createSyncTombstoneStateTable(db);
 
     // Bangumi 译名缓存
     await _createBangumiNameCacheTable(db);

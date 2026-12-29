@@ -14,6 +14,7 @@ import 'inc_entities.dart';
 import 'inc_manifest_builder.dart';
 import 'inc_protocol.dart';
 import 'inc_remote.dart';
+import 'inc_remote_store.dart';
 import 'inc_row_codec.dart';
 import 'sync_identity.dart';
 import 'sync_meta_store.dart';
@@ -60,10 +61,33 @@ class _Counters {
 /// "哪些 delta 文件名已应用过"（appliedDeltas）。
 class IncSyncService {
   static final IncSyncService instance = IncSyncService._internal();
-  IncSyncService._internal();
 
   static const int _blobConcurrency = 4;
-  bool _isSyncing = false;
+  final Future<IncRemoteStore> Function() _remoteFactory;
+  final SyncMetaStore _meta;
+  final String _channel;
+
+  IncSyncService._internal({
+    Future<IncRemoteStore> Function()? remoteFactory,
+    SyncMetaStore? meta,
+    String channel = 'webdav',
+  })  : _remoteFactory = remoteFactory ?? IncRemote.create,
+        _meta = meta ?? const SyncMetaStore.legacy(),
+        _channel = channel;
+
+  /// 每个远端渠道拥有独立基线；所有实例共享同一把进程内同步锁。
+  factory IncSyncService.custom({
+    required String channel,
+    required Future<IncRemoteStore> Function() remoteFactory,
+  }) {
+    return IncSyncService._internal(
+      remoteFactory: remoteFactory,
+      meta: SyncMetaStore.forChannel(channel),
+      channel: channel,
+    );
+  }
+
+  static bool _isSyncing = false;
   bool get isSyncing => _isSyncing;
 
   Future<IncSyncResult> upload() => _run(push: true);
@@ -82,10 +106,10 @@ class IncSyncService {
 
     final counters = _Counters();
     final syncStart = DateTime.now().toUtc().toIso8601String();
-    IncRemote? remote;
+    IncRemoteStore? remote;
 
     try {
-      remote = await IncRemote.create();
+      remote = await _remoteFactory();
       final appDir = await ImagePathHelper.getAppDir();
       final codec = IncRowCodec(path.join(appDir, 'images'));
 
@@ -94,9 +118,11 @@ class IncSyncService {
         return IncSyncResult(success: false, message: '云端没有增量基线数据'.tr);
       }
 
-      var imageMap = await SyncMetaStore.getImageMap();
+      var imageMap = await _meta.getImageMap();
       imageMap.addAll(manifest.images);
       final localWins = <String>{}; // force 模式下不使用，仅满足签名
+      // 仅跟踪云端版本，不能拿本机时间戳阻止强制恢复；旧 delta 也不能覆盖新快照。
+      final snapshotVersions = <String, ({String? ts, String clientId})>{};
 
       // 1) 强制应用全部 manifest 分块（无视 seen 与时间戳）
       final seen = <String>{};
@@ -114,6 +140,10 @@ class IncSyncService {
             final groupsBucket = _bucketGroups(obj);
             for (final r in obj['rows'] as List) {
               final row = Map<String, dynamic>.from(r as Map);
+              snapshotVersions['${spec.table}|${row['id']}'] = (
+                ts: row[spec.tsColumn] as String?,
+                clientId: manifest.clientId,
+              );
               await _mergeUpsert(
                 spec: spec,
                 incomingRow: row,
@@ -146,6 +176,12 @@ class IncSyncService {
       // 1.5) 应用 manifest 携带的墓碑（LWW：时间戳比删除更新的行保留）
       for (final t in manifest.tombstones) {
         if (IncEntities.specOf(t.table) == null) continue;
+        final key = '${t.table}|${t.id}';
+        final previous = snapshotVersions[key];
+        if (previous == null ||
+            _remoteWins(previous.ts, t.ts, t.clientId, previous.clientId)) {
+          snapshotVersions[key] = (ts: t.ts, clientId: t.clientId);
+        }
         await _mergeDelete(
           table: t.table,
           id: t.id,
@@ -170,6 +206,7 @@ class IncSyncService {
       final folded = manifest.foldedDeltas.toSet();
       final applied = <String>{};
       var failedDeltas = 0;
+      final restoreOps = <({DeltaOp op, String clientId})>[];
       for (final name in names) {
         if (folded.contains(name)) continue;
         final delta = await remote.getDelta(name);
@@ -180,47 +217,8 @@ class IncSyncService {
         }
         imageMap.addAll(delta.images);
         for (final op in delta.ops) {
-          final spec = IncEntities.specOf(op.table);
-          if (spec == null) continue;
-          if (op.deleted) {
-            await _mergeDelete(
-              table: op.table,
-              id: op.id,
-              incomingTs: op.ts,
-              origin: delta.clientId,
-              counters: counters,
-              localWins: localWins,
-              force: true,
-            );
-          } else if (op.row != null) {
-            await _mergeUpsert(
-              spec: spec,
-              incomingRow: op.row!,
-              origin: delta.clientId,
-              incomingTs: op.ts,
-              groups: op.groups,
-              counters: counters,
-              localWins: localWins,
-              codec: codec,
-              remote: remote,
-              imageMap: imageMap,
-              force: true,
-            );
-          } else if (op.groups != null) {
-            await _mergeGroupsOnly(
-              spec: spec,
-              parentId: op.id,
-              incomingTs: op.ts,
-              groups: op.groups!,
-              origin: delta.clientId,
-              counters: counters,
-              localWins: localWins,
-              codec: codec,
-              remote: remote,
-              imageMap: imageMap,
-              force: true,
-            );
-          }
+          if (IncEntities.specOf(op.table) == null) continue;
+          restoreOps.add((op: op, clientId: delta.clientId));
         }
         applied.add(name);
       }
@@ -233,18 +231,70 @@ class IncSyncService {
         );
       }
 
+      // UUID 文件名及包创建时间都不代表记录版本。按 op 时间由旧到新强制恢复，
+      // 同时覆盖删除和仅子组变更；同时间戳按协议使用 clientId 决胜。
+      restoreOps.sort((a, b) {
+        final cmp = DateTime.parse(a.op.ts).compareTo(DateTime.parse(b.op.ts));
+        return cmp != 0 ? cmp : a.clientId.compareTo(b.clientId);
+      });
+      for (final entry in restoreOps) {
+        final op = entry.op;
+        final spec = IncEntities.specOf(op.table)!;
+        final snapshot = snapshotVersions['${op.table}|${op.id}'];
+        if (snapshot != null &&
+            !_remoteWins(snapshot.ts, op.ts, entry.clientId, snapshot.clientId)) {
+          continue;
+        }
+        if (op.deleted) {
+          await _mergeDelete(
+            table: op.table,
+            id: op.id,
+            incomingTs: op.ts,
+            origin: entry.clientId,
+            counters: counters,
+            localWins: localWins,
+            force: true,
+          );
+        } else if (op.row != null) {
+          await _mergeUpsert(
+            spec: spec,
+            incomingRow: op.row!,
+            origin: entry.clientId,
+            incomingTs: op.ts,
+            groups: op.groups,
+            counters: counters,
+            localWins: localWins,
+            codec: codec,
+            remote: remote,
+            imageMap: imageMap,
+            force: true,
+          );
+        } else if (op.groups != null) {
+          await _mergeGroupsOnly(
+            spec: spec,
+            parentId: op.id,
+            incomingTs: op.ts,
+            groups: op.groups!,
+            origin: entry.clientId,
+            counters: counters,
+            localWins: localWins,
+            codec: codec,
+            remote: remote,
+            imageMap: imageMap,
+            force: true,
+          );
+        }
+      }
+
       final db = await DatabaseHelper.instance.database;
       await db.transaction(DetailPageActivationNormalizer.normalize);
 
       // 4) 收尾：本地状态对齐到刚恢复的云端状态
-      await SyncMetaStore.set(SyncMetaStore.manifestVersion, '${manifest.version}');
-      await SyncMetaStore.setSeenChunks(seen);
-      await SyncMetaStore.setAppliedDeltas(applied);
-      await SyncMetaStore.setImageMap(imageMap);
-      await SyncMetaStore.set(SyncMetaStore.lastSync, syncStart);
-      if (await SyncMetaStore.get(SyncMetaStore.pushAfter) == null) {
-        await SyncMetaStore.set(SyncMetaStore.pushAfter, syncStart);
-      }
+      await _meta.set(SyncMetaStore.manifestVersion, '${manifest.version}');
+      await _meta.setSeenChunks(seen);
+      await _meta.setAppliedDeltas(applied);
+      await _meta.setImageMap(imageMap);
+      await _meta.set(SyncMetaStore.lastSync, syncStart);
 
       return IncSyncResult(
         success: true,
@@ -275,11 +325,11 @@ class IncSyncService {
     _isSyncing = true;
 
     final syncStart = DateTime.now().toUtc().toIso8601String();
-    IncRemote? remote;
+    IncRemoteStore? remote;
 
     try {
       final clientId = await SyncIdentity.clientId();
-      remote = await IncRemote.create();
+      remote = await _remoteFactory();
       final appDir = await ImagePathHelper.getAppDir();
       final codec = IncRowCodec(path.join(appDir, 'images'));
 
@@ -294,7 +344,7 @@ class IncSyncService {
       // 若构建/上传中途失败，云端旧基线仍然完整可用；
       // 旧 delta 残留无害——LWW 合并幂等，其他设备重复应用结果相同。
       // 全新基线只携带本地墓碑（云端旧墓碑随 manifest 覆盖而替换）
-      final tombRows = await SyncTombstones.all();
+      final tombRows = await SyncTombstones.all(_channel);
 
       final built = await IncManifestBuilder.buildFromLocal(
         remote: remote,
@@ -317,23 +367,23 @@ class IncSyncService {
       }
 
       // 本地状态对齐到新基线
-      await SyncTombstones.clearEmbedded(tombRows);
+      await SyncTombstones.clearEmbedded(_channel, tombRows);
       final imageCount = built.images.length;
       final recordCount = built.chunks.values
           .expand((list) => list)
           .fold<int>(0, (a, c) => a + c.ids.length);
-      await SyncMetaStore.set(SyncMetaStore.manifestVersion, '$newVersion');
-      final seen = await SyncMetaStore.getSeenChunks();
+      await _meta.set(SyncMetaStore.manifestVersion, '$newVersion');
+      final seen = await _meta.getSeenChunks();
       for (final list in built.chunks.values) {
         for (final c in list) {
           seen.add(c.hash);
         }
       }
-      await SyncMetaStore.setSeenChunks(seen);
-      await SyncMetaStore.setAppliedDeltas({});
-      await SyncMetaStore.setImageMap(built.images);
-      await SyncMetaStore.set(SyncMetaStore.pushAfter, syncStart);
-      await SyncMetaStore.set(SyncMetaStore.lastSync, syncStart);
+      await _meta.setSeenChunks(seen);
+      await _meta.setAppliedDeltas({});
+      await _meta.setImageMap(built.images);
+      await _meta.set(SyncMetaStore.pushAfter, syncStart);
+      await _meta.set(SyncMetaStore.lastSync, syncStart);
 
       return IncSyncResult(
         success: true,
@@ -353,10 +403,10 @@ class IncSyncService {
 
   /// 获取增量同步状态信息（供 UI 显示）
   Future<Map<String, dynamic>> getInfo() async {
-    final lastSync = await SyncMetaStore.get(SyncMetaStore.lastSync);
-    IncRemote? remote;
+    final lastSync = await _meta.get(SyncMetaStore.lastSync);
+    IncRemoteStore? remote;
     try {
-      remote = await IncRemote.create();
+      remote = await _remoteFactory();
       final manifest = await remote.getManifest();
       return {
         'lastSync': lastSync,
@@ -369,7 +419,10 @@ class IncSyncService {
     }
   }
 
-  Future<IncSyncResult> _run({required bool push, bool pull = true, bool resetBaseline = false}) async {
+  Future<IncSyncResult> _run(
+      {required bool push,
+      bool pull = true,
+      bool resetBaseline = false}) async {
     if (_isSyncing) {
       return IncSyncResult(success: false, message: '同步正在进行中，请稍后再试'.tr);
     }
@@ -378,16 +431,16 @@ class IncSyncService {
     final counters = _Counters();
     final syncStart = DateTime.now().toUtc().toIso8601String();
     final totalWatch = Stopwatch()..start();
-    IncRemote? remote;
+    IncRemoteStore? remote;
 
     try {
       // 基线重置必须在同步锁内执行，否则与在途同步竞态会把基线中途清零
       if (resetBaseline) {
-        await SyncMetaStore.set(SyncMetaStore.manifestVersion, '0');
-        await SyncMetaStore.setAppliedDeltas({});
+        await _meta.set(SyncMetaStore.manifestVersion, '0');
+        await _meta.setAppliedDeltas({});
       }
       final clientId = await SyncIdentity.clientId();
-      remote = await IncRemote.create();
+      remote = await _remoteFactory();
       final appDir = await ImagePathHelper.getAppDir();
       final codec = IncRowCodec(path.join(appDir, 'images'));
 
@@ -397,7 +450,7 @@ class IncSyncService {
       if (manifest == null) {
         final db = await DatabaseHelper.instance.database;
         await db.transaction(DetailPageActivationNormalizer.normalize);
-        final tombRows = await SyncTombstones.all();
+        final tombRows = await SyncTombstones.all(_channel);
         final built = await IncManifestBuilder.buildFromLocal(
           remote: remote,
           codec: codec,
@@ -412,16 +465,16 @@ class IncSyncService {
           return IncSyncResult(success: false, message: '上传基线失败'.tr);
         }
         // 墓碑已嵌入基线，本地记录可清除
-        await SyncTombstones.clearEmbedded(tombRows);
+        await SyncTombstones.clearEmbedded(_channel, tombRows);
         final imageCount = built.images.length;
         final recordCount = built.chunks.values
             .expand((list) => list)
             .fold<int>(0, (a, c) => a + c.ids.length);
-        await SyncMetaStore.set(SyncMetaStore.manifestVersion, '1');
-        await SyncMetaStore.setAppliedDeltas({});
-        await SyncMetaStore.setImageMap(built.images);
-        await SyncMetaStore.set(SyncMetaStore.pushAfter, syncStart);
-        await SyncMetaStore.set(SyncMetaStore.lastSync, syncStart);
+        await _meta.set(SyncMetaStore.manifestVersion, '1');
+        await _meta.setAppliedDeltas({});
+        await _meta.setImageMap(built.images);
+        await _meta.set(SyncMetaStore.pushAfter, syncStart);
+        await _meta.set(SyncMetaStore.lastSync, syncStart);
         return IncSyncResult(
           success: true,
           message: '同步完成'.tr,
@@ -432,11 +485,11 @@ class IncSyncService {
       }
 
       // ── 情况2：基线存在，拉取合并 ──
-      final localV = await SyncMetaStore.getInt(SyncMetaStore.manifestVersion) ?? 0;
+      final localV = await _meta.getInt(SyncMetaStore.manifestVersion) ?? 0;
       final isNewManifest = pull && localV < manifest.version;
       final localWins = <String>{};
-      var imageMap = await SyncMetaStore.getImageMap();
-      var appliedDeltas = await SyncMetaStore.getAppliedDeltas();
+      var imageMap = await _meta.getImageMap();
+      var appliedDeltas = await _meta.getAppliedDeltas();
       var manifestApplied = true;
 
       if (isNewManifest) {
@@ -458,14 +511,13 @@ class IncSyncService {
 
         // 1) 应用新 manifest 的分块
         debugPrint('[Inc2] manifest v${manifest.version} 本地 v$localV，开始应用分块');
-        final seen = await SyncMetaStore.getSeenChunks();
+        final seen = await _meta.getSeenChunks();
         var chunkTotal = 0;
         for (final spec in IncEntities.entities) {
           final chunks = manifest.chunks[spec.table] ?? [];
           chunkTotal += chunks.length;
-          final pendingChunks = chunks
-              .where((chunk) => !seen.contains(chunk.hash))
-              .toList();
+          final pendingChunks =
+              chunks.where((chunk) => !seen.contains(chunk.hash)).toList();
           for (var start = 0;
               start < pendingChunks.length;
               start += _blobConcurrency) {
@@ -483,7 +535,8 @@ class IncSyncService {
                 continue;
               }
               try {
-                final obj = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+                final obj =
+                    jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
                 final groupsBucket = _bucketGroups(obj);
                 final failedBefore = counters.failedImages;
                 for (final r in obj['rows'] as List) {
@@ -514,8 +567,9 @@ class IncSyncService {
             }
           }
         }
-        await SyncMetaStore.setSeenChunks(seen);
-        debugPrint('[Inc2] 分块应用结束: 共 $chunkTotal 块, 完整=$manifestApplied, 下载 ${counters.downRecords} 条');
+        await _meta.setSeenChunks(seen);
+        debugPrint(
+            '[Inc2] 分块应用结束: 共 $chunkTotal 块, 完整=$manifestApplied, 下载 ${counters.downRecords} 条');
 
         // 2) 对账：硬删除不会出现在任何 delta/墓碑里，只能靠
         //    "manifest 有全量 ID 列表" 这一事实反向推断
@@ -608,22 +662,32 @@ class IncSyncService {
             }
           }
         }
-        await SyncMetaStore.setAppliedDeltas(appliedDeltas);
-        await SyncMetaStore.setImageMap(imageMap);
+        await _meta.setAppliedDeltas(appliedDeltas);
+        await _meta.setImageMap(imageMap);
         // 分块未完整应用时不推进版本，下次同步会重试缺失分块
-        await SyncMetaStore.set(
+        await _meta.set(
           SyncMetaStore.manifestVersion,
           manifestApplied ? '${manifest.version}' : '$localV',
         );
 
-        // 首次在本设备完成拉取：初始化推送水位，避免把远程刚应用的行回推
-        if (await SyncMetaStore.get(SyncMetaStore.pushAfter) == null) {
-          await SyncMetaStore.set(SyncMetaStore.pushAfter, syncStart);
-        }
+        // 拉取/恢复不能推进推送水位：本地独有的旧记录仍需首次上传。
+        // 首次推送允许幂等回传远端记录，水位只在上传成功后更新。
       }
 
       final db = await DatabaseHelper.instance.database;
       await db.transaction(DetailPageActivationNormalizer.normalize);
+
+      // 保留已成功拉取的进度供重试，但不能把不完整拉取报告为成功或继续推送。
+      if (!manifestApplied || !allDeltasClean) {
+        return IncSyncResult(
+          success: false,
+          message: '同步未完成：部分数据或图片下载失败，请检查网络后重试'.tr,
+          downloadedRecords: counters.downRecords,
+          downloadedImages: counters.downImages,
+          needReload: counters.downRecords > 0,
+          manifestVersion: manifestApplied ? manifest.version : localV,
+        );
+      }
 
       // ── 推送本地变更 ──
       if (push) {
@@ -637,7 +701,7 @@ class IncSyncService {
         );
       }
 
-      await SyncMetaStore.set(SyncMetaStore.lastSync, syncStart);
+      await _meta.set(SyncMetaStore.lastSync, syncStart);
 
       // ── 压实检查：本地已完全对齐 manifest（分块与 delta 全部应用成功）
       //    时才允许压实，否则会把未应用的变更从远程抹掉 ──
@@ -691,7 +755,7 @@ class IncSyncService {
     required Manifest manifest,
     required _Counters counters,
   }) async {
-    final pushAfter = await SyncMetaStore.get(SyncMetaStore.pushAfter);
+    final pushAfter = await _meta.get(SyncMetaStore.pushAfter);
     if (pushAfter == null) {
       debugPrint('[Inc2] 对账跳过：本设备尚未推送过');
       return;
@@ -720,7 +784,8 @@ class IncSyncService {
         for (final groupKey in spec.groups.keys) {
           final gspec = IncEntities.groupSpecOf(groupKey);
           if (gspec == null) continue;
-          await db.delete(groupKey, where: '${gspec.parentColumn} = ?', whereArgs: [id]);
+          await db.delete(groupKey,
+              where: '${gspec.parentColumn} = ?', whereArgs: [id]);
         }
         removed++;
         counters.downRecords++;
@@ -760,12 +825,13 @@ class IncSyncService {
     required _Counters counters,
     required Set<String> localWins,
     required IncRowCodec codec,
-    required IncRemote remote,
+    required IncRemoteStore remote,
     required Map<String, String> imageMap,
     bool force = false,
   }) async {
     final db = await DatabaseHelper.instance.database;
-    final localRows = await db.query(spec.table, where: 'id = ?', whereArgs: [incomingRow['id']]);
+    final localRows = await db
+        .query(spec.table, where: 'id = ?', whereArgs: [incomingRow['id']]);
     final local = localRows.isEmpty ? null : localRows.first;
     final ownId = SyncIdentity.cachedClientId;
 
@@ -777,17 +843,15 @@ class IncSyncService {
         ownId,
       );
       // 时间戳相同但行内容一致（父行未改），仍应应用随包携带的新子组
-      if (!wins && !_rowsEqual(
-        _normalizeForCompare(local, spec),
-        _normalizeForCompare(incomingRow, spec),
-      )) {
+      if (!wins &&
+          !_rowsEqual(
+            _normalizeForCompare(local, spec),
+            _normalizeForCompare(incomingRow, spec),
+          )) {
         localWins.add('${spec.table}|${incomingRow['id']}');
         return;
       }
-      if (!wins && groups == null) {
-        localWins.add('${spec.table}|${incomingRow['id']}');
-        return;
-      }
+      // 行内容相同也要继续补齐图片：上次可能仅下载了记录、图片尚未成功。
     }
 
     var localized = codec.localize(incomingRow, spec);
@@ -842,7 +906,8 @@ class IncSyncService {
             }
           }
           if (jsonCol != null) {
-            imageLogical.addAll(codec.logicalFromJsonList(r[jsonCol] as String?));
+            imageLogical
+                .addAll(codec.logicalFromJsonList(r[jsonCol] as String?));
           }
         }
       }
@@ -867,22 +932,24 @@ class IncSyncService {
     required _Counters counters,
     required Set<String> localWins,
     required IncRowCodec codec,
-    required IncRemote remote,
+    required IncRemoteStore remote,
     required Map<String, String> imageMap,
     bool force = false,
   }) async {
     final db = await DatabaseHelper.instance.database;
-    final localRows = await db.query(spec.table, where: 'id = ?', whereArgs: [parentId]);
+    final localRows =
+        await db.query(spec.table, where: 'id = ?', whereArgs: [parentId]);
     if (localRows.isEmpty) return; // 本地无父实体，忽略
     final local = localRows.first;
     final ownId = SyncIdentity.cachedClientId;
 
-    if (!force && !_remoteWins(
-      local[spec.tsColumn] as String?,
-      incomingTs,
-      origin,
-      ownId,
-    )) {
+    if (!force &&
+        !_remoteWins(
+          local[spec.tsColumn] as String?,
+          incomingTs,
+          origin,
+          ownId,
+        )) {
       localWins.add('${spec.table}|$parentId');
       return;
     }
@@ -942,12 +1009,14 @@ class IncSyncService {
     final local = localRows.isEmpty ? null : localRows.first;
     final ownId = SyncIdentity.cachedClientId;
 
-    if (local != null && !force && !_remoteWins(
-      local[spec.tsColumn] as String?,
-      incomingTs,
-      origin,
-      ownId,
-    )) {
+    if (local != null &&
+        !force &&
+        !_remoteWins(
+          local[spec.tsColumn] as String?,
+          incomingTs,
+          origin,
+          ownId,
+        )) {
       localWins.add('$table|$id');
       return;
     }
@@ -958,7 +1027,8 @@ class IncSyncService {
       for (final groupKey in spec.groups.keys) {
         final gspec = IncEntities.groupSpecOf(groupKey);
         if (gspec == null) continue;
-        await db.delete(groupKey, where: '${gspec.parentColumn} = ?', whereArgs: [id]);
+        await db.delete(groupKey,
+            where: '${gspec.parentColumn} = ?', whereArgs: [id]);
       }
       counters.downRecords++;
     }
@@ -966,7 +1036,8 @@ class IncSyncService {
   }
 
   /// 比较前将图片路径统一为逻辑路径（两设备绝对路径必然不同）
-  Map<String, dynamic> _normalizeForCompare(Map<String, dynamic> row, IncEntitySpec spec) {
+  Map<String, dynamic> _normalizeForCompare(
+      Map<String, dynamic> row, IncEntitySpec spec) {
     final out = Map<String, dynamic>.from(row);
     for (final col in spec.imageColumns) {
       final v = out[col];
@@ -977,7 +1048,10 @@ class IncSyncService {
       final v = out[jsonCol];
       if (v is String && v.isNotEmpty) {
         try {
-          final list = (jsonDecode(v) as List).whereType<String>().map(IncRowCodec.toLogical).toList();
+          final list = (jsonDecode(v) as List)
+              .whereType<String>()
+              .map(IncRowCodec.toLogical)
+              .toList();
           out[jsonCol] = jsonEncode(list);
         } catch (_) {}
       }
@@ -998,7 +1072,9 @@ class IncSyncService {
               // 多图字段：列表内每个图片路径都要归一化，否则跨设备比较永远不相等
               updated[k] = [
                 for (final e in val)
-                  e is String && IncRowCodec.isImagePath(e) ? IncRowCodec.toLogical(e) : e,
+                  e is String && IncRowCodec.isImagePath(e)
+                      ? IncRowCodec.toLogical(e)
+                      : e,
               ];
               changed = true;
             }
@@ -1066,7 +1142,7 @@ class IncSyncService {
   }
 
   Future<void> _downloadImages({
-    required IncRemote remote,
+    required IncRemoteStore remote,
     required IncRowCodec codec,
     required Set<String> logicals,
     required Map<String, String> imageMap,
@@ -1090,7 +1166,7 @@ class IncSyncService {
 
   /// 下载单张缺失图片
   Future<void> _downloadImage({
-    required IncRemote remote,
+    required IncRemoteStore remote,
     required IncRowCodec codec,
     required String logical,
     required Map<String, String> imageMap,
@@ -1118,15 +1194,18 @@ class IncSyncService {
   /// 否则已删海报/截图会被整组打包在他端复活、图片文件永久残留
   static String? _softDeleteGroupWhere(String table) {
     return const {
-      'movie_episodes', 'book_chapters', 'game_levels',
-      'movie_posters', 'game_screenshots',
+      'movie_episodes',
+      'book_chapters',
+      'game_levels',
+      'movie_posters',
+      'game_screenshots',
     }.contains(table)
         ? 'is_deleted = 0'
         : null;
   }
 
   Future<void> _push({
-    required IncRemote remote,
+    required IncRemoteStore remote,
     required IncRowCodec codec,
     required String clientId,
     required Set<String> localWins,
@@ -1134,7 +1213,7 @@ class IncSyncService {
     required Set<String> appliedDeltas,
   }) async {
     final syncStart = DateTime.now().toUtc().toIso8601String();
-    final after = await SyncMetaStore.get(SyncMetaStore.pushAfter);
+    final after = await _meta.get(SyncMetaStore.pushAfter);
     final afterTs = after == null ? null : DateTime.tryParse(after);
 
     // Dart 侧时间戳过滤：历史数据里本地时间与 UTC 两种格式混存，
@@ -1162,12 +1241,13 @@ class IncSyncService {
     for (final key in localWins) {
       if (selected.containsKey(key)) continue;
       final parts = key.split('|');
-      final rows = await db.query(parts[0], where: 'id = ?', whereArgs: [parts[1]]);
+      final rows =
+          await db.query(parts[0], where: 'id = ?', whereArgs: [parts[1]]);
       if (rows.isNotEmpty) selected[key] = rows.first;
     }
 
     // 3) 待推送墓碑
-    final tombRows = await SyncTombstones.takePending();
+    final tombRows = await SyncTombstones.takePending(_channel);
 
     // 4) 子组新增（父行本身未变）
     final groupOnly = <String, Set<String>>{}; // groupTable → parentIds
@@ -1179,7 +1259,9 @@ class IncSyncService {
       final rows = await db.query(gspec.table, where: softWhere);
       for (final r in rows) {
         if (changedAfter(r[tsCol] as String?)) {
-          groupOnly.putIfAbsent(gspec.table, () => {}).add(r[gspec.parentColumn] as String);
+          groupOnly
+              .putIfAbsent(gspec.table, () => {})
+              .add(r[gspec.parentColumn] as String);
         }
       }
     }
@@ -1189,7 +1271,8 @@ class IncSyncService {
     final newImageMap = <String, String>{};
     final pendingImages = <String>{};
 
-    Future<Map<String, List<Map<String, dynamic>>>> loadGroups(String parentId, IncEntitySpec spec) async {
+    Future<Map<String, List<Map<String, dynamic>>>> loadGroups(
+        String parentId, IncEntitySpec spec) async {
       final result = <String, List<Map<String, dynamic>>>{};
       for (final groupKey in spec.groups.keys) {
         final gspec = IncEntities.groupSpecOf(groupKey)!;
@@ -1197,7 +1280,8 @@ class IncSyncService {
         final where = softWhere == null
             ? '${gspec.parentColumn} = ?'
             : '${gspec.parentColumn} = ? AND $softWhere';
-        final rows = await db.query(groupKey, where: where, whereArgs: [parentId]);
+        final rows =
+            await db.query(groupKey, where: where, whereArgs: [parentId]);
         result[groupKey] = rows;
         for (final r in rows) {
           final imgCol = groupKey == 'movie_posters'
@@ -1244,11 +1328,14 @@ class IncSyncService {
       for (final parentId in entry.value) {
         final key = '${gspec.parentTable}|$parentId';
         if (selected.containsKey(key)) continue;
-        final groups = await loadGroups(parentId, IncEntities.specOf(gspec.parentTable)!);
-        final parentRows = await db.query(gspec.parentTable, where: 'id = ?', whereArgs: [parentId]);
+        final groups =
+            await loadGroups(parentId, IncEntities.specOf(gspec.parentTable)!);
+        final parentRows = await db
+            .query(gspec.parentTable, where: 'id = ?', whereArgs: [parentId]);
         if (parentRows.isEmpty) continue;
         // ts 取子组最新变更时间，避免与父行时间戳相同导致 LWW 漏更新
-        var latestTs = parentRows.first[IncEntities.specOf(gspec.parentTable)!.tsColumn] as String;
+        var latestTs = parentRows
+            .first[IncEntities.specOf(gspec.parentTable)!.tsColumn] as String;
         final tsCol = gspec.tsColumn;
         if (tsCol != null) {
           for (final list in groups.values) {
@@ -1309,18 +1396,18 @@ class IncSyncService {
     }
 
     // 7) 收尾
-    await SyncTombstones.markPushed(tombRows);
-    await SyncMetaStore.set(SyncMetaStore.pushAfter, syncStart);
-    final imageMap = await SyncMetaStore.getImageMap();
+    await SyncTombstones.markPushed(_channel, tombRows);
+    await _meta.set(SyncMetaStore.pushAfter, syncStart);
+    final imageMap = await _meta.getImageMap();
     imageMap.addAll(newImageMap);
-    await SyncMetaStore.setImageMap(imageMap);
+    await _meta.setImageMap(imageMap);
     // 自己的新 delta 直接记入已应用，避免下次拉取时重复下载
     appliedDeltas.addAll(uploadedNames);
-    await SyncMetaStore.setAppliedDeltas(appliedDeltas);
+    await _meta.setAppliedDeltas(appliedDeltas);
   }
 
   Future<void> _pushImages({
-    required IncRemote remote,
+    required IncRemoteStore remote,
     required IncRowCodec codec,
     required Set<String> logicals,
     required Map<String, String> newImageMap,
@@ -1344,7 +1431,7 @@ class IncSyncService {
 
   /// 推送单张图片（blob 已存在计入去重）
   Future<void> _pushImage({
-    required IncRemote remote,
+    required IncRemoteStore remote,
     required IncRowCodec codec,
     required String logical,
     required Map<String, String> newImageMap,
@@ -1379,7 +1466,7 @@ class IncSyncService {
       );
 
   Future<void> _deleteDeltas(
-    IncRemote remote,
+    IncRemoteStore remote,
     List<String> names,
   ) async {
     for (var start = 0; start < names.length; start += _blobConcurrency) {
@@ -1391,19 +1478,20 @@ class IncSyncService {
   }
 
   Future<void> _compact({
-    required IncRemote remote,
+    required IncRemoteStore remote,
     required IncRowCodec codec,
     required String clientId,
     required List<String> deltaNames,
   }) async {
-    final imageMap = await SyncMetaStore.getImageMap();
-    final currentVersion = await SyncMetaStore.getInt(SyncMetaStore.manifestVersion) ?? 1;
+    final imageMap = await _meta.getImageMap();
+    final currentVersion =
+        await _meta.getInt(SyncMetaStore.manifestVersion) ?? 1;
     final newVersion = currentVersion + 1;
 
     // 墓碑随 manifest 携带：合并上一版 manifest 与本地墓碑。
     // 被折叠的删除 delta 即将被删除，墓碑是删除信息唯一的载体
     final prev = await remote.getManifest();
-    final tombRows = await SyncTombstones.all();
+    final tombRows = await SyncTombstones.all(_channel);
     final merged = <String, TombstoneEntry>{
       for (final t in prev?.tombstones ?? const <TombstoneEntry>[])
         '${t.table}|${t.id}': t,
@@ -1433,22 +1521,23 @@ class IncSyncService {
     }
 
     // 墓碑已嵌入新 manifest，本地记录可清除
-    await SyncTombstones.clearEmbedded(tombRows);
+    await SyncTombstones.clearEmbedded(_channel, tombRows);
 
     await _deleteDeltas(remote, deltaNames);
 
-    await SyncMetaStore.set(SyncMetaStore.manifestVersion, '$newVersion');
-    final seen = await SyncMetaStore.getSeenChunks();
+    await _meta.set(SyncMetaStore.manifestVersion, '$newVersion');
+    final seen = await _meta.getSeenChunks();
     for (final list in manifest.chunks.values) {
       for (final c in list) {
         seen.add(c.hash);
       }
     }
-    await SyncMetaStore.setSeenChunks(seen);
+    await _meta.setSeenChunks(seen);
     // 被折叠的 delta 已从远程删除，本地已应用集合同步清理
-    final applied = await SyncMetaStore.getAppliedDeltas();
+    final applied = await _meta.getAppliedDeltas();
     applied.removeAll(deltaNames);
-    await SyncMetaStore.setAppliedDeltas(applied);
-    debugPrint('[Inc2] compaction 完成 -> v$newVersion, 折叠 ${deltaNames.length} 个 delta');
+    await _meta.setAppliedDeltas(applied);
+    debugPrint(
+        '[Inc2] compaction 完成 -> v$newVersion, 折叠 ${deltaNames.length} 个 delta');
   }
 }

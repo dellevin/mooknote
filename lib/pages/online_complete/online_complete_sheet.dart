@@ -59,12 +59,14 @@ class _OnlineCompleteSheetState extends State<_OnlineCompleteSheet> {
 
   String get _hint => switch (widget.mediaType) {
         'movie' => '输入影视名称',
+        'person' => '输入人物名称',
         'book' => '粘贴链接，或输入书名',
         _ => '粘贴链接，或输入游戏名',
       };
 
   String get _linkHint => switch (widget.mediaType) {
         'movie' => '影视链接暂不支持，请直接搜索',
+        'person' => '通过 TMDB 搜索，选择人物后勾选要填入的资料',
         'book' => '支持豆瓣书籍、微信读书链接',
         _ => '支持 Steam、豆瓣游戏链接',
       };
@@ -73,14 +75,14 @@ class _OnlineCompleteSheetState extends State<_OnlineCompleteSheet> {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
     final isLink = RegExp(r'https?://').hasMatch(text);
-    if (!isLink && _selected.isEmpty) {
+    if ((!isLink || widget.mediaType == 'person') && _selected.isEmpty) {
       ToastUtil.show(context, '请选择至少一个来源'.tr);
       return;
     }
     Navigator.of(context).pop(OnlineCompleteRequest(
       keyword: text,
       sourceIds: _selected.toList(),
-      isLink: isLink,
+      isLink: isLink && widget.mediaType != 'person',
     ));
   }
 
@@ -151,7 +153,9 @@ class _OnlineCompleteSheetState extends State<_OnlineCompleteSheet> {
                                 fontWeight: FontWeight.w700,
                                 color: colors.onSurface)),
                         const SizedBox(height: 2),
-                        Text('可搜索或粘贴分享链接，只更新当前条目'.tr,
+                        Text((widget.mediaType == 'person'
+                                ? '只填入编辑表单，保存后生效'
+                                : '可搜索或粘贴分享链接，只更新当前条目').tr,
                             style: TextStyle(
                                 fontSize: 11,
                                 color:

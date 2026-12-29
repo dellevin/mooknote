@@ -144,7 +144,12 @@ class _OnlineCompletePageState extends State<OnlineCompletePage> {
       ),
     ));
     // 应用成功后一并退回详情页，数据由 Provider 通知刷新
-    if (applied == true && mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (widget.mediaType == 'person' && applied is Map<String, Object?>) {
+      Navigator.of(context).pop(applied);
+    } else if (applied == true) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -568,6 +573,14 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
             ('duration', '片长'),
             ('rating', '评分'),
           ],
+        'person' => const [
+            ('name', '名称'),
+            ('alternateNames', '其他名称'),
+            ('gender', '性别'),
+            ('birthDate', '出生日期'),
+            ('birthPlace', '出生地'),
+            ('occupation', '职业'),
+          ],
         'book' => const [
             ('title', '标题'),
             ('alternateTitles', '原名'),
@@ -648,7 +661,7 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
             ),
           ],
           if (hasCover) ...[
-            _sectionTitle(colors, '封面'.tr),
+            _sectionTitle(colors, (widget.mediaType == 'person' ? '头像' : '封面').tr),
             _coverRow(colors),
           ],
           if (hasParts) ...[
@@ -719,7 +732,9 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
                       overflow: TextOverflow.ellipsis),
                 ],
                 const SizedBox(height: 6),
-                Text('只更新当前条目，不会新增条目'.tr,
+                Text((widget.mediaType == 'person'
+                        ? '只填入编辑表单，保存后生效'
+                        : '只更新当前条目，不会新增条目').tr,
                     style: TextStyle(
                         fontSize: 10,
                         color: colors.onSurface.withValues(alpha: 0.35))),
@@ -846,6 +861,7 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
       Movie m => m.posterPath,
       Book b => b.coverPath,
       Game g => g.coverPath,
+      Person p => p.photoPath,
       _ => null,
     };
     final newUrl = _text(widget.result.fields['cover']);
@@ -856,7 +872,7 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('封面'.tr,
+          Text((widget.mediaType == 'person' ? '头像' : '封面').tr,
               style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -991,6 +1007,18 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
 
   String _currentText(String key) {
     final entity = widget.entity;
+    if (entity is Person) {
+      return switch (key) {
+        'name' => entity.name,
+        'alternateNames' => _join(entity.alternateNames),
+        'gender' => _genderText(entity.gender),
+        'birthDate' => _dateText(entity.birthDate),
+        'birthPlace' => entity.birthPlace ?? '',
+        'occupation' => _join(entity.occupation.map((e) => e.tr)),
+        'summary' => entity.summary ?? '',
+        _ => '',
+      };
+    }
     if (entity is Movie) {
       return switch (key) {
         'title' => entity.title,
@@ -1041,8 +1069,21 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
     return '';
   }
 
+  String _genderText(Object? value) => switch (value) {
+        'male' => '男'.tr,
+        'female' => '女'.tr,
+        'other' => '其他'.tr,
+        _ => '',
+      };
+
   String _newText(String key, Object? value) {
     if (value == null) return '';
+    if (widget.mediaType == 'person') {
+      if (key == 'gender') return _genderText(value);
+      if (key == 'occupation' && value is List) {
+        return value.map((e) => e.toString().tr).join('、');
+      }
+    }
     if (value is DateTime) return _dateText(value);
     if (value is List) return value.map((e) => e.toString()).join('、');
     if (value is int) {
@@ -1060,6 +1101,13 @@ class _OnlineCompleteComparePageState extends State<OnlineCompleteComparePage> {
   Future<void> _apply() async {
     if (_applying || _selected.isEmpty) return;
     final selected = Set<String>.from(_selected);
+    // 人物仅返回勾选资料给编辑表单，不在这里写库或下载头像。
+    if (widget.mediaType == 'person') {
+      Navigator.of(context).pop(<String, Object?>{
+        for (final key in selected) key: widget.result.fields[key],
+      });
+      return;
+    }
     setState(() => _applying = true);
     final provider = context.read<AppProvider>();
     _partialMergeFailed = false;

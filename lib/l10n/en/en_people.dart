@@ -14,6 +14,15 @@ const Map<String, String> enPeople = {
   '其他': 'Other',
   '确认删除': 'Confirm Delete',
 
+  // 人物补全
+  '人物补全': 'Complete Person',
+  '输入人物名称': 'Enter a person name',
+  '通过 TMDB 搜索，选择人物后勾选要填入的资料':
+      'Search TMDB, choose a person, then select the fields to fill',
+  '只填入编辑表单，保存后生效':
+      'Fill the edit form only; changes take effect after saving',
+  '资料已填入，请确认后保存': 'Details filled. Review and save to confirm',
+
   // 人物列表
   '扫描作品自动关联': 'Scan works and auto-link',
   '添加人物': 'Add Person',

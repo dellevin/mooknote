@@ -28,8 +28,7 @@ const Map<String, String> enSearchSync = {
   '评分 {n}': 'Rating {n}',
   '{min}–{max} 分': '{min}–{max}',
   '请输入 1–10 之间的评分': 'Enter a rating from 1 to 10',
-  '最低评分不能高于最高评分':
-      'The minimum rating cannot exceed the maximum rating',
+  '最低评分不能高于最高评分': 'The minimum rating cannot exceed the maximum rating',
   '评分范围为 1–10，未评分内容不会显示':
       'Ratings range from 1 to 10; unrated items will be hidden',
   '时间字段': 'Date field',
@@ -372,10 +371,10 @@ const Map<String, String> enSearchSync = {
       'Steam store search needs no sign-in and no API key',
   '代理仅对搜索接口生效，封面图片仍走直连（不支持 SOCKS5）':
       'The proxy only applies to search APIs; cover images still load directly '
-      '(SOCKS5 is not supported)',
+          '(SOCKS5 is not supported)',
   'Steam 未公开开放搜索接口，页面结构变化时可能解析失败':
       'Steam does not officially expose a search API; parsing may break if the '
-      'page structure changes',
+          'page structure changes',
   '连接正常': 'Connection OK',
   '游戏预览': 'Game Preview',
   '评测': 'Reviews',
@@ -499,6 +498,137 @@ const Map<String, String> enSearchSync = {
       'WebDAV Backup: back up to a WebDAV-enabled cloud drive',
   '建议定期备份到本地或云盘':
       'Regular backups to local storage or a cloud drive are recommended',
+
+  // ── S3 备份 ──
+  'S3 备份': 'S3 Backup',
+  '备份到自己的 S3 兼容存储': 'Back up to your own S3-compatible storage',
+  '只备份本机数据库及关联图片，不包含仅在线的云端数据、电子书文件或播放器独立数据。备份文件未加密，请使用私有桶和专用密钥。':
+      'Backs up the local database and linked images, not cloud-only data, ebook files, or separate player data. Archives are not encrypted. Use a private bucket and dedicated credentials.',
+  '存储配置': 'Storage settings',
+  '已配置': 'Configured',
+  '连接信息': 'Connection details',
+  '填写服务地址和访问密钥': 'Enter the endpoint and access keys',
+  '服务地址，如 http://192.168.1.10:9000': 'Endpoint, e.g. http://192.168.1.10:9000',
+  'HTTP 会明文传输访问密钥和备份内容，仅建议在可信内网使用；公网请使用 HTTPS。':
+      'HTTP sends access keys and backup content unencrypted. Use it only on a trusted private network; use HTTPS for public networks.',
+  '区域 Region（可选，MinIO 可留空）': 'Region (optional; leave blank for MinIO)',
+  '最多保留最新 5 个全量备份，新备份上传成功后自动删除最旧的备份。':
+      'Keeps the latest 5 full backups. The oldest backups are deleted after a new backup uploads successfully.',
+  '备份上传成功，最多保留最新 5 个备份': 'Backup uploaded. Keeps up to 5 latest backups.',
+  '新备份已上传，但旧备份清理失败，请检查读取和删除权限或网络后重试':
+      'New backup uploaded, but older backups could not be cleaned up. Check list/delete permissions and your connection, then try again.',
+  '旧备份不会自动清理，需要手动删除。': 'Older backups are kept until you delete them manually.',
+  '尚未配置': 'Not configured',
+  '服务地址 Endpoint': 'Service endpoint',
+  '存储桶 Bucket': 'Bucket',
+  '区域 Region': 'Region',
+  'Access Key ID': 'Access Key ID',
+  'Secret Access Key': 'Secret Access Key',
+  '备份目录 Prefix': 'Backup prefix',
+  '路径式寻址': 'Path-style addressing',
+  '开启：服务地址/桶名；关闭：桶名.服务地址': 'On: endpoint/bucket; off: bucket.endpoint',
+  '区域可选：MinIO 可留空，默认使用 us-east-1；其他服务请按服务商要求填写。测试连接只验证目录读取权限。单个备份不超过 2 GB。':
+      'Region is optional for MinIO. Leave it blank to use us-east-1 for signing; otherwise use the region required by your provider. Connection tests check listing permission only. Backups are limited to 2 GB.',
+  '配置已修改，请先保存再操作备份': 'Save your changed settings before using backups',
+  '显示密钥': 'Show secret key',
+  '隐藏密钥': 'Hide secret key',
+  '正在保存配置...': 'Saving settings...',
+  '配置已安全保存；可测试连接或刷新备份列表':
+      'Settings saved securely. Test the connection or refresh the backup list.',
+  '目录读取成功；尚未验证上传、下载和删除权限，配置不会自动保存':
+      'Listing succeeded. Upload, download and delete permissions have not been verified. Settings are not saved automatically.',
+  '正在读取备份列表...': 'Loading backups...',
+  '备份列表已更新': 'Backup list updated',
+  '清除 S3 配置': 'Clear S3 settings',
+  '只清除本机配置和密钥，不删除云端备份。':
+      'Only local settings and credentials will be cleared. Cloud backups will not be deleted.',
+  '正在清除配置...': 'Clearing settings...',
+  'S3 配置已清除': 'S3 settings cleared',
+  '创建备份失败，请检查本地存储空间':
+      'Could not create a backup. Check available local storage.',
+  '正在上传到 S3...': 'Uploading to S3...',
+  '备份上传成功；旧备份未删除': 'Backup uploaded. Older backups were not deleted.',
+  '恢复 S3 备份': 'Restore S3 backup',
+  '将使用所选备份覆盖本机数据库及相关图片，不会与本机数据合并。恢复前会创建本地保护备份；请保持应用在前台。':
+      'The selected backup will replace the local database and related images, not merge with them. A local safety backup will be created first. Keep the app in the foreground.',
+  '正在下载备份...': 'Downloading backup...',
+  '正在校验备份...': 'Validating backup...',
+  '正在创建恢复前保护备份...': 'Creating a local safety backup...',
+  '无法创建保护备份，已取消恢复': 'Could not create a safety backup. Restore cancelled.',
+  '恢复未完成，请使用本地保护备份恢复并重试':
+      'Restore did not complete. Use the local safety backup to recover, then try again.',
+  '数据已恢复，但界面刷新失败，请重启应用':
+      'Data restored, but the display could not refresh. Restart the app.',
+  '恢复完成，本机 S3 配置已保留': 'Restore complete. Local S3 settings were preserved.',
+  '删除云端备份': 'Delete cloud backup',
+  '仅删除所选备份，不影响本机数据。此操作不可撤销。':
+      'Only the selected backup will be deleted. Local data is unaffected. This cannot be undone.',
+  '正在删除备份...': 'Deleting backup...',
+  '所选备份已删除': 'Selected backup deleted',
+  '请保持应用在前台，操作完成前请勿退出':
+      'Keep the app in the foreground until the operation finishes',
+  '恢复前保护备份：{path}\n可在本地备份的自动备份列表中查看；卸载应用会删除本机备份。':
+      'Safety backup: {path}\nAvailable in Local Backup’s automatic backup list. Uninstalling the app removes local backups.',
+  '当前目录还没有备份，点击“立即备份”创建第一份':
+      'No backups in this directory. Tap Back up now to create your first.',
+  '保存配置后点击刷新，查看已有备份':
+      'Save your settings, then refresh to view existing backups',
+  '请输入 HTTP 或 HTTPS 服务地址，不含桶名路径、查询参数或账号':
+      'Enter an HTTP or HTTPS endpoint without a bucket path, query parameters or user information',
+  '请输入有效的存储桶名称（3–63 位小写字母、数字、点或短横线）':
+      'Enter a valid bucket name (3–63 lowercase letters, digits, dots or hyphens)',
+  '请填写 Access Key ID 和 Secret Access Key':
+      'Enter the Access Key ID and Secret Access Key',
+  '备份目录无效，请使用普通目录名和正斜杠':
+      'Invalid prefix. Use directory names separated by forward slashes.',
+  '无法读取安全存储，请清除 S3 配置后重新填写':
+      'Could not read secure storage. Clear S3 settings and configure again.',
+  '无法保存到安全存储，配置未保存': 'Could not write secure storage. Settings were not saved.',
+  '无法清除安全存储，请重试': 'Could not clear secure storage. Please retry.',
+  '只能操作当前目录内由 S3 备份创建的文件':
+      'Only S3 backup files in the configured directory can be accessed',
+  '存储服务返回了无效的分页结果，请检查 S3 兼容性':
+      'The service returned invalid pagination. Check S3 compatibility.',
+  '首版支持大于 0 且不超过 2 GB 的备份文件':
+      'This version supports non-empty backup files up to 2 GB',
+  '下载目标已存在，请重试': 'Download destination already exists. Please retry.',
+  '云端文件已变化，请刷新备份列表后重试':
+      'The remote file has changed. Refresh the list and retry.',
+  '云端文件大小不符，已停止下载': 'Remote file size mismatch. Download stopped.',
+  '备份下载不完整，请重试': 'Incomplete backup download. Please retry.',
+  '请求超时，请检查网络后重试': 'Request timed out. Check your connection and retry.',
+  'HTTPS 证书验证失败，请检查服务地址和证书':
+      'HTTPS certificate verification failed. Check the endpoint and certificate.',
+  '无法连接存储服务，请检查网络和服务地址':
+      'Could not connect to storage. Check the network and endpoint.',
+  '无法读写本地备份文件，请检查可用空间':
+      'Could not read or write the backup file. Check available storage.',
+  '访问被拒绝，请检查密钥及当前操作权限':
+      'Access denied. Check credentials and permissions for this operation.',
+  '认证失败，请检查密钥、区域、服务地址和设备时间':
+      'Authentication failed. Check credentials, region, endpoint and device time.',
+  '存储桶不存在，请检查桶名和服务地址': 'Bucket not found. Check the bucket name and endpoint.',
+  '备份已不存在，请刷新列表': 'Backup no longer exists. Refresh the list.',
+  'S3 操作失败，请检查配置、权限及服务兼容性':
+      'S3 operation failed. Check settings, permissions and service compatibility.',
+  '备份缺少 data.json 或数据文件超过 64 MB':
+      'Backup is missing data.json or its data file exceeds 64 MB',
+  '备份解压体积超过安全限制': 'Expanded backup exceeds the safety limit',
+  '备份包含不安全的文件路径': 'Backup contains unsafe file paths',
+  '备份格式或版本不受支持，未修改本地数据':
+      'Unsupported backup format or version. Local data was not changed.',
+  '备份数据结构不完整，未修改本地数据':
+      'Incomplete backup structure. Local data was not changed.',
+  '备份校验失败，文件可能已损坏': 'Backup validation failed. The file may be damaged.',
+
+  '同步未完成：部分数据或图片下载失败，请检查网络后重试':
+      'Sync is incomplete: some data or images could not be downloaded. Check your connection and retry.',
+  '正在增量同步...': 'Syncing incrementally...',
+  '开始增量同步': 'Start incremental sync',
+  '将上传本机变更，并下载、合并云端变更；同一记录按最后修改时间处理。它不是可选择历史版本的 ZIP 备份。确定继续？':
+      'Local changes will be uploaded and remote changes downloaded and merged using the latest modification time. This is not a ZIP backup with selectable historical versions. Continue?',
+  '按记录最后修改时间双向合并，不生成历史版本；首次同步会建立云端清单和数据分片。':
+      'Bidirectional record-level merge by latest modification time. No historical versions are created. The first sync builds the remote manifest and data chunks.',
 
   // ── 服务器云同步账号 ──
   '服务器云同步说明': 'About server cloud sync',
@@ -704,8 +834,24 @@ const Map<String, String> enSearchSync = {
   '定价': 'Price',
 
   // ── 局域网同步 ──
+  '局域网设置': 'LAN Settings',
+  '管理同步设备与连接': 'Manage sync devices and connections',
   '局域网同步': 'LAN Sync',
+  '已关闭': 'Disabled',
+  '启用局域网同步': 'Enable LAN sync',
+  '正在切换同步状态...': 'Updating sync status...',
+  '局域网同步已关闭': 'LAN sync is off',
+  '开启后可发现同一局域网内的设备': 'Enable to discover devices on the same LAN',
+  '局域网同步不是备份，数据仅在同一局域网内传输。':
+      'LAN sync is not a backup. Data stays within your local network.',
   '备份与同步': 'Backup & Sync',
+  '选择同步模式': 'Choose a sync mode',
+  '增量同步与全量备份': 'Incremental sync and full backups',
+  'S3 设置': 'S3 Settings',
+  '请先配置 S3 存储': 'Configure S3 storage first',
+  '选择云端备份': 'Choose a cloud backup',
+  '将本地数据打包上传到云端': 'Package local data and upload it to the cloud',
+  '同一局域网内多设备自动同步': 'Automatically sync multiple devices on the same LAN',
   '同一局域网内多设备自动同步，不经过云端':
       'Automatically sync devices on the same LAN without the cloud',
   '在同一局域网内自动同步多台设备': 'Automatically sync multiple devices on the same LAN',
@@ -765,8 +911,7 @@ const Map<String, String> enSearchSync = {
   '选择图片来源': 'Choose an image source',
   '创建搜索页面失败': 'Could not create the search page',
   '搜索页面地址无效': 'Invalid search page address',
-  '搜索页面加载失败，请稍后重试':
-      'Could not load the search page. Please try again later.',
+  '搜索页面加载失败，请稍后重试': 'Could not load the search page. Please try again later.',
 
   // ── 在线补全 ──
   '在线补全': 'Online Complete',
@@ -774,28 +919,23 @@ const Map<String, String> enSearchSync = {
   '影视补全': 'Complete Movie / TV',
   '书籍补全': 'Complete Book',
   '游戏补全': 'Complete Game',
-  '只更新当前条目，不会新增条目':
-      'Only updates this entry; nothing new is created',
-  '可搜索或粘贴分享链接，只更新当前条目':
-      'Search or paste a share link; only updates this entry',
+  '只更新当前条目，不会新增条目': 'Only updates this entry; nothing new is created',
+  '可搜索或粘贴分享链接，只更新当前条目': 'Search or paste a share link; only updates this entry',
   '输入影视名称': 'Enter a movie / TV title',
   '粘贴链接，或输入书名': 'Paste a link or enter a book title',
   '粘贴链接，或输入游戏名': 'Paste a link or enter a game title',
-  '影视链接暂不支持，请直接搜索':
-      'Movie / TV links are not supported; please search instead',
+  '影视链接暂不支持，请直接搜索': 'Movie / TV links are not supported; please search instead',
   '支持豆瓣书籍、微信读书链接': 'Supports Douban book and WeRead links',
   '支持 Steam、豆瓣游戏链接': 'Supports Steam and Douban game links',
   '搜索来源': 'Search sources',
-  '暂无可用搜索来源，可在设置中启用':
-      'No search source available; enable one in Settings',
+  '暂无可用搜索来源，可在设置中启用': 'No search source available; enable one in Settings',
   '继续': 'Continue',
   '粘贴剪切板': 'Paste from clipboard',
   '剪切板为空': 'Clipboard is empty',
   '粘贴失败，请重试': 'Paste failed, please try again',
   '请选择至少一个来源': 'Select at least one source',
   '已解析链接': 'Link parsed',
-  '{source}还有 {n} 条结果，点击展开':
-      'Show {n} more from {source}',
+  '{source}还有 {n} 条结果，点击展开': 'Show {n} more from {source}',
   '解析失败，请稍后重试': 'Failed to parse, please try again later',
   '该链接仅适用于书籍': 'This link only works for books',
   '该链接仅适用于游戏': 'This link only works for games',
@@ -803,8 +943,7 @@ const Map<String, String> enSearchSync = {
       'Movie / TV links are not supported yet; please search instead',
   '链接不受支持，请粘贴豆瓣书籍 / 游戏、微信读书或 Steam 链接':
       'Unsupported link. Paste a Douban book / game, WeRead, or Steam link',
-  '链接可能已失效，请检查后重试':
-      'The link may be invalid; please check and retry',
+  '链接可能已失效，请检查后重试': 'The link may be invalid; please check and retry',
   '暂不支持该来源': 'This source is not supported',
   '当前为空': 'Currently empty',
   '原名': 'Original Title',
@@ -812,22 +951,19 @@ const Map<String, String> enSearchSync = {
   '应用': 'Apply',
   '已补全 {n} 项': '{n} items filled',
   '应用失败，请稍后重试': 'Failed to apply, please try again later',
-  '封面下载失败，请稍后重试':
-      'Cover download failed, please try again later',
+  '封面下载失败，请稍后重试': 'Cover download failed, please try again later',
   '当前 {n} 章': 'Current: {n} chapters',
   '当前 {n} 集': 'Current: {n} episodes',
   '共 {n} 集': '{n} episodes',
   '已看 {n} 集': '{n} watched',
   '剧集列表': 'Episodes',
-  '该来源未提供可补全的信息':
-      'This source has no information available to fill',
+  '该来源未提供可补全的信息': 'This source has no information available to fill',
   '搜索失败，请检查网络或代理（{sources}）':
       'Search failed. Check your network or proxy ({sources})',
   '已补全 {n} 项，剧集/目录合并失败':
       '{n} items filled, but episode / chapter merging failed',
   '封面下载失败': 'Cover download failed',
-  '是否跳过封面，继续应用其它已选字段？':
-      'Skip the cover and apply the other selected fields?',
+  '是否跳过封面，继续应用其它已选字段？': 'Skip the cover and apply the other selected fields?',
   '跳过封面': 'Skip cover',
   '在线数据来自豆瓣、TMDB、Bangumi、Steam、微信读书等第三方网站，仅供个人整理收藏使用；请遵守各平台用户协议，勿用于商业用途。':
       'Online data comes from third-party sites such as Douban, TMDB, Bangumi, Steam, and WeRead, and is intended for personal organization only. Please follow the terms of service of each platform and do not use the data commercially.',

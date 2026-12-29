@@ -398,7 +398,7 @@ class BackupService {
 
   /// 执行本地自动备份：写入 App 专属目录，保留最新 maxKeep 个。
   Future<AutoBackupExportResult> performLocalAutoBackup(
-      {int maxKeep = 5}) async {
+      {int maxKeep = 5, bool pruneOldBackups = true}) async {
     try {
       final data = await _buildExportData();
       final zipFile = File(data.zipPath!);
@@ -423,8 +423,8 @@ class BackupService {
         await zipFile.delete();
       } catch (_) {}
 
-      // 清理旧备份，保留最新 maxKeep 个
-      await _cleanOldBackups(backupDir, maxKeep);
+      // 恢复前保护备份不清理任何既有备份。
+      if (pruneOldBackups) await _cleanOldBackups(backupDir, maxKeep);
 
       // 记录备份时间
       final userPrefs = UserPrefs();
@@ -1327,7 +1327,7 @@ class BackupService {
     });
 
     if (clearPushAfter) {
-      await SyncMetaStore.delete(SyncMetaStore.pushAfter);
+      await SyncMetaStore.clearPushAfterAfterRestore();
     }
 
     // DB 事务已成功：暂存图片搬入正式目录
@@ -1405,6 +1405,9 @@ class BackupService {
     'webdav_config',
     'movieSearchToken',
     'bookSearchToken',
+    'tmdbApiToken',
+    'bangumiAccessToken',
+    'cloudToken',
   };
 
   /// 设备身份键：标识本机的增量同步客户端 ID，永不跨设备备份/恢复

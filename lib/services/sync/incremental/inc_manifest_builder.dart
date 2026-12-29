@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../../data/database_helper.dart';
 import 'inc_entities.dart';
 import 'inc_protocol.dart';
-import 'inc_remote.dart';
+import 'inc_remote_store.dart';
 import 'inc_row_codec.dart';
 
 /// manifest 构建：首次基线与 compaction 共用
@@ -17,7 +17,7 @@ class IncManifestBuilder {
   /// [imageMap] 为已知图片映射：首建为空（现场扫描+上传），压实时传入合并后的映射。
   /// [tombstones] 为已知删除墓碑：随 manifest 携带，保证压实后删除仍能传播。
   static Future<Manifest> buildFromLocal({
-    required IncRemote remote,
+    required IncRemoteStore remote,
     required IncRowCodec codec,
     required int version,
     required String clientId,
@@ -34,15 +34,19 @@ class IncManifestBuilder {
       final index = <ChunkIndex>[];
 
       // 预取该实体全部子组行，按父 id 分桶
-      final groupsByParent = <String, Map<String, List<Map<String, dynamic>>>>{};
+      final groupsByParent =
+          <String, Map<String, List<Map<String, dynamic>>>>{};
       for (final groupKey in spec.groups.keys) {
         final gspec = IncEntities.groupSpecOf(groupKey)!;
         // 历史上残留的 is_deleted=1 行不得进入基线，
         // 否则压实后会随分块扩散到所有客户端永久残留
         final softWhere = const {
-              'movie_episodes', 'book_chapters', 'game_levels',
-              'movie_posters', 'game_screenshots',
-            }.contains(groupKey)
+          'movie_episodes',
+          'book_chapters',
+          'game_levels',
+          'movie_posters',
+          'game_screenshots',
+        }.contains(groupKey)
             ? 'is_deleted = 0'
             : null;
         final groupRows = await db.query(groupKey, where: softWhere);

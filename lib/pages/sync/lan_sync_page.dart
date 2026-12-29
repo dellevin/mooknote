@@ -7,16 +7,24 @@ import '../../services/sync/lan_sync_service.dart';
 import '../../utils/toast_util.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/app_overlay.dart';
+import 'backup_sheet_body.dart';
+import 'backup_sheet_back_button.dart';
+import 'backup_action_tile.dart';
 
 class LanSyncPage extends StatefulWidget {
-  const LanSyncPage({super.key});
+  const LanSyncPage({super.key, this.inSheet = false, this.service});
+
+  final bool inSheet;
+  final LanSyncService? service;
 
   @override
   State<LanSyncPage> createState() => _LanSyncPageState();
 }
 
 class _LanSyncPageState extends State<LanSyncPage> {
-  final LanSyncService _service = LanSyncService.instance;
+  late final LanSyncService _service =
+      widget.service ?? LanSyncService.instance;
+  bool _changingEnabled = false;
   bool _refreshing = false;
 
   @override
@@ -41,36 +49,121 @@ class _LanSyncPageState extends State<LanSyncPage> {
     return Scaffold(
       backgroundColor: colors.surface,
       appBar: AppBar(
-        leading: const AppBackButton(),
-        title: Text('局域网同步'.tr),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
-          _buildSyncSwitch(colors),
-          if (_service.enabled) ...[
-            const SizedBox(height: 24),
-            _buildSectionTitle(colors, '本机信息'.tr),
-            const SizedBox(height: 8),
-            _buildLocalDevice(colors),
-            const SizedBox(height: 24),
-            _buildDeviceSectionHeader(colors),
-            const SizedBox(height: 8),
-            if (_service.peers.isEmpty)
-              _buildEmptyState(colors)
-            else
-              for (var index = 0; index < _service.peers.length; index++) ...[
-                _buildPeer(colors, _service.peers[index]),
-                if (index != _service.peers.length - 1)
-                  const SizedBox(height: 8),
-              ],
-          ],
-          const SizedBox(height: 24),
-          _buildExplanation(colors),
+        primary: !widget.inSheet,
+        leadingWidth: widget.inSheet ? 64 : null,
+        titleSpacing: widget.inSheet ? 0 : null,
+        leading: widget.inSheet
+            ? const BackupSheetBackButton()
+            : const AppBackButton(),
+        title: Text('局域网同步'.tr,
+            style: widget.inSheet
+                ? const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)
+                : null),
+        actions: [
+          if (widget.inSheet)
+            IconButton(
+              tooltip: '关闭'.tr,
+              onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
+              icon: const Icon(Icons.close_rounded, size: 20),
+            ),
         ],
       ),
+      body: widget.inSheet
+          ? BackupSheetBody(
+              panel: 'lan',
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              children: _buildSheetContent(colors),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              children: _buildContent(colors),
+            ),
     );
   }
+
+  List<Widget> _buildSheetContent(ColorScheme colors) => [
+        _buildSheetSwitch(colors),
+        const SizedBox(height: 8),
+        BackupActionTile(
+          icon: Icons.tune_rounded,
+          title: '局域网设置'.tr,
+          description: '管理同步设备与连接'.tr,
+          onTap: _changingEnabled
+              ? null
+              : () => Navigator.of(context, rootNavigator: true).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => LanSyncPage(service: _service)),
+                  ),
+        ),
+      ];
+
+  Future<void> _setSheetEnabled(bool value) async {
+    if (_changingEnabled) return;
+    setState(() => _changingEnabled = true);
+    try {
+      await _service.setEnabled(value);
+      if (mounted && value && !_service.running) {
+        ToastUtil.show(context, '同步服务启动失败，请检查网络或防火墙'.tr);
+      }
+    } finally {
+      if (mounted) setState(() => _changingEnabled = false);
+    }
+  }
+
+  Widget _buildSheetSwitch(ColorScheme colors) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.4), width: 0.5),
+        ),
+        child: Row(children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(10)),
+            child: Icon(Icons.lan_outlined,
+                size: 20, color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text('启用局域网同步'.tr,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface)),
+          ),
+          Switch.adaptive(
+            value: _service.enabled,
+            onChanged: _changingEnabled ? null : _setSheetEnabled,
+          ),
+        ]),
+      );
+
+  List<Widget> _buildContent(ColorScheme colors) => [
+        _buildSyncSwitch(colors),
+        if (_service.enabled) ...[
+          const SizedBox(height: 24),
+          _buildSectionTitle(colors, '本机信息'.tr),
+          const SizedBox(height: 8),
+          _buildLocalDevice(colors),
+          const SizedBox(height: 24),
+          _buildDeviceSectionHeader(colors),
+          const SizedBox(height: 8),
+          if (_service.peers.isEmpty)
+            _buildEmptyState(colors)
+          else
+            for (var index = 0; index < _service.peers.length; index++) ...[
+              _buildPeer(colors, _service.peers[index]),
+              if (index != _service.peers.length - 1) const SizedBox(height: 8),
+            ],
+        ],
+        const SizedBox(height: 24),
+        _buildExplanation(colors),
+      ];
 
   Widget _buildSyncSwitch(ColorScheme colors) {
     return Container(
@@ -173,13 +266,19 @@ class _LanSyncPageState extends State<LanSyncPage> {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              '局域网设备'.tr,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: colors.onSurface.withValues(alpha: 0.5),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '局域网设备'.tr,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface.withValues(alpha: 0.5),
+                  ),
+                ),
+              ],
             ),
           ),
           IconButton(
