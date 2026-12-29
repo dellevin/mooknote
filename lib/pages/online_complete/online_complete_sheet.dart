@@ -183,6 +183,17 @@ class _OnlineCompleteSheetState extends State<_OnlineCompleteSheet> {
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
                   ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: colors.primary.withValues(alpha: 0.35),
+                      width: 1,
+                    ),
+                  ),
                   suffixIcon: IconButton(
                     tooltip: '粘贴剪切板'.tr,
                     onPressed: _pasteFromClipboard,

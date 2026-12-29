@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/app_provider.dart';
 
-enum MediaDataScope { movies, books, notes, games, people, all }
+enum MediaDataScope { movies, books, notes, games, people, media, all }
 
 /// Loads complete media collections only while a feature requires aggregate data.
 class MediaDataLoader extends StatefulWidget {
@@ -59,6 +59,12 @@ class _MediaDataLoaderState extends State<MediaDataLoader> {
         MediaDataScope.notes => {MediaDataDomain.notes},
         MediaDataScope.games => {MediaDataDomain.games},
         MediaDataScope.people => {MediaDataDomain.people},
+        MediaDataScope.media => {
+            MediaDataDomain.movies,
+            MediaDataDomain.books,
+            MediaDataDomain.notes,
+            MediaDataDomain.games,
+          },
         MediaDataScope.all => MediaDataDomain.values.toSet(),
       };
 

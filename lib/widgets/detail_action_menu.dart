@@ -9,6 +9,8 @@ class DetailActionMenu extends StatefulWidget {
   final VoidCallback? onGlobalSearch;
   final VoidCallback? onAddToPlaylist;
   final VoidCallback? onOnlineComplete;
+  final String? onlineCompleteLabel;
+  final bool compact;
 
   const DetailActionMenu({
     super.key,
@@ -18,6 +20,8 @@ class DetailActionMenu extends StatefulWidget {
     this.onGlobalSearch,
     this.onAddToPlaylist,
     this.onOnlineComplete,
+    this.onlineCompleteLabel,
+    this.compact = false,
   });
 
   @override
@@ -61,18 +65,22 @@ class _DetailActionMenuState extends State<DetailActionMenu>
     Widget action(String label, IconData icon, VoidCallback callback,
         {required Color backgroundColor, required Color foregroundColor}) {
       return Padding(
-        padding: const EdgeInsets.only(bottom: 10),
+        padding: EdgeInsets.only(bottom: widget.compact ? 8 : 10),
         child: FilledButton.icon(
           onPressed: () => _run(callback),
           style: FilledButton.styleFrom(
             backgroundColor: backgroundColor,
             foregroundColor: foregroundColor,
             elevation: 2,
-            minimumSize: const Size(96, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            minimumSize:
+                Size(widget.compact ? 84 : 96, widget.compact ? 40 : 48),
+            padding: EdgeInsets.symmetric(horizontal: widget.compact ? 13 : 16),
+            textStyle: widget.compact ? const TextStyle(fontSize: 13) : null,
+            tapTargetSize:
+                widget.compact ? MaterialTapTargetSize.shrinkWrap : null,
             shape: const StadiumBorder(),
           ),
-          icon: Icon(icon, size: 19),
+          icon: Icon(icon, size: widget.compact ? 17 : 19),
           label: Text(label),
         ),
       );
@@ -99,10 +107,6 @@ class _DetailActionMenuState extends State<DetailActionMenu>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        if (widget.onOnlineComplete != null)
-                          action('补全'.tr, Icons.auto_fix_high_rounded,
-                            widget.onOnlineComplete!,
-                            backgroundColor: colors.secondary, foregroundColor: colors.onSecondary),
                         action('编辑'.tr, Icons.edit_outlined, widget.onEdit,
                             backgroundColor: colors.primary, foregroundColor: colors.onPrimary),
                         action('删除'.tr, Icons.delete_outline, widget.onDelete,
@@ -110,6 +114,10 @@ class _DetailActionMenuState extends State<DetailActionMenu>
                         if (widget.onShare != null)
                           action('分享'.tr, Icons.share_outlined, widget.onShare!,
                             backgroundColor: const Color(0xFF4CAF50), foregroundColor: Colors.white),
+                        if (widget.onOnlineComplete != null)
+                          action((widget.onlineCompleteLabel ?? '补全').tr, Icons.auto_fix_high_rounded,
+                            widget.onOnlineComplete!,
+                            backgroundColor: colors.secondary, foregroundColor: colors.onSecondary),
                         if (widget.onGlobalSearch != null)
                           action('影视搜索'.tr, Icons.travel_explore, widget.onGlobalSearch!,
                             backgroundColor: colors.tertiary, foregroundColor: colors.onTertiary),
@@ -128,8 +136,8 @@ class _DetailActionMenuState extends State<DetailActionMenu>
             child: Semantics(
               expanded: _open,
               child: SizedBox(
-                width: 48,
-                height: 48,
+                width: widget.compact ? 42 : 48,
+                height: widget.compact ? 42 : 48,
                 child: FilledButton(
                   onPressed: () => _setOpen(!_open),
                   style: FilledButton.styleFrom(
@@ -141,7 +149,8 @@ class _DetailActionMenuState extends State<DetailActionMenu>
                     turns: _open ? 0.125 : 0,
                     duration: const Duration(milliseconds: 250),
                     curve: Curves.easeOutCubic,
-                    child: Icon(_open ? Icons.add : Icons.more_horiz, size: 24),
+                    child: Icon(_open ? Icons.add : Icons.more_horiz,
+                        size: widget.compact ? 22 : 24),
                   ),
                 ),
               ),

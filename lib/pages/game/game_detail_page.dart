@@ -1990,6 +1990,8 @@ class _GameDetailPageState extends State<GameDetailPage> {
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(game),
       onOnlineComplete: () => _openOnlineComplete(game),
+      onlineCompleteLabel: '游戏补全',
+      compact: true,
       onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: game.id, mediaType: 'game', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
     );
   }

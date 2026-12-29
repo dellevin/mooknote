@@ -18,6 +18,7 @@ import '../../widgets/custom_module_icon.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/lazy_indexed_stack.dart';
+import '../../widgets/media_data_loader.dart';
 import '../../models/data_models.dart';
 import '../online_search/search_hub_page.dart';
 import 'share_qr_scanner_page.dart';
@@ -263,7 +264,7 @@ class _MainContentPageState extends State<MainContentPage> {
                               opacity: posterHome ? 1 : 0,
                               duration: const Duration(milliseconds: 320),
                               curve: Curves.easeOutCubic,
-                              child: _buildPosterHome(provider),
+                              child: _buildPosterHomeWithData(provider),
                             ),
                           ),
                           IgnorePointer(
@@ -575,6 +576,15 @@ class _MainContentPageState extends State<MainContentPage> {
 
   // ─── 海报模块主页 ──────────────────────────────────────
 
+  Widget _buildPosterHomeWithData(AppProvider provider) {
+    final content = _buildPosterHome(provider);
+    return MediaDataLoader(
+      scope: MediaDataScope.media,
+      loadingWidget: content,
+      child: content,
+    );
+  }
+
   Widget _buildPosterHome(AppProvider provider) {
     final movies = provider.movies.where((item) => !item.isDeleted).toList();
     final books = provider.books.where((item) => !item.isDeleted).toList();
@@ -658,7 +668,7 @@ class _MainContentPageState extends State<MainContentPage> {
                   crossAxisCount: columns,
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 14,
-                  childAspectRatio: 0.7,
+                  childAspectRatio: 0.60,
                 ),
               ),
             ),

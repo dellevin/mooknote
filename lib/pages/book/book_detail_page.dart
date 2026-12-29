@@ -1667,6 +1667,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(book),
       onOnlineComplete: () => _openOnlineComplete(book),
+      onlineCompleteLabel: '书籍补全',
+      compact: true,
       onAddToPlaylist: () => showAddToPlaylistSheet(context, itemId: book.id, mediaType: 'book', forceFrosted: _designController.design?.theme == DetailPageTheme.frosted),
     );
   }

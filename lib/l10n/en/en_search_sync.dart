@@ -771,6 +771,9 @@ const Map<String, String> enSearchSync = {
   // ── 在线补全 ──
   '在线补全': 'Online Complete',
   '补全': 'Complete',
+  '影视补全': 'Complete Movie / TV',
+  '书籍补全': 'Complete Book',
+  '游戏补全': 'Complete Game',
   '只更新当前条目，不会新增条目':
       'Only updates this entry; nothing new is created',
   '可搜索或粘贴分享链接，只更新当前条目':

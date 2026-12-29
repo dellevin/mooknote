@@ -1989,6 +1989,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
       onDelete: () => _showDeleteDialog(context),
       onShare: () => _showSharePoster(movie),
       onOnlineComplete: () => _openOnlineComplete(movie),
+      onlineCompleteLabel: '影视补全',
+      compact: true,
       onGlobalSearch: _hasValidMovieSearchToken &&
               UserPrefs().movieWebSearchEnabled
           ? () => _openGlobalSearch(movie)
