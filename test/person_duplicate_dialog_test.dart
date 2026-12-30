@@ -21,12 +21,35 @@ class _TestPathProvider extends PathProviderPlatform {
   Future<String?> getApplicationDocumentsPath() async => path;
 }
 
+class _TestAppProvider extends AppProvider {
+  int refreshRelationsCalls = 0;
+  String? mergedKeeperId;
+  List<String>? mergedDuplicateIds;
+
+  @override
+  List<List<Person>> findDuplicatePeople() =>
+      mergedKeeperId == null ? super.findDuplicatePeople() : [];
+
+  @override
+  Future<void> mergePeople(String keeperId, List<String> duplicateIds) async {
+    mergedKeeperId = keeperId;
+    mergedDuplicateIds = duplicateIds;
+  }
+
+  @override
+  Future<({int newPersons, int newRelations, int conflicts})>
+      refreshPersonRelations() async {
+    refreshRelationsCalls++;
+    return (newPersons: 0, newRelations: 0, conflicts: 0);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Directory tempDir;
   late PathProviderPlatform originalPathProvider;
-  late AppProvider provider;
+  late _TestAppProvider provider;
 
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -39,7 +62,7 @@ void main() {
     PathProviderPlatform.instance = _TestPathProvider(tempDir.path);
     await DatabaseHelper.instance.database;
 
-    provider = AppProvider();
+    provider = _TestAppProvider();
     final now = DateTime.utc(2026, 12, 15);
     await provider.addPerson(Person(
       id: 'dialog-person-1',
@@ -65,7 +88,7 @@ void main() {
   testWidgets('duplicate and keeper dialogs lay out without viewport errors',
       (tester) async {
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(
+      ChangeNotifierProvider<AppProvider>.value(
         value: provider,
         child: const MaterialApp(home: PersonListPage()),
       ),
@@ -82,5 +105,26 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('选择保留的人物'), findsOneWidget);
+
+    await tester.tap(find.text('亚瑟·高登').last);
+    await tester.pumpAndSettle();
+    expect(find.text('确认合并人物'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '合并'));
+    await tester.pumpAndSettle();
+
+    expect(provider.mergedKeeperId, 'dialog-person-1');
+    expect(provider.mergedDuplicateIds, ['dialog-person-2']);
+    expect(provider.refreshRelationsCalls, 0,
+        reason: '合并已有的人物不能触发作品扫描和人物新增');
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.pumpAndSettle();
+    expect(provider.refreshRelationsCalls, 1,
+        reason: '刷新按钮仍然调用作品扫描');
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 }

@@ -895,7 +895,6 @@ class _PersonListPageState extends State<PersonListPage> {
               .map((person) => person.id)
               .toList(),
         );
-        await provider.refreshPersonRelations();
         mergedAny = true;
         if (mounted) {
           ToastUtil.show(

@@ -8,6 +8,7 @@ import '../../utils/toast_util.dart';
 import '../../widgets/fade_in_local_image.dart';
 import 'character_detail_page.dart';
 import 'character_form_page.dart';
+import 'character_copy_page.dart';
 import '../../widgets/app_overlay.dart';
 
 /// 影视角色列表页
@@ -79,7 +80,14 @@ class _MovieCharactersPageState extends State<MovieCharactersPage> {
       title: '角色'.tr,
       isLoading: _isLoading,
       characters: _characters,
-      onAdd: () => _openForm(),
+      onAdd: () => _showCharacterAddOptions(
+        context,
+        entityType: 'movie',
+        entityId: widget.movie.id,
+        workTitle: widget.movie.title,
+        onManualAdd: () => _openForm(),
+        onCopied: _loadCharacters,
+      ),
       onTap: (c) => _openDetails(c),
       onDelete: (c) => _delete(c),
     );
@@ -155,7 +163,14 @@ class _BookCharactersPageState extends State<BookCharactersPage> {
       title: '角色'.tr,
       isLoading: _isLoading,
       characters: _characters,
-      onAdd: () => _openForm(),
+      onAdd: () => _showCharacterAddOptions(
+        context,
+        entityType: 'book',
+        entityId: widget.book.id,
+        workTitle: widget.book.title,
+        onManualAdd: () => _openForm(),
+        onCopied: _loadCharacters,
+      ),
       onTap: (c) => _openDetails(c),
       onDelete: (c) => _delete(c),
     );
@@ -231,10 +246,170 @@ class _GameCharactersPageState extends State<GameCharactersPage> {
       title: '角色'.tr,
       isLoading: _isLoading,
       characters: _characters,
-      onAdd: () => _openForm(),
+      onAdd: () => _showCharacterAddOptions(
+        context,
+        entityType: 'game',
+        entityId: widget.game.id,
+        workTitle: widget.game.title,
+        onManualAdd: () => _openForm(),
+        onCopied: _loadCharacters,
+      ),
       onTap: (c) => _openDetails(c),
       onDelete: (c) => _delete(c),
     );
+  }
+}
+
+Future<void> _showCharacterAddOptions(
+  BuildContext context, {
+  required String entityType,
+  required String entityId,
+  required String workTitle,
+  required VoidCallback onManualAdd,
+  required Future<void> Function() onCopied,
+}) async {
+  final colors = Theme.of(context).colorScheme;
+  final copy = await appModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: colors.surface,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) {
+      final colors = Theme.of(ctx).colorScheme;
+      Widget option({
+        required IconData icon,
+        required String title,
+        required String subtitle,
+        required bool copy,
+      }) {
+        return ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          horizontalTitleGap: 10,
+          minLeadingWidth: 32,
+          dense: false,
+          leading: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: colors.onSurface.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 16, color: colors.onSurface),
+          ),
+          title: Text(title,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: colors.onSurface,
+              )),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(subtitle,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colors.onSurface.withValues(alpha: 0.45),
+                  height: 1.4,
+                )),
+          ),
+          trailing: Icon(Icons.chevron_right,
+              size: 16, color: colors.onSurface.withValues(alpha: 0.25)),
+          onTap: () => Navigator.pop(ctx, copy),
+        );
+      }
+
+      return SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 28,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: colors.onSurface.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, top: 2, bottom: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                          child: Text('添加角色'.tr,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface,
+                              ))),
+                      IconButton(
+                        tooltip: '关闭'.tr,
+                        icon: Icon(Icons.close,
+                            size: 18,
+                            color: colors.onSurface.withValues(alpha: 0.45)),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                ),
+                Material(
+                  color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      option(
+                        icon: Icons.person_add_outlined,
+                        title: '手动添加'.tr,
+                        subtitle: '填写角色名称、定位和简介'.tr,
+                        copy: false,
+                      ),
+                      Divider(
+                        height: 0.5,
+                        thickness: 0.5,
+                        indent: 54,
+                        color: colors.outlineVariant.withValues(alpha: 0.3),
+                      ),
+                      option(
+                        icon: Icons.copy_outlined,
+                        title: '从其他作品复制角色'.tr,
+                        subtitle: '新建独立角色，图片也会复制'.tr,
+                        copy: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+  if (copy == null || !context.mounted) return;
+  if (!copy) {
+    onManualAdd();
+    return;
+  }
+  final result = await Navigator.push<bool>(
+    context,
+    MaterialPageRoute(
+        builder: (_) => CharacterCopyPage(
+              entityType: entityType,
+              entityId: entityId,
+              workTitle: workTitle,
+            )),
+  );
+  if (result == true && context.mounted) {
+    await onCopied();
+    if (context.mounted) ToastUtil.show(context, '添加成功'.tr);
   }
 }
 

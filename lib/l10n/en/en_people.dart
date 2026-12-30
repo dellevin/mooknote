@@ -14,6 +14,25 @@ const Map<String, String> enPeople = {
   '其他': 'Other',
   '确认删除': 'Confirm Delete',
 
+  // 角色复制
+  '手动添加': 'Add manually',
+  '填写角色名称、定位和简介': 'Enter the character name, role and description',
+  '从其他作品复制角色': 'Copy Characters from Other Works',
+  '新建独立角色，图片也会复制': 'Create an independent character and copy the image',
+  '搜索同名或包含名称的作品': 'Search works with matching or overlapping titles',
+  '未找到有角色信息的相关作品，可修改或清空关键词':
+      'No related works with characters found. Change or clear the search.',
+  '加载失败，点击重试': 'Failed to load. Tap to retry',
+  '角色 ({n})': 'Characters ({n})',
+  '复制角色': 'Copy Character',
+  '添加到《{title}》': 'Add to “{title}”',
+  '复制并添加': 'Copy and Add',
+  '将“{name}”复制到《{title}》，角色资料和图片都会新建一份，不影响原角色。':
+      'Copy “{name}” to “{title}”. Character details and the image will be copied independently without changing the original.',
+  '复制失败：{e}': 'Copy failed: {e}',
+  '搜索失败，请重试': 'Search failed. Please retry',
+  '同名角色加载失败，点击重试': 'Failed to load matching characters. Tap to retry',
+
   // 人物补全
   '人物补全': 'Complete Person',
   '输入人物名称': 'Enter a person name',

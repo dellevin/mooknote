@@ -10,6 +10,7 @@ import '../../widgets/markdown_link.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/detail_action_menu.dart';
 import '../../widgets/add_to_playlist_sheet.dart';
+import '../../widgets/work_playlist_section.dart';
 import '../../providers/app_provider.dart';
 import '../../models/data_models.dart';
 import '../../data/detail_page/active_detail_page_design_controller.dart';
@@ -218,6 +219,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     String? onlyModuleId,
   }) {
     final result = <Widget>[];
+    var playlistIndex = 0;
     final design = _designController.design;
     final configuredModules = design == null
         ? null
@@ -282,6 +284,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             }
             if (movie.actors.isNotEmpty) result.add(_buildActorsSection(movie));
           }
+          playlistIndex = result.length;
         case 'genres':
           if (movie.genres.isNotEmpty) {
             if (moduleLayout == 1 && !isFirst) {
@@ -292,6 +295,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
               _ => _buildGenresSection(movie),
             });
           }
+          playlistIndex = result.length;
         case 'characters':
           result.add(KeyedSubtree(
             key: design == null
@@ -396,6 +400,19 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             result.add(SizedBox(height: moduleLayout == 2 ? 20 : 12));
           }
       }
+    }
+    if (design == null) {
+      result.insert(
+        playlistIndex,
+        WorkPlaylistSection(
+          workId: movie.id,
+          workType: 'movie',
+          isOverlay: outerLayout == 1,
+          padding: outerLayout == 2
+              ? const EdgeInsets.fromLTRB(0, 0, 0, 12)
+              : const EdgeInsets.fromLTRB(24, 0, 24, 12),
+        ),
+      );
     }
     return result;
   }

@@ -4,7 +4,6 @@ import '../../l10n/app_strings.dart';
 import '../../utils/search_sources.dart';
 import '../../utils/user_prefs.dart';
 import '../../widgets/app_back_button.dart';
-import '../../widgets/media_data_loader.dart';
 import 'bangumi_search_page.dart';
 import 'douban_search_page.dart';
 import 'online_search_api_settings_page.dart';
@@ -129,10 +128,7 @@ class _SearchHubPageState extends State<SearchHubPage> {
             ? _buildSourceBody(source, _activeCategory)
             : _online
                 ? _buildSourceBrowser()
-                : const MediaDataLoader(
-                    scope: MediaDataScope.all,
-                    child: SearchPageBody(),
-                  ),
+                : const SearchPageBody(),
       ),
     );
   }
@@ -245,8 +241,7 @@ class _SearchHubPageState extends State<SearchHubPage> {
               child: ChoiceChip(
                 label: Text(_categoryLabel(category).tr),
                 selected: _activeCategory == category,
-                selectedColor:
-                    _categoryColor(category).withValues(alpha: 0.16),
+                selectedColor: _categoryColor(category).withValues(alpha: 0.16),
                 backgroundColor:
                     _categoryColor(category).withValues(alpha: 0.06),
                 checkmarkColor: _categoryColor(category),

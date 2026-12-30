@@ -5,10 +5,11 @@ import 'package:path/path.dart';
 import 'package:flutter/foundation.dart';
 import '../utils/image_path_helper.dart';
 import '../models/data_models.dart';
+import 'search/search_index_schema.dart';
 
 /// 数据库帮助类 - 管理数据库的创建和版本控制
 class DatabaseHelper {
-  static const int databaseVersion = 70;
+  static const int databaseVersion = 71;
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
   static Completer<void>? _reopenCompleter;
@@ -721,6 +722,9 @@ class DatabaseHelper {
           FROM sync_tombstones
         ''');
       }
+    }
+    if (oldVersion < 71) {
+      await SearchIndexSchema.create(db);
     }
   }
 
@@ -1629,6 +1633,7 @@ class DatabaseHelper {
 
     // Bangumi 译名缓存
     await _createBangumiNameCacheTable(db);
+    await SearchIndexSchema.create(db);
   }
 
   /// 创建人物表和关联表

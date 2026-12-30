@@ -28,6 +28,21 @@ class PlaylistDao {
     return maps.map((m) => Playlist.fromJson(m)).toList();
   });
 
+  /// 一次查询作品所属片单，包含混合片单，排除回收站。
+  Future<List<Playlist>> getPlaylistsContainingItem(String itemId, String type) =>
+      _wrap('getPlaylistsContainingItem', () async {
+        final db = await _dbHelper.database;
+        final maps = await db.rawQuery(
+          'SELECT p.* FROM playlists p '
+          'WHERE p.is_deleted = 0 AND (p.type = ? OR p.type = ?) '
+          'AND EXISTS (SELECT 1 FROM playlist_items pi '
+          'WHERE pi.playlist_id = p.id AND pi.item_id = ?) '
+          'ORDER BY p.sort_order ASC, p.updated_at DESC',
+          [type, 'all', itemId],
+        );
+        return maps.map(Playlist.fromJson).toList();
+      });
+
   // 获取单个片单（排除软删除；唯一调用方为 provider 状态回读，回收站走 restore 直接改标志位）
   Future<Playlist?> getPlaylistById(String id) => _wrap('getPlaylistById', () async {
     final db = await _dbHelper.database;

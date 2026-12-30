@@ -1,0 +1,5 @@
+Chinese dictionary: jieba v0.42.1
+Source: https://github.com/fxsjy/jieba/tree/v0.42.1
+File: jieba/dict.txt (unmodified)
+Copyright (c) 2013 Sun Junyi. Distributed under the accompanying MIT LICENSE.
+The application uses dictionary-based maximum matching with character n-gram fallback.

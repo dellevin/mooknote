@@ -42,6 +42,8 @@ import '../utils/work_title_sort.dart';
 import '../utils/theme/app_theme.dart';
 import '../l10n/app_strings.dart';
 import '../services/font_download_manager.dart';
+import '../services/search/library_search_service.dart';
+import '../services/search/search_document.dart';
 
 enum MediaDataDomain { movies, books, notes, games, people }
 
@@ -72,6 +74,23 @@ class PersonWorks<W, R> {
 
 /// 应用全局状态管理
 class AppProvider extends ChangeNotifier {
+  LibrarySearchService? _librarySearch;
+  LibrarySearchService get _searchService =>
+      _librarySearch ??= LibrarySearchService(this);
+
+  Future<List<SearchHit>> searchLibrary(String query, {Set<String>? kinds,
+      SearchMode mode = SearchMode.fullText, Iterable<String> names = const []}) =>
+      _searchService.search(query, kinds: kinds, mode: mode, names: names);
+
+  Future<List<SearchDocument>> searchDocuments({required Set<String> kinds,
+      Set<String>? keys}) => _searchService.documents(kinds: kinds, keys: keys);
+
+  @override
+  void dispose() {
+    _librarySearch?.dispose();
+    super.dispose();
+  }
+
   // 数据库访问对象
   final MovieDao _movieDao = MovieDao();
   final BookDao _bookDao = BookDao();
@@ -2574,6 +2593,33 @@ class AppProvider extends ChangeNotifier {
     if (idx != -1) _playlists[idx] = playlist;
     debugPrint('[数据] 更新片单《${_logTitle(playlist.name)}》');
     notifyListeners();
+  }
+
+  Future<List<Playlist>> getPlaylistsContainingItem(
+      String itemId, String type) async {
+    if (!_cloudPlaylistMode) {
+      return _playlistDao.getPlaylistsContainingItem(itemId, type);
+    }
+    final items = _cloudPlaylistItemsCache ??= await _cloudDomain.listEntities(
+        'playlist_items', PlaylistItem.fromJson);
+    final ids = items
+        .where((item) => item.itemId == itemId)
+        .map((item) => item.playlistId)
+        .toSet();
+    if (ids.isEmpty) return [];
+    final playlists =
+        await _cloudDomain.listEntities('playlists', Playlist.fromJson);
+    final result = playlists
+        .where((p) =>
+            !p.isDeleted &&
+            (p.type == type || p.type == 'all') &&
+            ids.contains(p.id))
+        .toList();
+    result.sort((a, b) {
+      final order = a.sortOrder.compareTo(b.sortOrder);
+      return order != 0 ? order : b.updatedAt.compareTo(a.updatedAt);
+    });
+    return result;
   }
 
   Future<List<PlaylistItem>> getPlaylistItems(String playlistId) async {

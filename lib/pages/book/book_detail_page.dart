@@ -9,6 +9,7 @@ import '../../widgets/markdown_link.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/detail_action_menu.dart';
 import '../../widgets/add_to_playlist_sheet.dart';
+import '../../widgets/work_playlist_section.dart';
 import '../../providers/app_provider.dart';
 import '../../models/data_models.dart';
 import '../../data/detail_page/active_detail_page_design_controller.dart';
@@ -182,6 +183,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
     String? onlyModuleId,
   }) {
     final result = <Widget>[];
+    var playlistIndex = 0;
     final design = _designController.design;
     final configuredModules = design == null
         ? null
@@ -326,6 +328,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
               result.add(_buildReadDurationSection(book));
             }
           }
+          playlistIndex = result.length;
         case 'genres':
           if (book.genres.isNotEmpty) {
             result.add(switch (layout) {
@@ -333,6 +336,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
               _ => _buildGenresSection(book),
             });
           }
+          playlistIndex = result.length;
         case 'characters':
           result.add(CharacterPreviewSection(
             showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
@@ -411,6 +415,19 @@ class _BookDetailPageState extends State<BookDetailPage> {
           ),
         ));
       }
+    }
+    if (design == null) {
+      result.insert(
+        playlistIndex,
+        WorkPlaylistSection(
+          workId: book.id,
+          workType: 'book',
+          isOverlay: outerLayout == 1,
+          padding: outerLayout == 2
+              ? const EdgeInsets.fromLTRB(0, 0, 0, 12)
+              : const EdgeInsets.fromLTRB(24, 0, 24, 12),
+        ),
+      );
     }
     return result;
   }

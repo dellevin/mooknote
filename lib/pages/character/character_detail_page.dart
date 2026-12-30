@@ -5,6 +5,9 @@ import '../../providers/app_provider.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/fade_in_local_image.dart';
 import 'character_form_page.dart';
+import '../../services/search/search_document.dart';
+import '../../services/search/search_tokenizer.dart';
+import '../../models/data_models.dart';
 
 /// 跨作品角色中心使用的统一角色记录。
 class CharacterAppearance {
@@ -58,15 +61,61 @@ class CharacterDetailPage extends StatefulWidget {
 class _CharacterDetailPageState extends State<CharacterDetailPage> {
   late dynamic _character = widget.character;
 
-  List<CharacterAppearance> get _otherAppearances {
-    final normalizedName = (_character.name as String).trim().toLowerCase();
-    return widget.allAppearances
-        .where((item) =>
-            item.name.trim().toLowerCase() == normalizedName &&
-            !(item.entityType == widget.entityType &&
-                item.entityId == widget.entityId &&
-                item.id == _character.id))
-        .toList();
+  List<CharacterAppearance> _otherAppearances = [];
+  bool _loadingOther = true;
+  bool _otherError = false;
+  int _otherToken = 0;
+  late String _workTitle = widget.workTitle;
+
+  @override
+  void initState() {
+    super.initState();
+    final names = {for (final name in [(_character.name as String), ...(_character.aliases as List<String>)])
+      SearchTokenizer.normalize(name)};
+    _otherAppearances = widget.allAppearances.where((item) =>
+        !(item.entityType == widget.entityType && item.entityId == widget.entityId) &&
+        [item.name, ...(item.character.aliases as List<String>)].any((name) =>
+            SearchTokenizer.normalize(name).isNotEmpty && names.contains(SearchTokenizer.normalize(name)))).toList();
+    _loadOtherAppearances();
+  }
+
+  Future<void> _loadOtherAppearances() async {
+    final token = ++_otherToken;
+    setState(() { _loadingOther = true; _otherError = false; });
+    try {
+      final provider = context.read<AppProvider>();
+      final hits = await provider.searchLibrary(_character.name as String,
+          kinds: {'movieCharacter', 'bookCharacter', 'gameCharacter'},
+          mode: SearchMode.sameCharacter, names: _character.aliases as List<String>);
+      final parents = await provider.searchDocuments(kinds: {'movie', 'book', 'game'},
+          keys: {'${widget.entityType}:${widget.entityId}',
+            for (final hit in hits) '${hit.document.parentKind}:${hit.document.parentId}'});
+      final byKey = {for (final parent in parents) parent.key: parent};
+      final appearances = <CharacterAppearance>[];
+      for (final hit in hits) {
+        final doc = hit.document;
+        if (doc.parentKind == widget.entityType && doc.parentId == widget.entityId) continue;
+        final parent = byKey['${doc.parentKind}:${doc.parentId}'];
+        if (parent == null) continue;
+        final character = switch (doc.kind) {
+          'movieCharacter' => MovieCharacter.fromJson(doc.data),
+          'bookCharacter' => BookCharacter.fromJson(doc.data),
+          _ => GameCharacter.fromJson(doc.data),
+        };
+        appearances.add(CharacterAppearance(entityType: doc.parentKind!, entityId: doc.parentId!,
+            workTitle: parent.title, workCoverPath: (parent.data['poster_path'] ?? parent.data['cover_path']) as String?,
+            character: character));
+      }
+      if (!mounted || token != _otherToken) return;
+      setState(() {
+        _otherAppearances = appearances;
+        _workTitle = byKey['${widget.entityType}:${widget.entityId}']?.title ?? _workTitle;
+      });
+    } catch (_) {
+      if (mounted && token == _otherToken) setState(() => _otherError = true);
+    } finally {
+      if (mounted && token == _otherToken) setState(() => _loadingOther = false);
+    }
   }
 
   String _typeLabel(String type) => switch (type) {
@@ -106,6 +155,7 @@ class _CharacterDetailPageState extends State<CharacterDetailPage> {
     final updated = characters.where((c) => c.id == _character.id).firstOrNull;
     if (updated != null) {
       setState(() => _character = updated);
+      _loadOtherAppearances();
     }
   }
 
@@ -163,7 +213,7 @@ class _CharacterDetailPageState extends State<CharacterDetailPage> {
                 ),
               ),
             ],
-            if (widget.workTitle.isNotEmpty) ...[
+            if (_workTitle.isNotEmpty) ...[
               const SizedBox(height: 12),
               Center(
                 child: Container(
@@ -177,7 +227,7 @@ class _CharacterDetailPageState extends State<CharacterDetailPage> {
                     Icon(_typeIcon(widget.entityType),
                         size: 14, color: colors.onSurfaceVariant),
                     const SizedBox(width: 5),
-                    Text('${_typeLabel(widget.entityType)} · ${widget.workTitle}',
+                    Text('${_typeLabel(widget.entityType)} · $_workTitle',
                         style: TextStyle(
                             fontSize: 12,
                             color: colors.onSurfaceVariant)),
@@ -199,10 +249,10 @@ class _CharacterDetailPageState extends State<CharacterDetailPage> {
               Divider(height: 0.5, thickness: 0.5, color: colors.outline),
               const SizedBox(height: 20),
               _buildSectionTitle(
-                  widget.workTitle.isEmpty
+                  _workTitle.isEmpty
                       ? '简介'.tr
                       : '在《{title}》中的简介'
-                          .trf({'title': widget.workTitle}),
+                          .trf({'title': _workTitle}),
                   colors),
               const SizedBox(height: 12),
               Text(
@@ -214,12 +264,18 @@ class _CharacterDetailPageState extends State<CharacterDetailPage> {
                 ),
               ),
             ],
-            if (_otherAppearances.isNotEmpty) ...[
+            if (_loadingOther || _otherError || _otherAppearances.isNotEmpty) ...[
               const SizedBox(height: 32),
               Divider(height: 0.5, thickness: 0.5, color: colors.outline),
               const SizedBox(height: 20),
               _buildSectionTitle('同名角色的其他作品'.tr, colors),
               const SizedBox(height: 12),
+              if (_loadingOther)
+                const Center(child: SizedBox(width: 18, height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2)))
+              else if (_otherError)
+                TextButton(onPressed: _loadOtherAppearances,
+                    child: Text('同名角色加载失败，点击重试'.tr)),
               for (final item in _otherAppearances)
                 _buildAppearanceCard(item, colors),
             ],

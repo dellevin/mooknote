@@ -527,6 +527,8 @@ const Map<String, String> enProfile = {
   '感想': 'Comment',
 
   // ─── 标签管理页 ───────────────────────────────────────
+  '全部展开': 'Expand all',
+  '全部收起': 'Collapse all',
   '影视类型': 'Movie Genres',
   '书籍类型': 'Book Genres',
   '笔记标签': 'Note Tags',

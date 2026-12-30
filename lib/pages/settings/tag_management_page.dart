@@ -257,6 +257,11 @@ class _TagManagementPageState extends State<TagManagementPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final parentIds = (_tagCache[_currentType] ?? [])
+        .map((tag) => (tag['parent_id'] as String?) ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final hasCollapsed = parentIds.any(_collapsedIds.contains);
 
     return Scaffold(
       backgroundColor: colors.surfaceContainerHigh,
@@ -279,8 +284,24 @@ class _TagManagementPageState extends State<TagManagementPage> {
               onPressed: _toggleSelectAll,
             )
           else ...[
-            _buildSearchAction(colors),
+            Flexible(child: _buildSearchAction(colors)),
             if (!_isSearching) ...[
+              IconButton(
+                icon: Icon(
+                  hasCollapsed ? Icons.unfold_more : Icons.unfold_less,
+                  size: 20,
+                ),
+                tooltip: hasCollapsed ? '全部展开'.tr : '全部收起'.tr,
+                onPressed: parentIds.isEmpty
+                    ? null
+                    : () => setState(() {
+                          if (hasCollapsed) {
+                            _collapsedIds.removeAll(parentIds);
+                          } else {
+                            _collapsedIds.addAll(parentIds);
+                          }
+                        }),
+              ),
               IconButton(
                 icon: const Icon(Icons.checklist, size: 20),
                 tooltip: '多选'.tr,

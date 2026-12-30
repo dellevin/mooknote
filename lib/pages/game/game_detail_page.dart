@@ -9,6 +9,7 @@ import '../../widgets/markdown_link.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/detail_action_menu.dart';
 import '../../widgets/add_to_playlist_sheet.dart';
+import '../../widgets/work_playlist_section.dart';
 import '../../providers/app_provider.dart';
 import '../../models/data_models.dart';
 import '../../data/detail_page/active_detail_page_design_controller.dart';
@@ -216,6 +217,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
     String? onlyModuleId,
   }) {
     final result = <Widget>[];
+    var playlistIndex = 0;
     final design = _designController.design;
     final configuredModules = design == null
         ? null
@@ -296,6 +298,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
       switch (id) {
         case 'credits':
           result.addAll(_creditsRows(game, colors, moduleLayout));
+          playlistIndex = result.length;
         case 'genres':
           if (game.genres.isNotEmpty) {
             if (moduleLayout == 1 && !isFirst) {
@@ -307,6 +310,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
               _ => _buildGenresSection(game),
             });
           }
+          playlistIndex = result.length;
         case 'characters':
           result.add(CharacterPreviewSection(
             showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
@@ -393,6 +397,19 @@ class _GameDetailPageState extends State<GameDetailPage> {
           ),
         ));
       }
+    }
+    if (design == null) {
+      result.insert(
+        playlistIndex,
+        WorkPlaylistSection(
+          workId: game.id,
+          workType: 'game',
+          isOverlay: outerLayout == 1,
+          padding: outerLayout == 2
+              ? const EdgeInsets.fromLTRB(0, 0, 0, 12)
+              : const EdgeInsets.fromLTRB(24, 0, 24, 12),
+        ),
+      );
     }
     return result;
   }

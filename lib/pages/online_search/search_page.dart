@@ -10,13 +10,12 @@ import '../game/game_detail_page.dart';
 import '../../widgets/fade_in_local_image.dart';
 import '../../widgets/app_overlay.dart';
 import '../../widgets/edit_sheets.dart';
-import '../../data/custom_module/custom_module_design_dao.dart';
 import '../custom_module/custom_module_detail_page.dart';
 import '../../utils/slide_up_page_route.dart';
 import '../../l10n/app_strings.dart';
 import '../../utils/status_labels.dart';
-import '../../utils/toast_util.dart';
 import '../../utils/local_search_query.dart';
+import '../../services/search/search_document.dart';
 
 /// 搜索页面（带 Scaffold + AppBar）
 class SearchPage extends StatelessWidget {
@@ -57,6 +56,8 @@ class _SearchPageBodyState extends State<SearchPageBody> {
 
   List<_SearchResult> _results = [];
   bool _hasSearched = false;
+  bool _searching = false;
+  bool _searchFailed = false;
   List<String> _matchingTags = [];
   String? _selectedTag;
 
@@ -130,10 +131,6 @@ class _SearchPageBodyState extends State<SearchPageBody> {
   double? _ratingMin;
   double? _ratingMax;
 
-  // 模块激活设计缓存：moduleId -> design（null 表示无激活设计，仅匹配标题）
-  final Map<String, CustomModuleDesign?> _designCache = {};
-  final CustomModuleDesignDao _designDao = CustomModuleDesignDao();
-
   Timer? _debounce;
   // 搜索作废序号：筛选 chip 可绕过防抖直接发起搜索，乱序完成时只接受最后一次结果
   int _searchToken = 0;
@@ -148,97 +145,8 @@ class _SearchPageBodyState extends State<SearchPageBody> {
 
   void _scheduleSearch() {
     _debounce?.cancel();
+    _searchToken++;
     _debounce = Timer(const Duration(milliseconds: 250), _performSearch);
-  }
-
-  // 单一匹配判定（结果与计数共用，避免两处各写一份）
-  bool _movieMatch(Movie m, String kw) =>
-      m.title.toLowerCase().contains(kw) ||
-      m.alternateTitles.any((t) => t.toLowerCase().contains(kw)) ||
-      (m.summary?.toLowerCase().contains(kw) ?? false) ||
-      m.genres.any((g) => g.toLowerCase().contains(kw)) ||
-      m.directors.any((d) => d.toLowerCase().contains(kw)) ||
-      m.writers.any((w) => w.toLowerCase().contains(kw)) ||
-      m.actors.any((a) => a.toLowerCase().contains(kw));
-
-  bool _bookMatch(Book b, String kw) =>
-      b.title.toLowerCase().contains(kw) ||
-      b.alternateTitles.any((t) => t.toLowerCase().contains(kw)) ||
-      (b.summary?.toLowerCase().contains(kw) ?? false) ||
-      b.authors.any((a) => a.toLowerCase().contains(kw));
-
-  bool _noteMatch(Note n, String kw) =>
-      n.title.toLowerCase().contains(kw) ||
-      n.content.toLowerCase().contains(kw) ||
-      n.tags.any((t) => t.toLowerCase().contains(kw));
-
-  bool _gameMatch(Game g, String kw) =>
-      g.title.toLowerCase().contains(kw) ||
-      g.genres.any((e) => e.toLowerCase().contains(kw)) ||
-      g.platforms.any((p) => p.toLowerCase().contains(kw)) ||
-      g.versions.any((v) => v.toLowerCase().contains(kw));
-
-  // 分集/章节/关卡命中（标题、评价、序号）后并入对应父类 chip
-  bool _episodeMatch(MovieEpisode e, String kw) =>
-      e.title.toLowerCase().contains(kw) ||
-      e.review.toLowerCase().contains(kw) ||
-      '${e.episodeNo}'.contains(kw);
-
-  bool _chapterMatch(BookChapter c, String kw) =>
-      c.title.toLowerCase().contains(kw) ||
-      c.review.toLowerCase().contains(kw) ||
-      '${c.chapterNo}'.contains(kw);
-
-  bool _levelMatch(GameLevel l, String kw) =>
-      l.title.toLowerCase().contains(kw) ||
-      l.review.toLowerCase().contains(kw) ||
-      '${l.levelNo}'.contains(kw);
-
-  Set<String> _matchingParentIds<T>(List<T> items, bool Function(T) match, String Function(T) parentOf) {
-    final ids = <String>{};
-    for (final e in items) {
-      if (match(e)) ids.add(parentOf(e));
-    }
-    return ids;
-  }
-
-  /// 自定义条目：匹配标题 + 表单内全部字段值（文本、多行、状态、日期、
-  /// 数量、评分、时长、进度、日期范围等）；封面/多图字段仅存文件路径，跳过。
-  /// 直接遍历 data 而非依赖当前激活设计，避免切换/编辑设计后旧条目搜不到。
-  bool _customItemMatch(CustomModuleItem item, String kw, CustomModuleDesign? design) {
-    if (item.title.toLowerCase().contains(kw)) return true;
-    final imageKeys = <String>{};
-    if (design != null) {
-      for (final field in design.fields) {
-        if (field.type == CustomFieldType.poster ||
-            field.type == CustomFieldType.multiImage) {
-          imageKeys.add(field.key);
-        }
-      }
-    }
-    for (final entry in item.data.entries) {
-      if (imageKeys.contains(entry.key)) continue;
-      if (_valueContainsKeyword(entry.value, kw)) return true;
-    }
-    return false;
-  }
-
-  /// 递归匹配字段值：String 做小写包含，num 转字符串（评分/数量/时长/年份），
-  /// List/Map 逐层下钻（multiText、progress、dateRange 等）。
-  bool _valueContainsKeyword(dynamic value, String kw) {
-    if (value == null) return false;
-    if (value is String) return value.toLowerCase().contains(kw);
-    if (value is num) return value.toString().contains(kw);
-    if (value is List) return value.any((e) => _valueContainsKeyword(e, kw));
-    if (value is Map) return value.values.any((e) => _valueContainsKeyword(e, kw));
-    return value.toString().toLowerCase().contains(kw);
-  }
-
-  Future<CustomModuleDesign?> _designFor(String moduleId) async {
-    if (_designCache.containsKey(moduleId)) return _designCache[moduleId];
-    final design = await _designDao.getActiveDesign(moduleId);
-    _designCache[moduleId] = design;
-    return design;
   }
 
   bool get _hasDateFilter =>
@@ -744,6 +652,7 @@ class _SearchPageBodyState extends State<SearchPageBody> {
     TextEditingController? focusedController;
     final colors = Theme.of(context).colorScheme;
     List<double>? applied;
+    Future<Object?>? sheetClosed;
     try {
       applied = await appModalBottomSheet<List<double>>(
         context: context,
@@ -754,6 +663,7 @@ class _SearchPageBodyState extends State<SearchPageBody> {
         ),
         builder: (sheetContext) => StatefulBuilder(
           builder: (sheetContext, setSheetState) {
+            sheetClosed = ModalRoute.of(sheetContext)?.completed;
             void apply() {
               final min = double.tryParse(minController.text.trim());
               final max = exactMode
@@ -977,11 +887,13 @@ class _SearchPageBodyState extends State<SearchPageBody> {
         ),
       );
     } finally {
+      // pop 的返回值早于退出动画，等路由移除后再释放输入控制器。
+      await sheetClosed;
       minController.dispose();
       maxController.dispose();
     }
     final ratingFilter = applied;
-    if (ratingFilter == null) return;
+    if (ratingFilter == null || !mounted) return;
     setState(() {
       if (ratingFilter.isEmpty) {
         _ratingExactMode = false;
@@ -996,235 +908,104 @@ class _SearchPageBodyState extends State<SearchPageBody> {
     _performSearch();
   }
 
-  Future<void> _performSearch() async {
+  Set<String> get _enabledKinds => {
+    if (_showMovies) 'movie', if (_showBooks) 'book',
+    if (_showNotes) 'note', if (_showGames) 'game', if (_showCustom) 'custom',
+  };
+
+  dynamic _indexedModel(SearchDocument doc) => switch (doc.kind) {
+    'movie' => Movie.fromJson(doc.data), 'book' => Book.fromJson(doc.data),
+    'note' => Note.fromJson(doc.data), 'game' => Game.fromJson(doc.data),
+    'custom' => CustomModuleItem.fromJson(doc.data), _ => null,
+  };
+
+  List<String> _documentTags(SearchDocument doc) => parseStringListGeneric(
+      doc.data[doc.kind == 'note' ? 'tags' : 'genres']);
+
+  Future<void> _performSearch({String? tagOverride}) async {
     final token = ++_searchToken;
     final keyword = _searchController.text.trim();
-    if (keyword.isEmpty &&
+    if (tagOverride == null && keyword.isEmpty &&
         !_hasCategoryFilter &&
         !_hasDateFilter &&
         !_hasRatingFilter) {
       setState(() {
         _results = [];
         _hasSearched = false;
+        _searching = false;
+        _searchFailed = false;
         _matchingTags = [];
         _selectedTag = null;
       });
       return;
     }
+    setState(() { _searching = true; _searchFailed = false; });
     final provider = context.read<AppProvider>();
-    final kw = keyword.toLowerCase();
-    final results = <_SearchResult>[];
-
-    final searchTags = keyword.isEmpty ? const <String>[] : parseTagSearchQuery(keyword);
-
-    if (searchTags.isNotEmpty) {
-      if (_showMovies) {
-        for (final movie in provider.movies.where((m) =>
-            !m.isDeleted && matchesAllSearchTags(m.genres, searchTags))) {
-          _addResult(results, 'movie', movie);
+    final kinds = _enabledKinds;
+    final tags = tagOverride == null ? parseTagSearchQuery(keyword) : [tagOverride.toLowerCase()];
+    try {
+      final matches = <String, SearchDocument>{};
+      final scores = <String, double>{};
+      if (keyword.isEmpty || tags.isNotEmpty) {
+        for (final doc in await provider.searchDocuments(kinds: kinds)) {
+          if (tags.isNotEmpty && !matchesAllSearchTags(_documentTags(doc), tags)) continue;
+          matches[doc.key] = doc;
+          scores[doc.key] = 1;
+        }
+      } else {
+        final queryKinds = {...kinds,
+          if (kinds.contains('movie')) 'episode',
+          if (kinds.contains('book')) 'chapter',
+          if (kinds.contains('game')) 'level',
+        };
+        final hits = await provider.searchLibrary(keyword, kinds: queryKinds);
+        final parentScores = <String, double>{};
+        for (final hit in hits) {
+          final doc = hit.document;
+          if (doc.parentKind == null) {
+            matches[doc.key] = doc;
+            scores[doc.key] = hit.score;
+          } else {
+            final parent = '${doc.parentKind}:${doc.parentId}';
+            final score = hit.score * 0.8;
+            if (score > (parentScores[parent] ?? 0)) parentScores[parent] = score;
+          }
+        }
+        if (parentScores.isNotEmpty) {
+          for (final doc in await provider.searchDocuments(kinds: kinds, keys: parentScores.keys.toSet())) {
+            matches[doc.key] = doc;
+            final score = parentScores[doc.key]!;
+            if (score > (scores[doc.key] ?? 0)) scores[doc.key] = score;
+          }
         }
       }
-      if (_showBooks) {
-        for (final book in provider.books.where((b) =>
-            !b.isDeleted && matchesAllSearchTags(b.genres, searchTags))) {
-          _addResult(results, 'book', book);
-        }
-      }
-      if (_showNotes) {
-        for (final note in provider.notes.where(
-            (n) => !n.isDeleted && matchesAllSearchTags(n.tags, searchTags))) {
-          _addResult(results, 'note', note);
-        }
-      }
-      if (_showGames) {
-        for (final game in provider.games.where((g) =>
-            !g.isDeleted && matchesAllSearchTags(g.genres, searchTags))) {
-          _addResult(results, 'game', game);
-        }
-      }
-
       if (!mounted || token != _searchToken) return;
+      final docs = matches.values.toList()..sort((a, b) {
+        final score = (scores[b.key] ?? 0).compareTo(scores[a.key] ?? 0);
+        return score != 0 ? score : a.key.compareTo(b.key);
+      });
+      final results = <_SearchResult>[];
+      for (final doc in docs) { _addResult(results, doc.kind, _indexedModel(doc)); }
+      final matchingTags = <String>{
+        if (keyword.isNotEmpty && tags.isEmpty)
+          for (final doc in docs)
+            for (final tag in _documentTags(doc))
+              if (tag.toLowerCase().contains(keyword.toLowerCase())) tag,
+      }.toList()..sort();
       setState(() {
         _results = results;
         _hasSearched = true;
-        _matchingTags = [];
-        _selectedTag = null;
+        _searching = false;
+        _matchingTags = tagOverride == null ? matchingTags : _matchingTags;
+        _selectedTag = tagOverride;
       });
-      return;
+    } catch (e) {
+      if (!mounted || token != _searchToken) return;
+      setState(() { _searching = false; _searchFailed = true; });
     }
-
-    // 云模式下，关键词搜索沿用服务端搜索；仅按时间筛选时拉取完整列表。
-    final cloudMode = provider.isCloudMovieMode;
-    final cloudBookMode = provider.isCloudBookMode;
-    final cloudGameMode = provider.isCloudGameMode;
-    List<Movie> cloudMovies = const [];
-    if (cloudMode && _showMovies) {
-      try {
-        cloudMovies = keyword.isEmpty
-            ? await provider.cloudAllMovies()
-            : await provider.searchCloudMovies(keyword);
-      } catch (e) {
-        if (mounted) ToastUtil.show(context, '加载失败，请检查网络'.tr);
-      }
-    }
-    List<Book> cloudBooks = const [];
-    if (cloudBookMode && _showBooks) {
-      try {
-        cloudBooks = keyword.isEmpty
-            ? await provider.cloudAllBooks()
-            : await provider.searchCloudBooks(keyword);
-      } catch (e) {
-        if (mounted) ToastUtil.show(context, '加载失败，请检查网络'.tr);
-      }
-    }
-    List<Game> cloudGames = const [];
-    if (cloudGameMode && _showGames) {
-      try {
-        cloudGames = keyword.isEmpty
-            ? await provider.cloudAllGames()
-            : await provider.searchCloudGames(keyword);
-      } catch (e) {
-        if (mounted) ToastUtil.show(context, '加载失败，请检查网络'.tr);
-      }
-    }
-
-    final episodeParents = <String>{};
-    final chapterParents = <String>{};
-    final levelParents = <String>{};
-    if (keyword.isNotEmpty) {
-      if (!cloudMode) {
-        final episodes = await provider.getAllMovieEpisodes();
-        episodeParents.addAll(_matchingParentIds(
-            episodes, (e) => _episodeMatch(e, kw), (e) => e.movieId));
-      }
-      final chapters = await provider.getAllBookChapters();
-      final levels = await provider.getAllGameLevels();
-      chapterParents.addAll(_matchingParentIds(
-          chapters, (c) => _chapterMatch(c, kw), (c) => c.bookId));
-      levelParents.addAll(_matchingParentIds(
-          levels, (l) => _levelMatch(l, kw), (l) => l.gameId));
-    }
-    bool movieHit(Movie m) => keyword.isEmpty ||
-        _movieMatch(m, kw) || episodeParents.contains(m.id);
-    bool bookHit(Book b) => keyword.isEmpty ||
-        _bookMatch(b, kw) || chapterParents.contains(b.id);
-    bool gameHit(Game g) => keyword.isEmpty ||
-        _gameMatch(g, kw) || levelParents.contains(g.id);
-
-    if (_showMovies) {
-      final movieHits = cloudMode
-          ? cloudMovies
-          : provider.movies.where((m) => !m.isDeleted && movieHit(m));
-      for (final movie in movieHits) {
-        _addResult(results, 'movie', movie);
-      }
-    }
-    if (_showBooks) {
-      final bookHits = cloudBookMode
-          ? cloudBooks
-          : provider.books.where((b) => !b.isDeleted && bookHit(b));
-      for (final book in bookHits) {
-        _addResult(results, 'book', book);
-      }
-    }
-    if (_showNotes) {
-      for (final note in provider.notes.where(
-          (n) => !n.isDeleted && (keyword.isEmpty || _noteMatch(n, kw)))) {
-        _addResult(results, 'note', note);
-      }
-    }
-    if (_showGames) {
-      final gameHits = cloudGameMode
-          ? cloudGames
-          : provider.games.where((g) => !g.isDeleted && gameHit(g));
-      for (final game in gameHits) {
-        _addResult(results, 'game', game);
-      }
-    }
-    final customItems = await provider.ensureCustomItemsLoaded();
-    if (_showCustom) {
-      for (final item in customItems) {
-        if (keyword.isEmpty) {
-          _addResult(results, 'custom', item);
-          continue;
-        }
-        final design = await _designFor(item.moduleId);
-        if (_customItemMatch(item, kw, design)) {
-          _addResult(results, 'custom', item);
-        }
-      }
-    }
-
-    if (!mounted || token != _searchToken) return;
-
-    setState(() {
-      _results = results;
-      _hasSearched = true;
-      _matchingTags = keyword.isEmpty ? [] : _collectMatchingTags(kw);
-      _selectedTag = null;
-    });
   }
 
-  /// 收集所有包含关键词的标签
-  List<String> _collectMatchingTags(String lowerKeyword) {
-    final provider = context.read<AppProvider>();
-    final tagSet = <String>{};
-    // 云模式内存里只有影视首页分片，标签不全，跳过影视只收集本地三类
-    if (!provider.isCloudMovieMode) {
-      for (final m in provider.movies.where((m) => !m.isDeleted)) {
-        for (final g in m.genres) {
-          if (g.toLowerCase().contains(lowerKeyword)) tagSet.add(g);
-        }
-      }
-    }
-    for (final b in provider.books.where((b) => !b.isDeleted)) {
-      for (final g in b.genres) {
-        if (g.toLowerCase().contains(lowerKeyword)) tagSet.add(g);
-      }
-    }
-    for (final n in provider.notes.where((n) => !n.isDeleted)) {
-      for (final t in n.tags) {
-        if (t.toLowerCase().contains(lowerKeyword)) tagSet.add(t);
-      }
-    }
-    for (final g in provider.games.where((g) => !g.isDeleted)) {
-      for (final genre in g.genres) {
-        if (genre.toLowerCase().contains(lowerKeyword)) tagSet.add(genre);
-      }
-    }
-    return tagSet.toList()..sort();
-  }
-
-  /// 按标签筛选：点击标签后只显示包含该标签的结果
-  void _filterByTag(String tag) {
-    final provider = context.read<AppProvider>();
-    setState(() {
-      _selectedTag = tag;
-      final results = <_SearchResult>[];
-      // 云模式影视标签无法在本地完整过滤，跳过影视结果
-      if (!provider.isCloudMovieMode && _showMovies) {
-        for (final m in provider.movies.where((m) => !m.isDeleted)) {
-          if (m.genres.contains(tag)) _addResult(results, 'movie', m);
-        }
-      }
-      if (_showBooks) {
-        for (final b in provider.books.where((b) => !b.isDeleted)) {
-          if (b.genres.contains(tag)) _addResult(results, 'book', b);
-        }
-      }
-      if (_showNotes) {
-        for (final n in provider.notes.where((n) => !n.isDeleted)) {
-          if (n.tags.contains(tag)) _addResult(results, 'note', n);
-        }
-      }
-      if (_showGames) {
-        for (final g in provider.games.where((g) => !g.isDeleted)) {
-          if (g.genres.contains(tag)) _addResult(results, 'game', g);
-        }
-      }
-      _results = results;
-    });
-  }
+  void _filterByTag(String tag) => _performSearch(tagOverride: tag);
 
   // ═══════════════════════════════════════════════════════════════════
 
@@ -1237,7 +1018,13 @@ class _SearchPageBodyState extends State<SearchPageBody> {
         _buildSearchBar(),
         _buildFilterRow(),
         Expanded(
-          child: _hasSearched
+          child: _searching
+              ? const Center(child: SizedBox(width: 20, height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2)))
+              : _searchFailed
+              ? Center(child: TextButton(onPressed: _performSearch,
+                  child: Text('搜索失败，请重试'.tr)))
+              : _hasSearched
               ? _results.isEmpty && _matchingTags.isEmpty ? _buildEmptyState() : _buildResultList()
               : _buildInitialState(),
         ),
