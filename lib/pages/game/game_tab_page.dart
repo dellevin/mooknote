@@ -11,6 +11,7 @@ import '../../widgets/game_status_bar.dart';
 import '../../widgets/game_list_item.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/year_grid_view.dart';
+import '../../widgets/media_poster_grid_layout.dart';
 import '../../widgets/animated_star_rating.dart';
 import '../../widgets/media_progress_bar.dart';
 import '../../widgets/shimmer_skeleton.dart';
@@ -563,7 +564,17 @@ class _GameTabViewState extends State<_GameTabView>
     return content;
   }
 
+  MediaPosterGridLayout _posterGridLayout() {
+    return MediaPosterGridLayout.of(
+      context,
+      showTitle: context.select<AppProvider, bool>((p) => p.showGameTitle),
+      showRating: context.select<AppProvider, bool>((p) => p.showGameRating),
+      showProgress: context.select<AppProvider, bool>((p) => p.showGameProgress),
+    );
+  }
+
   Widget _buildGridView() {
+    final layout = _posterGridLayout();
     return LayoutBuilder(
       builder: (context, constraints) {
         final fixedCount =
@@ -577,7 +588,9 @@ class _GameTabViewState extends State<_GameTabView>
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            childAspectRatio: 0.55,
+            mainAxisExtent: layout.itemExtent(
+                (constraints.maxWidth - 32 - 12 * (crossAxisCount - 1)) /
+                    crossAxisCount),
             crossAxisSpacing: 12,
             mainAxisSpacing: 16,
           ),
@@ -588,6 +601,7 @@ class _GameTabViewState extends State<_GameTabView>
             return _entranceWrap(
               index,
               GameListItem(
+                gridLayout: layout,
                 game: item,
                 onTap: () => _onGameTap(item),
               ),
@@ -613,9 +627,11 @@ class _GameTabViewState extends State<_GameTabView>
 
   /// 年份网格：按所选年份依据（发售/游玩）倒序分段，无年份归入"其他"
   Widget _buildYearGridView() {
+    final layout = _posterGridLayout();
     final fixedCount = context.select<AppProvider, int>((p) => p.gameGridCount);
     final byPlayYear = UserPrefs().gameYearGridBasis == 1;
     return YearGridView<Game>(
+      itemExtentBuilder: layout.itemExtent,
       items: _items,
       yearOf: (g) => byPlayYear
           ? (_playYearByGameId[g.id] ?? g.purchaseDate?.year)
@@ -627,6 +643,7 @@ class _GameTabViewState extends State<_GameTabView>
       itemBuilder: (g) => _entranceWrap(
         _items.indexOf(g),
         GameListItem(
+          gridLayout: layout,
           game: g,
           onTap: () => _onGameTap(g),
         ),

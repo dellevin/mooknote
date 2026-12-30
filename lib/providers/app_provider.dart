@@ -3282,6 +3282,42 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 进度记录分块发送给 SQLite，避免逐条跨平台调用；所有块仍在同一事务内。
+  Future<void> _writeProgressBatch({
+    required String parentTable,
+    required String parentId,
+    required String childTable,
+    required Iterable<Map<String, dynamic>> rows,
+    bool update = false,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      _requireAffectedRow(await txn.update(
+        parentTable,
+        {'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [parentId],
+      ));
+      var batch = txn.batch();
+      var count = 0;
+      for (final row in rows) {
+        if (update) {
+          batch.update(childTable, row,
+              where: 'id = ? AND is_deleted = 0', whereArgs: [row['id']]);
+        } else {
+          batch.insert(childTable, row);
+        }
+        count++;
+        if (count == 500) {
+          await batch.commit(noResult: true);
+          batch = txn.batch();
+          count = 0;
+        }
+      }
+      if (count > 0) await batch.commit(noResult: true);
+    });
+  }
+
   /// 批量新增分集（批量生成用）：单事务写入，只触碰父行一次、通知一次
   Future<void> addMovieEpisodesBatch(List<MovieEpisode> list) async {
     if (list.isEmpty) return;
@@ -3296,18 +3332,12 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final db = await DatabaseHelper.instance.database;
-    await db.transaction((txn) async {
-      _requireAffectedRow(await txn.update(
-        'movies',
-        {'updated_at': DateTime.now().toUtc().toIso8601String()},
-        where: 'id = ? AND is_deleted = 0',
-        whereArgs: [list.first.movieId],
-      ));
-      for (final e in list) {
-        await txn.insert('movie_episodes', e.toJson());
-      }
-    });
+    await _writeProgressBatch(
+      parentTable: 'movies',
+      parentId: list.first.movieId,
+      childTable: 'movie_episodes',
+      rows: list.map((item) => item.toJson()),
+    );
     if (_showMovieProgress ||
         _movieProgressSummaries.containsKey(list.first.movieId)) {
       await _reloadMovieProgressSummary(list.first.movieId);
@@ -3346,23 +3376,13 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final db = await DatabaseHelper.instance.database;
-    await db.transaction((txn) async {
-      _requireAffectedRow(await txn.update(
-        'movies',
-        {'updated_at': DateTime.now().toUtc().toIso8601String()},
-        where: 'id = ? AND is_deleted = 0',
-        whereArgs: [list.first.movieId],
-      ));
-      for (final e in list) {
-        await txn.update(
-          'movie_episodes',
-          e.toJson(),
-          where: 'id = ? AND is_deleted = 0',
-          whereArgs: [e.id],
-        );
-      }
-    });
+    await _writeProgressBatch(
+      parentTable: 'movies',
+      parentId: list.first.movieId,
+      childTable: 'movie_episodes',
+      rows: list.map((item) => item.toJson()),
+      update: true,
+    );
     if (_showMovieProgress ||
         _movieProgressSummaries.containsKey(list.first.movieId)) {
       await _reloadMovieProgressSummary(list.first.movieId);
@@ -3446,18 +3466,12 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final db = await DatabaseHelper.instance.database;
-    await db.transaction((txn) async {
-      _requireAffectedRow(await txn.update(
-        'books',
-        {'updated_at': DateTime.now().toUtc().toIso8601String()},
-        where: 'id = ? AND is_deleted = 0',
-        whereArgs: [list.first.bookId],
-      ));
-      for (final c in list) {
-        await txn.insert('book_chapters', c.toJson());
-      }
-    });
+    await _writeProgressBatch(
+      parentTable: 'books',
+      parentId: list.first.bookId,
+      childTable: 'book_chapters',
+      rows: list.map((item) => item.toJson()),
+    );
     if (_showBookProgress ||
         _bookProgressSummaries.containsKey(list.first.bookId)) {
       await _reloadBookProgressSummary(list.first.bookId);
@@ -3495,23 +3509,13 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final db = await DatabaseHelper.instance.database;
-    await db.transaction((txn) async {
-      _requireAffectedRow(await txn.update(
-        'books',
-        {'updated_at': DateTime.now().toUtc().toIso8601String()},
-        where: 'id = ? AND is_deleted = 0',
-        whereArgs: [list.first.bookId],
-      ));
-      for (final c in list) {
-        await txn.update(
-          'book_chapters',
-          c.toJson(),
-          where: 'id = ? AND is_deleted = 0',
-          whereArgs: [c.id],
-        );
-      }
-    });
+    await _writeProgressBatch(
+      parentTable: 'books',
+      parentId: list.first.bookId,
+      childTable: 'book_chapters',
+      rows: list.map((item) => item.toJson()),
+      update: true,
+    );
     if (_showBookProgress ||
         _bookProgressSummaries.containsKey(list.first.bookId)) {
       await _reloadBookProgressSummary(list.first.bookId);
@@ -3592,18 +3596,12 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final db = await DatabaseHelper.instance.database;
-    await db.transaction((txn) async {
-      _requireAffectedRow(await txn.update(
-        'games',
-        {'updated_at': DateTime.now().toUtc().toIso8601String()},
-        where: 'id = ? AND is_deleted = 0',
-        whereArgs: [list.first.gameId],
-      ));
-      for (final l in list) {
-        await txn.insert('game_levels', l.toJson());
-      }
-    });
+    await _writeProgressBatch(
+      parentTable: 'games',
+      parentId: list.first.gameId,
+      childTable: 'game_levels',
+      rows: list.map((item) => item.toJson()),
+    );
     if (_showGameProgress ||
         _gameProgressSummaries.containsKey(list.first.gameId)) {
       await _reloadGameProgressSummary(list.first.gameId);
@@ -3641,23 +3639,13 @@ class AppProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final db = await DatabaseHelper.instance.database;
-    await db.transaction((txn) async {
-      _requireAffectedRow(await txn.update(
-        'games',
-        {'updated_at': DateTime.now().toUtc().toIso8601String()},
-        where: 'id = ? AND is_deleted = 0',
-        whereArgs: [list.first.gameId],
-      ));
-      for (final l in list) {
-        await txn.update(
-          'game_levels',
-          l.toJson(),
-          where: 'id = ? AND is_deleted = 0',
-          whereArgs: [l.id],
-        );
-      }
-    });
+    await _writeProgressBatch(
+      parentTable: 'games',
+      parentId: list.first.gameId,
+      childTable: 'game_levels',
+      rows: list.map((item) => item.toJson()),
+      update: true,
+    );
     if (_showGameProgress ||
         _gameProgressSummaries.containsKey(list.first.gameId)) {
       await _reloadGameProgressSummary(list.first.gameId);

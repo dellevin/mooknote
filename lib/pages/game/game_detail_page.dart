@@ -31,6 +31,7 @@ import '../../widgets/immersive_detail_scaffold.dart';
 import '../detail_page/detail_page_labels.dart';
 import 'game_screenshots_page.dart';
 import 'game_share_page.dart';
+import 'game_reviews_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
 import '../online_complete/online_complete_page.dart';
@@ -342,6 +343,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
             showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
             workId: game.id,
             workType: 'game',
+            allReviewsPageBuilder: (_) => GameReviewsPage(game: game),
             isOverlay: moduleLayout == 1,
             style: module?.style ?? DetailPageModuleStyle.standard,
             previewCount: module?.previewCount,

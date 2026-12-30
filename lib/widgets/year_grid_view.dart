@@ -12,6 +12,9 @@ class YearGridView<T> extends StatelessWidget {
 
   /// 固定列数（null 或 <=0 时按宽度自适应）
   final int? fixedCrossAxisCount;
+
+  /// 可选的卡片高度计算；不传时保留原来的宽高比。
+  final double Function(double itemWidth)? itemExtentBuilder;
   final bool hasMore;
   final Widget loadMoreIndicator;
 
@@ -22,6 +25,7 @@ class YearGridView<T> extends StatelessWidget {
     required this.itemBuilder,
     required this.controller,
     this.fixedCrossAxisCount,
+    this.itemExtentBuilder,
     this.hasMore = false,
     this.loadMoreIndicator = const SizedBox.shrink(),
   });
@@ -75,6 +79,8 @@ class YearGridView<T> extends StatelessWidget {
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: count,
               childAspectRatio: 0.55,
+              mainAxisExtent: itemExtentBuilder?.call(
+                  (constraints.maxWidth - 32 - 12 * (count - 1)) / count),
               crossAxisSpacing: 12,
               mainAxisSpacing: 16,
             ),

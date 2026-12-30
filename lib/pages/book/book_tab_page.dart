@@ -13,6 +13,7 @@ import '../../widgets/book_category_bar.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/book_list_item.dart';
 import '../../widgets/year_grid_view.dart';
+import '../../widgets/media_poster_grid_layout.dart';
 import '../../widgets/animated_star_rating.dart';
 import '../../widgets/media_progress_bar.dart';
 import '../../widgets/shimmer_skeleton.dart';
@@ -561,7 +562,17 @@ class _BookTabViewState extends State<_BookTabView>
     return content;
   }
 
+  MediaPosterGridLayout _posterGridLayout() {
+    return MediaPosterGridLayout.of(
+      context,
+      showTitle: context.select<AppProvider, bool>((p) => p.showBookTitle),
+      showRating: context.select<AppProvider, bool>((p) => p.showBookRating),
+      showProgress: context.select<AppProvider, bool>((p) => p.showBookProgress),
+    );
+  }
+
   Widget _buildGridView() {
+    final layout = _posterGridLayout();
     return LayoutBuilder(
       builder: (context, constraints) {
         final fixedCount =
@@ -575,7 +586,9 @@ class _BookTabViewState extends State<_BookTabView>
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            childAspectRatio: 0.55,
+            mainAxisExtent: layout.itemExtent(
+                (constraints.maxWidth - 32 - 12 * (crossAxisCount - 1)) /
+                    crossAxisCount),
             crossAxisSpacing: 12,
             mainAxisSpacing: 16,
           ),
@@ -586,6 +599,7 @@ class _BookTabViewState extends State<_BookTabView>
             return _entranceWrap(
               index,
               BookListItem(
+                gridLayout: layout,
                 book: item,
                 onTap: () => _onBookTap(item),
               ),
@@ -611,9 +625,11 @@ class _BookTabViewState extends State<_BookTabView>
 
   /// 年份网格：按所选年份依据（出版/开始阅读/读完）倒序分段，无年份归入"其他"
   Widget _buildYearGridView() {
+    final layout = _posterGridLayout();
     final fixedCount = context.select<AppProvider, int>((p) => p.bookGridCount);
     final basis = UserPrefs().bookYearGridBasis;
     return YearGridView<Book>(
+      itemExtentBuilder: layout.itemExtent,
       items: _items,
       yearOf: (b) => switch (basis) {
         1 => b.startDate?.year,
@@ -627,6 +643,7 @@ class _BookTabViewState extends State<_BookTabView>
       itemBuilder: (b) => _entranceWrap(
         _items.indexOf(b),
         BookListItem(
+          gridLayout: layout,
           book: b,
           onTap: () => _onBookTap(b),
         ),

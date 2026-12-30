@@ -10,9 +10,12 @@ import 'package:mooknote/data/person/movie_person_dao.dart';
 import 'package:mooknote/data/person/person_dao.dart';
 import 'package:mooknote/models/data_models.dart';
 import 'package:mooknote/pages/book/book_detail_page.dart';
+import 'package:mooknote/pages/book/book_reviews_page.dart';
 import 'package:mooknote/pages/character/character_list_page.dart';
 import 'package:mooknote/pages/game/game_detail_page.dart';
+import 'package:mooknote/pages/game/game_reviews_page.dart';
 import 'package:mooknote/pages/movies/movie_detail_page.dart';
+import 'package:mooknote/pages/movies/movie_reviews_page.dart';
 import 'package:mooknote/providers/app_provider.dart';
 import 'package:mooknote/utils/user_prefs.dart';
 import 'package:mooknote/widgets/character_preview_section.dart';
@@ -378,6 +381,69 @@ void main() {
               isTrue);
         }
         expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  for (final mediaCase in [
+    (
+      type: 'book',
+      page: () => BookDetailPage(book: book()),
+      title: '书评',
+      destination: BookReviewsPage,
+    ),
+    (
+      type: 'movie',
+      page: () => MovieDetailPage(movie: movie()),
+      title: '影评',
+      destination: MovieReviewsPage,
+    ),
+    (
+      type: 'game',
+      page: () => GameDetailPage(game: game()),
+      title: '游戏评价',
+      destination: GameReviewsPage,
+    ),
+  ]) {
+    for (final emptyEntry in [false, true]) {
+      testWidgets('${mediaCase.type} reviews open on first visit without global '
+          'work cache (empty entry=$emptyEntry)', (tester) async {
+        await seedSummaryOnlyDesign(tester, mediaCase.type,
+            headerVisible: false,
+            visibleModules: const {DetailPageModuleId.reviews});
+        await pumpPage(tester, mediaCase.page());
+        await pumpUntilFound(tester, find.text('暂无${mediaCase.title}'));
+        final provider = tester
+            .element(find.byType(ReviewPreviewSection))
+            .read<AppProvider>();
+        expect(provider.books, isEmpty);
+        expect(provider.movies, isEmpty);
+        expect(provider.games, isEmpty);
+        final entry =
+            find.text(emptyEntry ? '暂无${mediaCase.title}' : mediaCase.title);
+        await tester.ensureVisible(entry);
+        await tester.tap(entry);
+        await pumpUntilFound(tester, find.byType(mediaCase.destination));
+        switch (mediaCase.type) {
+          case 'book':
+            expect(
+                tester.widget<BookReviewsPage>(
+                    find.byType(BookReviewsPage)).book.id,
+                book().id);
+          case 'movie':
+            expect(
+                tester.widget<MovieReviewsPage>(
+                    find.byType(MovieReviewsPage)).movie.id,
+                movie().id);
+          case 'game':
+            expect(
+                tester.widget<GameReviewsPage>(
+                    find.byType(GameReviewsPage)).game.id,
+                game().id);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
       });
     }
   }

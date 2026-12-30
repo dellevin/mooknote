@@ -10,6 +10,7 @@ import '../../widgets/movie_status_bar.dart';
 import '../../widgets/movie_category_bar.dart';
 import '../../widgets/movie_list_item.dart';
 import '../../widgets/year_grid_view.dart';
+import '../../widgets/media_poster_grid_layout.dart';
 import '../../widgets/animated_star_rating.dart';
 import '../../widgets/media_progress_bar.dart';
 import '../../widgets/shimmer_skeleton.dart';
@@ -563,7 +564,17 @@ class _MovieTabViewState extends State<_MovieTabView>
     return content;
   }
 
+  MediaPosterGridLayout _posterGridLayout() {
+    return MediaPosterGridLayout.of(
+      context,
+      showTitle: context.select<AppProvider, bool>((p) => p.showMovieTitle),
+      showRating: context.select<AppProvider, bool>((p) => p.showMovieRating),
+      showProgress: context.select<AppProvider, bool>((p) => p.showMovieProgress),
+    );
+  }
+
   Widget _buildGridView() {
+    final layout = _posterGridLayout();
     return LayoutBuilder(
       builder: (context, constraints) {
         final fixedCount =
@@ -577,7 +588,9 @@ class _MovieTabViewState extends State<_MovieTabView>
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            childAspectRatio: 0.55,
+            mainAxisExtent: layout.itemExtent(
+                (constraints.maxWidth - 32 - 12 * (crossAxisCount - 1)) /
+                    crossAxisCount),
             crossAxisSpacing: 12,
             mainAxisSpacing: 16,
           ),
@@ -588,6 +601,7 @@ class _MovieTabViewState extends State<_MovieTabView>
             return _entranceWrap(
               index,
               MovieListItem(
+                gridLayout: layout,
                 movie: item,
                 onTap: () => _onMovieTap(item),
               ),
@@ -613,10 +627,12 @@ class _MovieTabViewState extends State<_MovieTabView>
 
   /// 年份网格：按所选年份依据（上映/观看）倒序分段，无年份归入"其他"
   Widget _buildYearGridView() {
+    final layout = _posterGridLayout();
     final fixedCount =
         context.select<AppProvider, int>((p) => p.movieGridCount);
     final byWatchYear = UserPrefs().movieYearGridBasis == 1;
     return YearGridView<Movie>(
+      itemExtentBuilder: layout.itemExtent,
       items: _items,
       yearOf: (m) => byWatchYear ? m.watchDate?.year : m.releaseDate?.year,
       controller: _scrollController,
@@ -626,6 +642,7 @@ class _MovieTabViewState extends State<_MovieTabView>
       itemBuilder: (m) => _entranceWrap(
         _items.indexOf(m),
         MovieListItem(
+          gridLayout: layout,
           movie: m,
           onTap: () => _onMovieTap(m),
         ),

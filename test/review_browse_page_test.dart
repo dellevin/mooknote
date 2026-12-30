@@ -94,6 +94,77 @@ void main() {
   });
 
   for (final kind in ReviewBrowseKind.values) {
+    testWidgets('$kind more menu contains display and date filtering',
+        (tester) async {
+      final provider = _ReviewProvider();
+      addTearDown(provider.dispose);
+      final firstDate = DateTime(2024, 6, 1);
+      final secondDate = DateTime(2025, 6, 1);
+      for (var i = 0; i < 2; i++) {
+        final date = i == 0 ? firstDate : secondDate;
+        provider.movieReviews[i] =
+            provider.movieReviews[i].copyWith(reviewDate: date);
+        provider.bookReviews[i] =
+            provider.bookReviews[i].copyWith(reviewDate: date);
+        provider.excerpts[i] =
+            provider.excerpts[i].copyWith(createdAt: date);
+      }
+      final content = switch (kind) {
+        ReviewBrowseKind.movieReview => '影评正文',
+        ReviewBrowseKind.bookReview => '书评正文',
+        ReviewBrowseKind.bookExcerpt => '书摘正文',
+      };
+      await tester.pumpWidget(ChangeNotifierProvider<AppProvider>.value(
+        value: provider,
+        child: MaterialApp(home: ReviewBrowsePage(kind: kind)),
+      ));
+      await tester.pumpAndSettle();
+      final appBar = find.byType(AppBar);
+      expect(find.descendant(of: appBar,
+          matching: find.byIcon(Icons.date_range_outlined)), findsNothing);
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      expect(find.text('显示方式'), findsOneWidget);
+      expect(find.text('筛选方式'), findsOneWidget);
+      await tester.tap(find.text('显示方式'));
+      await tester.pumpAndSettle();
+      expect(find.text('瀑布流'), findsOneWidget);
+      expect(find.text('列表'), findsOneWidget);
+      await tester.tap(find.text('列表'));
+      await tester.pumpAndSettle();
+      expect(UserPrefs().reviewBrowseLayoutStyle, 1);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('筛选方式'));
+      await tester.pumpAndSettle();
+      expect(find.text('筛选日期'), findsOneWidget);
+      expect(find.text('开始日期'), findsOneWidget);
+      expect(find.text('结束日期'), findsOneWidget);
+      Navigator.of(tester.element(find.text('筛选日期'))).pop({
+        'start': firstDate,
+        'end': firstDate,
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('first $content'), findsOneWidget);
+      expect(find.text('second $content'), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('筛选方式'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('清除筛选'));
+      await tester.pumpAndSettle();
+      expect(find.text('first $content'), findsOneWidget);
+      expect(find.text('second $content'), findsOneWidget);
+      await tester.tap(find.byTooltip('搜索'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final kind in ReviewBrowseKind.values) {
     for (final brightness in Brightness.values) {
       for (final size in [(320.0, 1.0), (390.0, 1.0), (390.0, 2.0)]) {
         testWidgets(

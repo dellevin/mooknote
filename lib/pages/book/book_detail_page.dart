@@ -29,6 +29,7 @@ import '../../widgets/immersive_detail_scaffold.dart';
 import '../detail_page/detail_page_labels.dart';
 import 'book_excerpts_page.dart';
 import 'book_share_page.dart';
+import 'book_reviews_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
 import '../online_complete/online_complete_page.dart';
@@ -364,6 +365,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
             showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
             workId: book.id,
             workType: 'book',
+            allReviewsPageBuilder: (_) => BookReviewsPage(book: book),
             isOverlay: layout == 1,
             style: module?.style ?? DetailPageModuleStyle.standard,
             previewCount: module?.previewCount,

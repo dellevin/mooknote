@@ -618,6 +618,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
   List<T> _items = [];
   bool _loading = true;
   bool _selecting = false;
+  bool _batchBusy = false;
   final Set<String> _selectedIds = {};
 
   ProgressConfig<T> get _cfg => widget.config;
@@ -672,7 +673,25 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
     if (changed == true) await _load();
   }
 
+  Future<void> _runBatch(Future<void> Function() action) async {
+    if (_batchBusy || !mounted) return;
+    setState(() => _batchBusy = true);
+    try {
+      // 先绘制处理中状态，再开始准备大量记录。
+      await WidgetsBinding.instance.endOfFrame;
+      await action();
+      if (!mounted) return;
+      await _load();
+      if (mounted) _exitSelect();
+    } catch (e) {
+      if (mounted) ToastUtil.show(context, '保存失败: {e}'.trf({'e': '$e'}));
+    } finally {
+      if (mounted) setState(() => _batchBusy = false);
+    }
+  }
+
   Future<void> _batchGenerate() async {
+    if (_batchBusy) return;
     final provider = context.read<AppProvider>();
     final text = await TextEditSheet.show(
       context: context,
@@ -680,7 +699,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
       hintText: '请输入总{N}'.trf({'N': _cfg.seqLabel.tr}),
       keyboardType: TextInputType.number,
     );
-    if (text == null) return;
+    if (text == null || !mounted) return;
     final total = int.tryParse(text.trim());
     if (total == null || total <= 0) {
       if (mounted) ToastUtil.show(context, '请输入有效数字'.tr);
@@ -690,29 +709,30 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
       if (mounted) ToastUtil.show(context, '数量不能超过 9999'.tr);
       return;
     }
-    final existingSeqs = _items.map(_cfg.seqOf).toSet();
-    final now = DateTime.now();
-    final pending = <T>[];
-    for (var seq = 1; seq <= total; seq++) {
-      if (existingSeqs.contains(seq)) continue;
-      pending.add(_cfg.create(
-        id: const Uuid().v4(),
-        parentId: widget.parentId,
-        seq: seq,
-        title: '',
-        done: false,
-        date: null,
-        rating: null,
-        review: '',
-        images: const [],
-        createdAt: now,
-        updatedAt: now,
-      ));
-    }
-    if (pending.isNotEmpty) {
-      await _cfg.addBatch(provider, pending);
-    }
-    await _load();
+    await _runBatch(() async {
+      final existingSeqs = _items.map(_cfg.seqOf).toSet();
+      final now = DateTime.now();
+      final pending = <T>[];
+      for (var seq = 1; seq <= total; seq++) {
+        if (!existingSeqs.contains(seq)) {
+          pending.add(_cfg.create(
+            id: const Uuid().v4(),
+            parentId: widget.parentId,
+            seq: seq,
+            title: '',
+            done: false,
+            date: null,
+            rating: null,
+            review: '',
+            images: const [],
+            createdAt: now,
+            updatedAt: now,
+          ));
+        }
+        if (seq % 250 == 0) await Future<void>.delayed(Duration.zero);
+      }
+      if (pending.isNotEmpty) await _cfg.addBatch(provider, pending);
+    });
   }
 
   void _enterSelect(T item) {
@@ -828,6 +848,7 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
   /// 批量标记完成；[pickDate] 时先选日期，否则保留各条目已有日期
   /// （即支持「已看/已读但不记录具体时间」）
   Future<void> _applyBatchMark({bool pickDate = false}) async {
+    if (_batchBusy) return;
     final selectedIds = Set<String>.of(_selectedIds);
     if (selectedIds.isEmpty) return;
     DateTime? picked;
@@ -839,40 +860,45 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
       );
       if (picked == null || !mounted) return;
     }
-    final now = DateTime.now();
     final provider = context.read<AppProvider>();
-    final items = _items
-        .where((item) => selectedIds.contains(_cfg.idOf(item)))
-        .toList();
-    _exitSelect();
-    // 单事务批量写入：不再逐条 update（避免 N 次进度汇总查询与重建）
-    await _cfg.updateBatch(provider, [
-      for (final item in items)
-        _cfg.edit(
-          item,
-          done: true,
-          date: pickDate ? picked : _cfg.dateOf(item),
-          updatedAt: now,
-        ),
-    ]);
-    await _load();
+    await _runBatch(() async {
+      final now = DateTime.now();
+      final pending = <T>[];
+      for (var i = 0; i < _items.length; i++) {
+        final item = _items[i];
+        if (selectedIds.contains(_cfg.idOf(item))) {
+          pending.add(_cfg.edit(
+            item,
+            done: true,
+            date: pickDate ? picked : _cfg.dateOf(item),
+            rating: _cfg.ratingOf(item),
+            updatedAt: now,
+          ));
+        }
+        if ((i + 1) % 250 == 0) await Future<void>.delayed(Duration.zero);
+      }
+      await _cfg.updateBatch(provider, pending);
+    });
   }
 
-  /// 批量清除完成日期，保留已看/已读/已通关状态
+  /// 批量清除完成日期，保留已看/已读/已通关状态。
   Future<void> _clearSelectedDates() async {
     final selectedIds = Set<String>.of(_selectedIds);
     if (selectedIds.isEmpty) return;
-    final now = DateTime.now();
     final provider = context.read<AppProvider>();
-    final items = _items
-        .where((item) =>
-            selectedIds.contains(_cfg.idOf(item)) && _cfg.dateOf(item) != null)
-        .toList();
-    _exitSelect();
-    await _cfg.updateBatch(provider, [
-      for (final item in items) _cfg.edit(item, date: null, updatedAt: now),
-    ]);
-    await _load();
+    await _runBatch(() async {
+      final now = DateTime.now();
+      final pending = <T>[];
+      for (var i = 0; i < _items.length; i++) {
+        final item = _items[i];
+        if (selectedIds.contains(_cfg.idOf(item)) && _cfg.dateOf(item) != null) {
+          pending.add(_cfg.edit(item,
+              date: null, rating: _cfg.ratingOf(item), updatedAt: now));
+        }
+        if ((i + 1) % 250 == 0) await Future<void>.delayed(Duration.zero);
+      }
+      await _cfg.updateBatch(provider, pending);
+    });
   }
 
   Future<void> _confirmDeleteSelected() async {
@@ -945,99 +971,126 @@ class _ProgressListPageState<T> extends State<ProgressListPage<T>> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return PopScope(
-      canPop: !_selecting,
+      canPop: !_selecting && !_batchBusy,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _exitSelect();
+        if (!didPop && !_batchBusy) _exitSelect();
       },
-      child: Scaffold(
-        backgroundColor: colors.surface,
-        appBar: _selecting
-            ? AppBar(
-                leading: IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: _exitSelect,
-                ),
-                title: Text('已选 {n} 项'.trf({'n': '${_selectedIds.length}'})),
-                actions: [
-                  IconButton(
-                    tooltip: '全选'.tr,
-                    icon: Icon(_selectedIds.length == _items.length
-                        ? Icons.deselect
-                        : Icons.select_all),
-                    onPressed: () => setState(() {
-                      if (_selectedIds.length == _items.length) {
-                        _selectedIds.clear();
-                      } else {
-                        _selectedIds.addAll(_items.map(_cfg.idOf));
-                      }
-                    }),
+      child: AbsorbPointer(
+        absorbing: _batchBusy,
+        child: Scaffold(
+          backgroundColor: colors.surface,
+          appBar: _selecting
+              ? AppBar(
+                  leading: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: _exitSelect,
                   ),
-                  IconButton(
-                    tooltip: '批量标记'.tr,
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed:
-                        _selectedIds.isEmpty ? null : _showBatchMarkSheet,
-                  ),                  IconButton(
-                    tooltip: '删除'.tr,
-                    icon: const Icon(Icons.delete_outline),
-                    color: colors.error,
-                    disabledColor: colors.onSurface.withValues(alpha: 0.25),
-                    onPressed:
-                        _selectedIds.isEmpty ? null : _confirmDeleteSelected,
-                  ),
-                ],
-              )
-            : AppBar(
-                leading: const AppBackButton(),
-                title: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_cfg.listTitle.tr),
-                    const SizedBox(height: 1),
-                    Text(
-                      widget.parentTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w400,
-                        color: colors.onSurface.withValues(alpha: 0.5),
+                  title: Text('已选 {n} 项'.trf({'n': '${_selectedIds.length}'})),
+                  actions: [
+                    IconButton(
+                      tooltip: '全选'.tr,
+                      icon: Icon(_selectedIds.length == _items.length
+                          ? Icons.deselect
+                          : Icons.select_all),
+                      onPressed: () => setState(() {
+                        if (_selectedIds.length == _items.length) {
+                          _selectedIds.clear();
+                        } else {
+                          _selectedIds.addAll(_items.map(_cfg.idOf));
+                        }
+                      }),
+                    ),
+                    IconButton(
+                      tooltip: '批量标记'.tr,
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed:
+                          _selectedIds.isEmpty ? null : _showBatchMarkSheet,
+                    ),
+                    IconButton(
+                      tooltip: '删除'.tr,
+                      icon: const Icon(Icons.delete_outline),
+                      color: colors.error,
+                      disabledColor: colors.onSurface.withValues(alpha: 0.25),
+                      onPressed:
+                          _selectedIds.isEmpty ? null : _confirmDeleteSelected,
+                    ),
+                  ],
+                )
+              : AppBar(
+                  leading: const AppBackButton(),
+                  title: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_cfg.listTitle.tr),
+                      const SizedBox(height: 1),
+                      Text(
+                        widget.parentTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w400,
+                          color: colors.onSurface.withValues(alpha: 0.5),
+                        ),
                       ),
+                    ],
+                  ),
+                  actions: [
+                    IconButton(
+                      tooltip: '批量生成'.tr,
+                      onPressed: _batchGenerate,
+                      icon: const Icon(Icons.playlist_add_outlined),
                     ),
                   ],
                 ),
-                actions: [
-                  IconButton(
-                    tooltip: '批量生成'.tr,
-                    onPressed: _batchGenerate,
-                    icon: const Icon(Icons.playlist_add_outlined),
-                  ),
-                ],
+          floatingActionButton: _selecting
+              ? null
+              : FloatingActionButton(
+                  backgroundColor: Colors.black,
+                  foregroundColor: Colors.white,
+                  onPressed: () => _openEdit(),
+                  child: const Icon(Icons.add),
+                ),
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: _loading
+                    ? _buildLoading(colors)
+                    : _items.isEmpty
+                        ? _buildEmpty(colors)
+                        : ListView.builder(
+                            padding: const EdgeInsets.only(bottom: 96),
+                            itemCount: _items.length + 1,
+                            itemBuilder: (context, i) {
+                              if (i == 0) return _buildHeader(colors);
+                              return Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                child: _buildTile(_items[i - 1], colors),
+                              );
+                            },
+                          ),
               ),
-        floatingActionButton: _selecting
-            ? null
-            : FloatingActionButton(
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
-                onPressed: () => _openEdit(),
-                child: const Icon(Icons.add),
-              ),
-        body: _loading
-            ? _buildLoading(colors)
-            : _items.isEmpty
-                ? _buildEmpty(colors)
-                : ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 96),
-                    itemCount: _items.length + 1,
-                    itemBuilder: (context, i) {
-                      if (i == 0) return _buildHeader(colors);
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: _buildTile(_items[i - 1], colors),
-                      );
-                    },
+              if (_batchBusy)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: colors.surface.withValues(alpha: 0.85),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const CircularProgressIndicator(),
+                          const SizedBox(height: 12),
+                          Text('正在批量处理…'.tr),
+                        ],
+                      ),
+                    ),
                   ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

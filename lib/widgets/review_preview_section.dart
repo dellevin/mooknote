@@ -6,11 +6,8 @@ import '../providers/app_provider.dart';
 import '../models/data_models.dart';
 import '../l10n/app_strings.dart';
 import 'fade_in_local_image.dart';
-import '../pages/movies/movie_reviews_page.dart';
 import '../pages/movies/movie_review_detail_page.dart';
-import '../pages/book/book_reviews_page.dart';
 import '../pages/book/book_review_detail_page.dart';
-import '../pages/game/game_reviews_page.dart';
 import '../pages/game/game_review_detail_page.dart';
 
 /// 详情页统一评价板块：显示数量或指定条数的预览，并提供评价列表入口。
@@ -18,6 +15,9 @@ import '../pages/game/game_review_detail_page.dart';
 class ReviewPreviewSection extends StatefulWidget {
   final String workId;
   final String workType; // 'movie' / 'book' / 'game'
+
+  /// 由详情页提供当前作品，不依赖可能尚未加载的全局作品缓存。
+  final WidgetBuilder allReviewsPageBuilder;
   final bool showTitle;
   final bool isOverlay;
   final EdgeInsetsGeometry padding;
@@ -28,6 +28,7 @@ class ReviewPreviewSection extends StatefulWidget {
     super.key,
     required this.workId,
     required this.workType,
+    required this.allReviewsPageBuilder,
     this.showTitle = true,
     this.isOverlay = false,
     this.padding = EdgeInsets.zero,
@@ -108,25 +109,10 @@ class _ReviewPreviewSectionState extends State<ReviewPreviewSection> {
   }
 
   void _openAll() {
-    final provider = context.read<AppProvider>();
-    Widget? page;
-    switch (widget.workType) {
-      case 'book':
-        final book =
-            provider.books.where((b) => b.id == widget.workId).firstOrNull;
-        if (book != null) page = BookReviewsPage(book: book);
-      case 'game':
-        final game =
-            provider.games.where((g) => g.id == widget.workId).firstOrNull;
-        if (game != null) page = GameReviewsPage(game: game);
-      default:
-        final movie =
-            provider.movies.where((m) => m.id == widget.workId).firstOrNull;
-        if (movie != null) page = MovieReviewsPage(movie: movie);
-    }
-    if (page == null) return;
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page!))
-        .then((_) => _load());
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: widget.allReviewsPageBuilder),
+    ).then((_) => _load());
   }
 
   String _formatDate(DateTime date) {

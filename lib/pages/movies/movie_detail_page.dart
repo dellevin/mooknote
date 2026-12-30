@@ -31,6 +31,7 @@ import '../../widgets/review_preview_section.dart';
 import '../../widgets/movie_extra_tab_content.dart';
 import 'movie_posters_page.dart';
 import 'movie_share_page.dart';
+import 'movie_reviews_page.dart';
 import 'movie_web_search_page.dart';
 import '../character/character_list_page.dart';
 import '../progress/progress_pages.dart';
@@ -350,6 +351,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
               showTitle: design?.contentLayout != DetailPageContentLayout.tabs,
               workId: movie.id,
               workType: 'movie',
+              allReviewsPageBuilder: (_) => MovieReviewsPage(movie: movie),
               isOverlay: moduleLayout == 1,
               style: design == null
                   ? DetailPageModuleStyle.standard

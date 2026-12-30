@@ -58,6 +58,7 @@ const Map<String, String> enProgress = {
 
   // 批量标记
   '批量标记': 'Batch mark',
+  '正在批量处理…': 'Processing batch…',
   '标记为{label}（不记录时间）': 'Mark as {label} (no date)',
   '标记为{label}并设置日期': 'Mark as {label} with a date',
   '清除{label}': 'Clear {label}',

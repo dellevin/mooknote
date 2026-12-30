@@ -561,19 +561,46 @@ class _ReviewBrowsePageState extends State<ReviewBrowsePage> {
                     onPressed: () => setState(() => _isSearching = true),
                   ),
           ),
-          // 搜索展开时隐藏筛选和布局按钮，避免窄屏溢出
-          if (!_isSearching && widget.kind != ReviewBrowseKind.bookExcerpt)
-            IconButton(
-              icon: Icon(_dateRange == null ? Icons.date_range_outlined : Icons.date_range),
-              color: _dateRange == null ? null : colors.primary,
-              tooltip: '筛选日期'.tr,
-              onPressed: _pickDateRange,
-            ),
+          // 搜索展开时隐藏更多菜单，避免窄屏溢出。
           if (!_isSearching)
-            IconButton(
+            PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert),
-              tooltip: '显示方式'.tr,
-              onPressed: _showLayoutSheet,
+              tooltip: '更多'.tr,
+              onSelected: (value) {
+                if (value == 'layout') {
+                  _showLayoutSheet();
+                } else if (value == 'filter') {
+                  _pickDateRange();
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'layout',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.grid_view_outlined, size: 20),
+                      const SizedBox(width: 12),
+                      Text('显示方式'.tr),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'filter',
+                  child: Row(
+                    children: [
+                      Icon(
+                        _dateRange == null
+                            ? Icons.date_range_outlined
+                            : Icons.date_range,
+                        size: 20,
+                        color: _dateRange == null ? null : colors.primary,
+                      ),
+                      const SizedBox(width: 12),
+                      Text('筛选方式'.tr),
+                    ],
+                  ),
+                ),
+              ],
             ),
           const SizedBox(width: 8),
         ],
